@@ -1,0 +1,522 @@
+extends Node
+
+const STAT_KEYS := ["hp", "str", "tal", "agi", "int", "def", "wil", "ins"]
+
+var weapons := {}
+var armor := {}
+var essence := []
+var spells := {}
+
+
+func _ready() -> void:
+	_build_weapons()
+	_build_armor()
+	_build_spells()
+	_build_essence()
+
+
+func _build_weapons() -> void:
+	weapons = {
+		"squire_sword": {"name": "Squire sword", "kind": "sword", "grade": "Squire", "power": 3, "hit": 70, "min_range": 1, "max_range": 1, "crit": 0, "magic": false},
+		"adventurer_sword": {"name": "Adventurer sword", "kind": "sword", "grade": "Adventurer", "power": 5, "hit": 70, "min_range": 1, "max_range": 1, "crit": 0, "magic": false},
+		"squire_axe": {"name": "Squire axe", "kind": "axe", "grade": "Squire", "power": 4, "hit": 65, "min_range": 1, "max_range": 1, "crit": 0, "magic": false},
+		"squire_lance": {"name": "Squire lance", "kind": "lance", "grade": "Squire", "power": 5, "hit": 60, "min_range": 1, "max_range": 1, "crit": 0, "magic": false},
+		"adventurer_lance": {"name": "Adventurer lance", "kind": "lance", "grade": "Adventurer", "power": 7, "hit": 60, "min_range": 1, "max_range": 1, "crit": 0, "magic": false},
+		"squire_mace": {"name": "Squire mace", "kind": "mace", "grade": "Squire", "power": 4, "hit": 85, "min_range": 1, "max_range": 1, "crit": -20, "magic": false},
+		"adventurer_mace": {"name": "Adventurer mace", "kind": "mace", "grade": "Adventurer", "power": 6, "hit": 85, "min_range": 1, "max_range": 1, "crit": -20, "magic": false},
+		"squire_bow": {"name": "Squire bow", "kind": "bow", "grade": "Squire", "power": 2, "hit": 75, "min_range": 1, "max_range": 2, "crit": 0, "magic": false},
+		"squire_spellbook": {"name": "Squire spellbook", "kind": "spellbook", "grade": "Squire", "power": 1, "hit": 70, "min_range": 1, "max_range": 2, "crit": 0, "magic": true},
+		"adventurer_spellbook": {"name": "Fading echo", "kind": "spellbook", "grade": "Adventurer", "power": 1, "hit": 65, "min_range": 1, "max_range": 2, "crit": 0, "magic": true, "fading_echo": true},
+		"adventurer_dagger": {"name": "Adventurer dagger", "kind": "dagger", "grade": "Adventurer", "power": 2, "hit": 70, "min_range": 1, "max_range": 1, "crit": 0, "magic": false, "bleed": true},
+		"squire_dagger": {"name": "Squire dagger", "kind": "dagger", "grade": "Squire", "power": 1, "hit": 70, "min_range": 1, "max_range": 1, "crit": 0, "magic": false, "bleed": true},
+	}
+
+
+func _piece(name: String, slot: String, set_name: String, grade: String, dr: int, hp: int, extra: Dictionary) -> Dictionary:
+	var d := {"name": name, "slot": slot, "set": set_name, "grade": grade, "dr": dr, "hp": hp}
+	d.merge(extra)
+	return d
+
+
+func _build_armor() -> void:
+	armor = {
+		"squire_vest": _piece("Squire vest", "upper", "vest", "Squire", 0, 0, {"hit": 3, "avoid": 2}),
+		"squire_pants": _piece("Squire pants", "lower", "vest", "Squire", 0, 1, {}),
+		"squire_gloves": _piece("Squire gloves", "third", "vest", "Squire", 0, 0, {"ins": 1}),
+		"squire_mail": _piece("Squire mail", "upper", "mail", "Squire", 0, 0, {"crit_dmg": -1}),
+		"squire_pauldron": _piece("Squire pauldron", "lower", "mail", "Squire", 0, 1, {}),
+		"squire_helmet": _piece("Squire helmet", "third", "mail", "Squire", 0, 0, {"def": 1}),
+		"squire_robe": _piece("Squire robe", "upper", "robe", "Squire", 0, 0, {"int": 1}),
+		"squire_sash": _piece("Squire sash", "lower", "robe", "Squire", 0, 0, {"wil": 1}),
+		"squire_brooch": _piece("Squire brooch", "third", "robe", "Squire", 0, 0, {"ins": 1}),
+		"special_squire_robe": _piece("Special Squire robe", "upper", "robe", "Special Squire", 0, 0, {"int": 1, "untradeable": true}),
+		"special_squire_sash": _piece("Special Squire sash", "lower", "robe", "Special Squire", 0, 0, {"wil": 1, "untradeable": true}),
+		"special_squire_brooch": _piece("Special Squire brooch", "third", "robe", "Special Squire", 0, 0, {"ins": 1, "untradeable": true}),
+		"adventurer_vest": _piece("Adventurer vest", "upper", "vest", "Adventurer", 1, 1, {"hit": 6, "avoid": 4}),
+		"adventurer_mail": _piece("Adventurer mail", "upper", "mail", "Adventurer", 1, 2, {"crit_dmg": -1}),
+		"adventurer_pants": _piece("Adventurer pants", "lower", "vest", "Adventurer", 0, 1, {}),
+		"adventurer_pauldron": _piece("Adventurer pauldron", "lower", "mail", "Adventurer", 0, 2, {}),
+		"adventurer_robe": _piece("Adventurer robe", "upper", "robe", "Adventurer", 0, 1, {"int": 1}),
+		"adventurer_sash": _piece("Adventurer sash", "lower", "robe", "Adventurer", 0, 1, {"wil": 1}),
+		"shield": _piece("Shield", "third", "shield", "Squire", 0, 0, {"stub": "Shield stats are unset."}),
+	}
+
+
+func _build_spells() -> void:
+	# Basic school powers other than Blind and Cauldron are unset. Stub power 3 / hit 70 is labeled in combat.
+	spells = {
+		"heal": {"name": "Heal", "kind": "heal", "range": 1, "power": 0, "hit": 100},
+		"water_splash": {"name": "Water Splash", "kind": "magic", "school": "Water", "range": 2, "power": 3, "hit": 70, "stub": true},
+		"flicker": {"name": "Flicker", "kind": "magic", "school": "Fire", "range": 2, "power": 3, "hit": 70, "stub": true},
+		"gentle_gale": {"name": "Gentle Gale", "kind": "magic", "school": "Wind", "range": 2, "power": 3, "hit": 70, "stub": true},
+		"stone_spear": {"name": "Stone Spear", "kind": "magic", "school": "Earth", "range": 2, "power": 3, "hit": 70, "stub": true},
+		"light_coat": {"name": "Light Coat", "kind": "shield", "school": "Light", "range": 1, "power": 6, "hit": 100, "cooldown": 1},
+		"blind": {"name": "Blind", "kind": "magic", "school": "Light", "range": 2, "power": 3, "hit": 85, "cooldown": 1},
+		"cauldron": {"name": "Cauldron", "kind": "magic", "school": "Dark", "range": 2, "power": 5, "hit": 55, "cooldown": 1, "drain": true, "move_down": 1},
+	}
+
+
+func _build_essence() -> void:
+	essence = [
+		{"id": "spark", "name": "Essence of Spark", "cost": 750, "effect": "Follow-up damage +1 and crit chance +5."},
+		{"id": "wisdom", "name": "Essence of Wisdom", "cost": 1500, "effect": "Magic damage dealt +2."},
+		{"id": "trickster", "name": "Essence of Trickster", "cost": 1500, "effect": "Avoid +10."},
+		{"id": "phantom", "name": "Essence of Phantom", "cost": 2500, "effect": "STR +1, AGI +1, crit +5, avoid +5."},
+		{"id": "learning", "name": "Essence of Learning", "cost": 2000, "effect": "15% more EXP from every combat source, hit or kill."},
+		{"id": "mercy", "name": "Essence of Mercy", "cost": 800, "effect": "Heal or heal received 20% more."},
+		{"id": "intuition", "name": "Essence of Intuition", "cost": 1500, "effect": "INS +4."},
+		{"id": "resilience", "name": "Essence of Resilience", "cost": 2000, "effect": "Damage received -2."},
+		{"id": "precision", "name": "Essence of Precision", "cost": 1000, "effect": "Hit rate +10."},
+		{"id": "death", "name": "Essence of Death", "cost": 1250, "effect": "Crit +10."},
+		{"id": "life", "name": "Essence of Life", "cost": 1000, "effect": "Max HP +8."},
+		{"id": "light", "name": "Essence of Light", "cost": 1000, "effect": "Shield value +4."},
+		{"id": "vengeance", "name": "Essence of Vengeance", "cost": 2500, "effect": "After dealing damage, restore 15% of this damage as HP."},
+		{"id": "swiftness", "name": "Essence of Swiftness", "cost": 2000, "effect": "AGI +2."},
+	]
+
+
+func character_template(id: String) -> Dictionary:
+	var all := {
+		"karl": {
+			"id": "karl", "name": "Karl", "class": "fighter", "level": 1,
+			"stats": [13, 7, 6, 5, 2, 3, 2, 2],
+			"growth": [100, 60, 75, 70, 35, 50, 30, 50],
+			"move": 4, "weapon": "squire_sword", "gear": ["squire_vest", "", ""],
+			"known_spells": [], "school": "",
+		},
+		"resa": {
+			"id": "resa", "name": "Resa", "class": "sorcerer", "level": 1,
+			"stats": [12, 1, 5, 4, 6, 1, 5, 4],
+			"growth": [75, 15, 85, 50, 90, 35, 65, 80],
+			"move": 4, "weapon": "squire_spellbook", "gear": ["squire_robe", "", ""],
+			"known_spells": ["heal"], "school": "",
+		},
+		"hectarra": {
+			"id": "hectarra", "name": "Hectarra", "class": "tank", "level": 1,
+			"stats": [16, 5, 5, 3, 2, 4, 4, 3],
+			"growth": [100, 65, 70, 30, 20, 85, 65, 50],
+			"move": 4, "weapon": "squire_mace", "gear": ["squire_mail", "", ""],
+			"known_spells": [], "school": "",
+		},
+		"feil": {
+			"id": "feil", "name": "Feil", "class": "archer", "level": 1,
+			"stats": [11, 5, 8, 5, 3, 3, 2, 3],
+			"growth": [100, 55, 85, 60, 70, 45, 20, 40],
+			"move": 4, "weapon": "squire_bow", "gear": ["squire_vest", "", ""],
+			"known_spells": [], "school": "",
+		},
+		"bryon": {
+			"id": "bryon", "name": "Bryon", "class": "magic_tank", "level": 2,
+			"stats": [15, 3, 7, 3, 6, 3, 5, 2],
+			"growth": [80, 30, 80, 35, 80, 55, 75, 40],
+			"move": 4, "weapon": "adventurer_mace", "gear": ["squire_mail", "", ""],
+			"known_spells": [], "school": "",
+		},
+		"taplen": {
+			"id": "taplen", "name": "Taplen", "class": "sorcerer", "level": 3,
+			"stats": [15, 2, 6, 6, 7, 2, 3, 7],
+			"growth": [75, 20, 60, 70, 60, 40, 50, 60],
+			"move": 4, "weapon": "squire_spellbook",
+			"gear": ["special_squire_robe", "special_squire_sash", "special_squire_brooch"],
+			"known_spells": ["heal", "cauldron"], "school": "Dark",
+		},
+		"loreina": {
+			"id": "loreina", "name": "Loreina", "class": "rogue", "level": 2,
+			"stats": [14, 5, 9, 9, 2, 2, 4, 5],
+			"growth": [80, 45, 90, 90, 10, 20, 50, 65],
+			"move": 5, "weapon": "adventurer_dagger",
+			"gear": ["squire_vest", "squire_pants", "squire_gloves"],
+			"known_spells": [], "school": "",
+		},
+		"rossven": {
+			"id": "rossven", "name": "Rossven", "class": "jockey", "level": 3,
+			"stats": [18, 7, 6, 4, 2, 6, 4, 3],
+			"growth": [100, 75, 45, 40, 30, 70, 55, 40],
+			"move": 5, "weapon": "adventurer_lance",
+			"gear": ["squire_mail", "squire_pauldron", "squire_helmet"],
+			"known_spells": [], "school": "",
+		},
+		"ignar": {
+			"id": "ignar", "name": "Ignar", "class": "archer", "level": 3,
+			"stats": [13, 6, 10, 7, 2, 4, 3, 4],
+			"growth": [100, 65, 75, 70, 45, 45, 35, 60],
+			"move": 4, "weapon": "squire_bow",
+			"gear": ["squire_vest", "squire_pants", "squire_gloves"],
+			"known_spells": [], "school": "",
+		},
+		"norton": {
+			"id": "norton", "name": "Norton", "class": "sorcerer", "level": 4,
+			"stats": [16, 3, 6, 6, 6, 3, 6, 10],
+			"growth": [80, 20, 60, 60, 60, 50, 55, 85],
+			"move": 4, "weapon": "squire_spellbook",
+			"gear": ["squire_robe", "squire_sash", "squire_brooch"],
+			"known_spells": ["heal", "flicker"], "school": "Fire",
+		},
+	}
+	return all[id].duplicate(true)
+
+
+func enemy_line(chapter: int, type: String, promoted: bool = false) -> Array:
+	var table := {
+		1: {
+			"axe": [14, 5, 5, 3, 1, 3, 2, 2],
+			"spear": [13, 7, 7, 2, 1, 2, 2, 2],
+			"sword_boss": [20, 8, 9, 3, 1, 3, 3, 3],
+		},
+		2: {
+			"sword": [15, 5, 6, 4, 1, 2, 2, 2],
+			"mace_tank": [18, 6, 4, 1, 1, 6, 3, 1],
+			"archer": [13, 5, 7, 5, 3, 3, 2, 3],
+			"fire_sorcerer": [12, 1, 5, 3, 7, 1, 5, 4],
+			"wind_sorcerer": [14, 1, 5, 4, 7, 1, 5, 5],
+			"spear": [15, 8, 8, 2, 1, 2, 2, 2],
+		},
+		3: {
+			"sword": [16, 5, 6, 5, 1, 3, 3, 2],
+			"axe": [17, 6, 6, 4, 1, 4, 3, 2],
+			"lance": [16, 9, 9, 3, 1, 2, 2, 2],
+			"mace_tank": [20, 6, 5, 1, 1, 6, 4, 1],
+			"axe_boss": [26, 11, 8, 4, 1, 5, 4, 4],
+		},
+		4: {
+			"archer": [13, 6, 10, 6, 3, 4, 2, 4],
+			"sword": [15, 8, 7, 6, 2, 4, 2, 3],
+			"axe": [15, 8, 7, 6, 2, 4, 2, 3],
+			"dark_sorcerer": [14, 1, 6, 5, 8, 1, 6, 5],
+			"lance": [15, 8, 8, 6, 2, 4, 2, 3],
+			"mace_tank": [18, 6, 6, 4, 2, 5, 5, 4],
+			"knight": [20, 9, 8, 8, 5, 7, 5, 3],
+		},
+		5: {
+			"archer": [13, 6, 10, 6, 2, 3, 2, 3],
+			"light_sorcerer": [13, 2, 6, 4, 8, 2, 6, 5],
+			"dark_sorcerer": [14, 2, 5, 4, 8, 2, 6, 5],
+			"spear": [15, 8, 8, 6, 2, 3, 2, 2],
+			"axe": [15, 9, 6, 6, 2, 4, 2, 2],
+			"earth_sorcerer": [16, 2, 7, 6, 10, 3, 8, 6],
+			"horserider": [22, 7, 4, 2, 2, 4, 3, 2],
+		},
+		6: {
+			"sword": [19, 6, 7, 6, 2, 3, 3, 3],
+			"axe": [21, 7, 7, 4, 2, 4, 3, 3],
+			"archer": [17, 6, 9, 6, 4, 4, 3, 4],
+			"lance": [19, 10, 10, 3, 2, 3, 3, 3],
+			"fire_sorcerer": [16, 2, 6, 4, 9, 2, 6, 6],
+			"wind_sorcerer": [16, 2, 6, 4, 9, 2, 6, 6],
+			"dark_sorcerer": [16, 2, 6, 4, 9, 2, 6, 6],
+			"tank": [23, 7, 6, 2, 2, 7, 4, 2],
+			"priest": [21, 3, 8, 6, 11, 3, 8, 8],
+			"conjurer": [21, 3, 8, 6, 11, 3, 8, 8],
+			"purifier": [27, 5, 7, 4, 7, 7, 7, 2],
+			"sword_spawn": [23, 8, 9, 7, 3, 4, 4, 4],
+			"axe_spawn": [24, 9, 9, 6, 3, 6, 4, 4],
+			"lance_spawn": [22, 12, 12, 4, 3, 4, 4, 4],
+		},
+	}
+	if promoted and chapter == 6:
+		if type == "sword":
+			return table[6]["sword_spawn"]
+		if type == "axe":
+			return table[6]["axe_spawn"]
+		if type == "lance":
+			return table[6]["lance_spawn"]
+	return table[chapter][type]
+
+
+func enemy_weapon_id(chapter: int, type: String, boss: bool) -> String:
+	if chapter == 4 and boss:
+		return "adventurer_lance"
+	if chapter == 5 and boss:
+		return "adventurer_spellbook"
+	if chapter == 6 and boss:
+		return "adventurer_mace"
+	match type:
+		"axe", "axe_boss":
+			return "squire_axe"
+		"spear", "lance", "knight", "horserider":
+			return "squire_lance" if type != "knight" or chapter != 4 else "adventurer_lance"
+		"sword", "sword_boss":
+			return "squire_sword"
+		"mace_tank", "tank", "purifier":
+			return "squire_mace" if not (chapter == 6 and boss) else "adventurer_mace"
+		"archer":
+			return "squire_bow"
+		_:
+			return "squire_spellbook"
+
+
+func enemy_gear(chapter: int, type: String, boss: bool) -> Array:
+	var set_name := "vest"
+	if type in ["mace_tank", "tank", "knight", "horserider", "purifier"]:
+		set_name = "mail"
+	elif type.ends_with("sorcerer") or type in ["priest", "conjurer"]:
+		set_name = "robe"
+	var pieces := {
+		"vest": ["squire_vest", "squire_pants", "squire_gloves"],
+		"mail": ["squire_mail", "squire_pauldron", "squire_helmet"],
+		"robe": ["squire_robe", "squire_sash", "squire_brooch"],
+	}
+	var full: bool = chapter >= 4
+	if chapter == 6 and boss:
+		return ["adventurer_mail", "adventurer_pauldron", ""]
+	if full:
+		return pieces[set_name]
+	return [pieces[set_name][0], pieces[set_name][1], ""]
+
+
+func enemy_class(type: String) -> String:
+	if type in ["archer"]:
+		return "archer"
+	if type.ends_with("sorcerer") or type in ["priest", "conjurer"]:
+		return "sorcerer"
+	if type in ["mace_tank", "tank"]:
+		return "tank"
+	if type in ["knight", "horserider"]:
+		return "jockey"
+	if type == "purifier":
+		return "magic_tank"
+	return "fighter"
+
+
+func enemy_move(type: String, promoted: bool) -> int:
+	# Enemy base movement is unset. Regular classes move 4; rogue and jockey move 5.
+	# Promoted chapter 6 enemies get +1 movement on top of that stub base.
+	var base := 5 if type in ["knight", "horserider"] else 4
+	if promoted:
+		return base + 1
+	return base
+
+
+func make_unit_from_character(data: Dictionary) -> Dictionary:
+	var stats: Array = data["stats"]
+	var unit := {
+		"id": data["id"],
+		"name": data["name"],
+		"class": data["class"],
+		"promoted": data.get("promoted", ""),
+		"level": data["level"],
+		"exp": data.get("exp", 0),
+		"hp": stats[0],
+		"max_hp": stats[0],
+		"str": stats[1],
+		"tal": stats[2],
+		"agi": stats[3],
+		"int": stats[4],
+		"def": stats[5],
+		"wil": stats[6],
+		"ins": stats[7],
+		"growth": data["growth"],
+		"base_stats": stats.duplicate(),
+		"move": data["move"],
+		"weapon": data["weapon"],
+		"gear": data["gear"].duplicate(),
+		"known_spells": data.get("known_spells", []).duplicate(),
+		"school": data.get("school", ""),
+		"side": "player",
+		"boss": false,
+		"alive": true,
+		"acted": false,
+		"moved": false,
+		"facing": Vector2i(0, -1),
+		"bleed": 0,
+		"shield": 0,
+		"shield_turns": 0,
+		"guard_next": false,
+		"expose_hits": {},
+		"essence_ready": [],
+		"essence_owned": data.get("essence_owned", []).duplicate(),
+		"essence_equipped": data.get("essence_equipped", []).duplicate(),
+		"promotions": data.get("promotions", 0),
+		"chapter_flags": {},
+	}
+	_apply_inborn_and_gear(unit)
+	unit["hp"] = unit["max_hp"]
+	return unit
+
+
+func make_enemy(chapter: int, spec: Dictionary) -> Dictionary:
+	var promoted: bool = spec.get("promoted", false)
+	var line: Array = enemy_line(chapter, spec["type"], promoted)
+	var unit := {
+		"id": "e_%s_%s" % [chapter, spec["code"]],
+		"name": spec["name"],
+		"code": spec["code"],
+		"class": enemy_class(spec["type"]),
+		"type": spec["type"],
+		"promoted": "promoted" if promoted else "",
+		"level": spec["level"],
+		"exp": 0,
+		"hp": line[0],
+		"max_hp": line[0],
+		"str": line[1],
+		"tal": line[2],
+		"agi": line[3],
+		"int": line[4],
+		"def": line[5],
+		"wil": line[6],
+		"ins": line[7],
+		"growth": [0, 0, 0, 0, 0, 0, 0, 0],
+		"move": enemy_move(spec["type"], promoted),
+		"weapon": enemy_weapon_id(chapter, spec["type"], spec.get("boss", false)),
+		"gear": enemy_gear(chapter, spec["type"], spec.get("boss", false)),
+		"known_spells": [],
+		"school": "",
+		"side": "enemy",
+		"boss": spec.get("boss", false),
+		"alive": true,
+		"acted": false,
+		"moved": false,
+		"facing": Vector2i(0, 1),
+		"bleed": 0,
+		"shield": 0,
+		"shield_turns": 0,
+		"guard_next": false,
+		"expose_hits": {},
+		"essence_ready": [],
+		"essence_owned": [],
+		"essence_equipped": [],
+		"promotions": 1 if promoted else 0,
+		"chapter_flags": {},
+		"spawn": spec.get("spawn", 1),
+	}
+	if unit["class"] == "sorcerer":
+		unit["known_spells"] = ["flicker"]
+		unit["school"] = "Fire"
+	_apply_inborn_and_gear(unit)
+	unit["hp"] = unit["max_hp"]
+	return unit
+
+
+func _apply_inborn_and_gear(unit: Dictionary) -> void:
+	if unit["name"] == "Feil":
+		unit["tal"] += 2
+	if unit["name"] in ["Bryon", "Rossven"]:
+		unit["max_hp"] += 3
+		unit["hp"] += 3
+	if unit["class"] == "sorcerer":
+		unit["int"] += 1
+	for slot in unit["gear"]:
+		if slot == "" or not armor.has(slot):
+			continue
+		var piece: Dictionary = armor[slot]
+		unit["max_hp"] += int(piece.get("hp", 0))
+		for key in ["str", "tal", "agi", "int", "def", "wil", "ins"]:
+			if piece.has(key):
+				unit[key] += int(piece[key])
+	_apply_set_bonus(unit)
+	for eid in unit.get("essence_equipped", []):
+		_apply_essence(unit, eid)
+
+
+func _apply_set_bonus(unit: Dictionary) -> void:
+	var sets := {}
+	for slot in unit["gear"]:
+		if slot == "" or not armor.has(slot):
+			continue
+		var s: String = armor[slot]["set"]
+		sets[s] = int(sets.get(s, 0)) + 1
+	if int(sets.get("vest", 0)) >= 2:
+		unit["tal"] += 1
+		unit["def"] += 1
+	if int(sets.get("vest", 0)) >= 3:
+		unit["agi"] += 1
+	if int(sets.get("mail", 0)) >= 3:
+		unit["max_hp"] += 2
+		unit["wil"] += 1
+	if int(sets.get("robe", 0)) >= 2:
+		pass
+	if int(sets.get("robe", 0)) >= 3:
+		unit["ins"] += 1
+
+
+func _apply_essence(unit: Dictionary, eid: String) -> void:
+	match eid:
+		"phantom":
+			unit["str"] += 1
+			unit["agi"] += 1
+		"intuition":
+			unit["ins"] += 4
+		"life":
+			unit["max_hp"] += 8
+		"swiftness":
+			unit["agi"] += 2
+
+
+func weapon_of(unit: Dictionary) -> Dictionary:
+	return weapons[unit["weapon"]]
+
+
+func hit_bonus(unit: Dictionary) -> int:
+	var bonus := 0
+	if unit["class"] in ["fighter", "archer"]:
+		bonus += 5 + 5 * int(unit.get("promotions", 0))
+	for slot in unit["gear"]:
+		if slot != "" and armor.has(slot):
+			bonus += int(armor[slot].get("hit", 0))
+	if int(unit.get("gear", []).count("squire_robe")) + int(unit.get("gear", []).count("special_squire_robe")) >= 1:
+		var robe_count := 0
+		for slot in unit["gear"]:
+			if slot != "" and armor.has(slot) and armor[slot]["set"] == "robe":
+				robe_count += 1
+		if robe_count >= 2:
+			bonus += 5
+		if robe_count >= 3:
+			bonus += 5
+	if "precision" in unit.get("essence_equipped", []):
+		bonus += 10
+	return bonus
+
+
+func avoid_bonus(unit: Dictionary) -> int:
+	var bonus := 0
+	if unit["class"] == "rogue":
+		bonus += 10 + 5 * int(unit.get("promotions", 0))
+	for slot in unit["gear"]:
+		if slot != "" and armor.has(slot):
+			bonus += int(armor[slot].get("avoid", 0))
+	if "trickster" in unit.get("essence_equipped", []):
+		bonus += 10
+	if "phantom" in unit.get("essence_equipped", []):
+		bonus += 5
+	return bonus
+
+
+func crit_bonus(unit: Dictionary) -> int:
+	var bonus := int(weapon_of(unit).get("crit", 0))
+	if unit["class"] == "rogue":
+		bonus += 10 + 5 * int(unit.get("promotions", 0))
+	if "spark" in unit.get("essence_equipped", []):
+		bonus += 5
+	if "phantom" in unit.get("essence_equipped", []):
+		bonus += 5
+	if "death" in unit.get("essence_equipped", []):
+		bonus += 10
+	return bonus
+
+
+func damage_reduction(unit: Dictionary) -> int:
+	var dr := 0
+	for slot in unit["gear"]:
+		if slot != "" and armor.has(slot):
+			dr += int(armor[slot].get("dr", 0))
+	return dr

@@ -1,0 +1,1311 @@
+extends Control
+
+const STORY := {
+	"intro": "They called the crew the Open Ledger. The Chaotic Iris sat in the civic counting-house in Sprantence. The job failed. Their informant sold the route. Match 1 is the escape.",
+	"ch1_choice": "Chapter 1 chooses Hectarra or Feil. The one not chosen never appears.",
+	"after1": "The counting-house door gave way. The Chaotic Iris stayed in the safe. The Sprantence street opened ahead.",
+	"after2": "They left Sprantence by the suburb road and reached a tavern. A disguised official asked them to take the Chaotic Iris again.",
+	"after3": "Taplen joined because the axe boss was trying to kill her. Falcon traveled with them. Recruitment is open.",
+	"after4": "The group spared the bandits. Norton was sent with them. He is available for the chapter 5 party.",
+	"after5": "The group pinned down the new storage of the Chaotic Iris, inside a heavily guarded mansion.",
+	"ending": "After chapter 6 the group obtained the Chaotic Iris. Vladimir took it and vanished. Yaleo asked what they had done. This is the end of episode 1.",
+}
+
+var mode := "title"
+var chapter := 1
+var gael := 0
+var inventory: Array = []
+var roster: Dictionary = {}
+var joined: Array = []
+var companion := ""
+var recruit := ""
+var recruited := false
+var potions := 0
+var pending_elixir := false
+var pending_manual := false
+var iris_taken := false
+var log_lines: Array = []
+var story_text := ""
+var deploy_pick := ""
+var deploy_map: Dictionary = {}
+var battle: Dictionary = {}
+var selected_id := ""
+var awaiting := ""
+var reward_kind := ""
+
+var ui_root: VBoxContainer
+var title_label: Label
+var body_label: Label
+var log_label: Label
+var side_box: VBoxContainer
+var button_box: HBoxContainer
+var board
+var hover_label: Label
+
+
+func _ready() -> void:
+	randomize()
+	set_anchors_preset(PRESET_FULL_RECT)
+	_build_ui()
+	_show_title()
+
+
+func _build_ui() -> void:
+	var bg := ColorRect.new()
+	bg.color = Color(0.09, 0.1, 0.13)
+	bg.set_anchors_preset(PRESET_FULL_RECT)
+	add_child(bg)
+	ui_root = VBoxContainer.new()
+	ui_root.set_anchors_preset(PRESET_FULL_RECT)
+	ui_root.offset_left = 12
+	ui_root.offset_top = 8
+	ui_root.offset_right = -12
+	ui_root.offset_bottom = -8
+	add_child(ui_root)
+	title_label = Label.new()
+	title_label.add_theme_font_size_override("font_size", 22)
+	ui_root.add_child(title_label)
+	body_label = Label.new()
+	body_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	ui_root.add_child(body_label)
+	var mid := HBoxContainer.new()
+	mid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	ui_root.add_child(mid)
+	board = load("res://scripts/board.gd").new()
+	board.tile_clicked.connect(_on_tile)
+	board.tile_hovered.connect(_on_hover)
+	mid.add_child(board)
+	side_box = VBoxContainer.new()
+	side_box.custom_minimum_size = Vector2(360, 0)
+	side_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mid.add_child(side_box)
+	hover_label = Label.new()
+	hover_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	side_box.add_child(hover_label)
+	log_label = Label.new()
+	log_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	log_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	side_box.add_child(log_label)
+	button_box = HBoxContainer.new()
+	ui_root.add_child(button_box)
+
+
+func _clear_buttons() -> void:
+	for c in button_box.get_children():
+		c.queue_free()
+
+
+func _btn(text: String, cb: Callable) -> void:
+	var b := Button.new()
+	b.text = text
+	b.pressed.connect(cb)
+	button_box.add_child(b)
+
+
+func _log(text: String) -> void:
+	log_lines.append(text)
+	if log_lines.size() > 18:
+		log_lines = log_lines.slice(log_lines.size() - 18, log_lines.size())
+	log_label.text = "\n".join(log_lines)
+
+
+func _show_title() -> void:
+	mode = "title"
+	board.visible = false
+	title_label.text = "Chaotic Iris — Episode 1 demo"
+	body_label.text = "A 2D turn-based tactics demo. Open this project in Godot 4 and press Play.\nCombat formulas that the notes leave unset are labeled STUB in the battle log."
+	log_label.text = ""
+	hover_label.text = "Currency is gael. Stats are HP STR TAL AGI INT DEF WIL INS."
+	_clear_buttons()
+	_btn("New game", _new_game)
+	_btn("Quit", func(): get_tree().quit())
+
+
+func _new_game() -> void:
+	chapter = 1
+	gael = 0
+	inventory = []
+	roster = {}
+	joined = []
+	companion = ""
+	recruit = ""
+	recruited = false
+	potions = 0
+	pending_elixir = false
+	pending_manual = false
+	iris_taken = false
+	log_lines = []
+	_show_story("intro", _ask_companion)
+
+
+func _show_story(key: String, next: Callable) -> void:
+	mode = "story"
+	board.visible = false
+	title_label.text = "Story"
+	body_label.text = STORY[key]
+	_clear_buttons()
+	_btn("Continue", next)
+
+
+func _ask_companion() -> void:
+	mode = "choice"
+	title_label.text = "Chapter 1 party"
+	body_label.text = STORY["ch1_choice"]
+	_clear_buttons()
+	_btn("Take Hectarra", func(): _pick_companion("hectarra"))
+	_btn("Take Feil", func(): _pick_companion("feil"))
+
+
+func _pick_companion(id: String) -> void:
+	companion = id
+	joined = ["karl", "resa", id]
+	for cid in joined:
+		roster[cid] = Catalog.character_template(cid)
+	_begin_chapter()
+
+
+func _roster_ids_for_chapter() -> Array:
+	var ids: Array = ["karl", "resa", companion]
+	if chapter >= 2:
+		ids.append("bryon")
+	if chapter >= 4:
+		ids.append("taplen")
+		if recruit != "":
+			ids.append(recruit)
+	if chapter >= 5:
+		ids.append("norton")
+	var out: Array = []
+	for cid in ids:
+		if cid != "" and roster.has(cid):
+			out.append(cid)
+	return out
+
+
+func _ensure_joins() -> void:
+	if chapter >= 2 and not roster.has("bryon"):
+		roster["bryon"] = Catalog.character_template("bryon")
+	if chapter >= 4 and not roster.has("taplen"):
+		roster["taplen"] = Catalog.character_template("taplen")
+	if chapter >= 5 and not roster.has("norton"):
+		roster["norton"] = Catalog.character_template("norton")
+	if recruit != "" and not roster.has(recruit):
+		roster[recruit] = Catalog.character_template(recruit)
+
+
+func _begin_chapter() -> void:
+	_ensure_joins()
+	deploy_map = Maps.chapter(chapter)
+	mode = "deploy"
+	board.visible = true
+	board.setup(deploy_map)
+	board.units = []
+	board.reachable = {}
+	board.attackable = {}
+	board.slot_marks = {}
+	for slot_id in deploy_map["slots"]:
+		board.slot_marks[Maps.parse_coord(deploy_map["slots"][slot_id], deploy_map["height"])] = slot_id
+	title_label.text = deploy_map["title"]
+	var note := str(deploy_map.get("note", ""))
+	body_label.text = "Place the party on numbered slots. Click a name, then a slot.\n" + note
+	if chapter == 3:
+		body_label.text += "\nChapter 3 places four members on any of the six slots."
+	if chapter >= 4:
+		body_label.text += "\nFrom chapter 4 the player chooses composition. Maximum party size is 5."
+	deploy_pick = ""
+	_refresh_deploy_buttons()
+	_draw_deploy_markers()
+
+
+func _refresh_deploy_buttons() -> void:
+	_clear_buttons()
+	for cid in _roster_ids_for_chapter():
+		var placed := _slot_of(cid)
+		var label: String = roster[cid]["name"]
+		if placed != "":
+			label += " @ " + placed
+		_btn(label, _select_deploy.bind(cid))
+	_btn("Start fight", _start_fight)
+	_btn("Auto-place", _auto_place)
+
+
+func _select_deploy(cid: String) -> void:
+	if chapter == 2 and cid == "bryon":
+		_log("Bryon always starts on G2.")
+		return
+	deploy_pick = cid
+	body_label.text = "Place %s on a numbered slot." % roster[cid]["name"]
+
+
+func _slot_of(cid: String) -> String:
+	for slot in battle.get("deploy", {}):
+		if battle["deploy"][slot] == cid:
+			return slot
+	return ""
+
+
+func _auto_place() -> void:
+	battle["deploy"] = {}
+	var ids := _roster_ids_for_chapter()
+	if chapter == 2:
+		ids.erase("bryon")
+		battle["deploy"]["G2"] = "bryon"
+	var slots: Array = deploy_map["slots"].values()
+	slots.sort()
+	var i := 0
+	var limit: int = int(deploy_map["party_size"])
+	if chapter == 2:
+		limit = 4
+	for cid in ids:
+		if i >= slots.size() or battle["deploy"].size() >= limit + (1 if chapter == 2 else 0):
+			break
+		var tile: String = slots[i]
+		if chapter == 2 and tile == "G2":
+			i += 1
+			if i >= slots.size():
+				break
+			tile = slots[i]
+		battle["deploy"][tile] = cid
+		i += 1
+	_draw_deploy_markers()
+	_refresh_deploy_buttons()
+
+
+func _draw_deploy_markers() -> void:
+	var units: Array = []
+	for slot_tile in battle.get("deploy", {}):
+		var cid: String = battle["deploy"][slot_tile]
+		var u := Catalog.make_unit_from_character(roster[cid])
+		u["pos"] = Maps.parse_coord(slot_tile, deploy_map["height"])
+		units.append(u)
+	board.units = units
+	board.queue_redraw()
+
+
+func _on_tile(pos: Vector2i) -> void:
+	if mode == "deploy":
+		_deploy_click(pos)
+	elif mode == "battle":
+		_battle_click(pos)
+
+
+func _on_hover(pos: Vector2i) -> void:
+	if pos.x < 0 or deploy_map.is_empty():
+		return
+	var name := Maps.tile_name(pos, deploy_map["height"])
+	var ch := str(deploy_map["grid"][pos.y]).substr(pos.x, 1)
+	var text := "%s  tile %s" % [name, ch]
+	if mode == "battle":
+		var u := _unit_at(pos)
+		if not u.is_empty():
+			text += "\n%s  HP %d/%d\nSTR %d TAL %d AGI %d INT %d\nDEF %d WIL %d INS %d  Lv %d" % [
+				u["name"], u["hp"], u["max_hp"], u["str"], u["tal"], u["agi"], u["int"], u["def"], u["wil"], u["ins"], u["level"]
+			]
+	hover_label.text = text
+
+
+func _deploy_click(pos: Vector2i) -> void:
+	if deploy_pick == "":
+		return
+	var tile := Maps.tile_name(pos, deploy_map["height"])
+	var slots: Dictionary = deploy_map["slots"]
+	if tile not in slots.values():
+		_log("That tile is not a start slot.")
+		return
+	if chapter == 2 and tile == "G2":
+		_log("G2 is reserved for Bryon.")
+		return
+	if not battle.has("deploy"):
+		battle["deploy"] = {}
+	for existing in battle["deploy"].keys():
+		if battle["deploy"][existing] == deploy_pick:
+			battle["deploy"].erase(existing)
+	battle["deploy"][tile] = deploy_pick
+	var max_party: int = int(deploy_map["party_size"])
+	if battle["deploy"].size() > max_party:
+		battle["deploy"].erase(tile)
+		_log("Party size limit reached.")
+	deploy_pick = ""
+	_draw_deploy_markers()
+	_refresh_deploy_buttons()
+
+
+func _start_fight() -> void:
+	if not battle.has("deploy"):
+		battle["deploy"] = {}
+	if chapter == 2:
+		battle["deploy"]["G2"] = "bryon"
+	var needed: int = int(deploy_map["party_size"])
+	if chapter < 4 and battle["deploy"].size() < needed:
+		_log("Place every party member first, or use Auto-place.")
+		return
+	if chapter >= 4 and battle["deploy"].is_empty():
+		_log("Place at least one character.")
+		return
+	_setup_battle()
+
+
+func _setup_battle() -> void:
+	mode = "battle"
+	selected_id = ""
+	awaiting = ""
+	var units: Array = []
+	for tile in battle["deploy"]:
+		var cid: String = battle["deploy"][tile]
+		var u := Catalog.make_unit_from_character(roster[cid])
+		u["pos"] = Maps.parse_coord(tile, deploy_map["height"])
+		u["cid"] = cid
+		units.append(u)
+	var pending: Array = []
+	for spec in deploy_map["enemies"]:
+		if int(spec["spawn"]) == 1:
+			var e := Catalog.make_enemy(chapter, spec)
+			e["pos"] = Maps.parse_coord(spec["tile"], deploy_map["height"])
+			units.append(e)
+		else:
+			pending.append(spec)
+	board.slot_marks = {}
+	battle = {
+		"deploy": battle["deploy"],
+		"units": units,
+		"pending": pending,
+		"turn": 1,
+		"phase": "player",
+		"opened": [],
+		"ch5_failed": false,
+		"boss_dead_turn": 0,
+		"dialogue": false,
+	}
+	board.units = units
+	board.reachable = {}
+	board.attackable = {}
+	title_label.text = deploy_map["title"] + "  Turn 1"
+	body_label.text = "Click a blue unit, then a blue tile to move, then a red enemy to attack. End Turn when ready."
+	_log("Fight start. " + Combat.STUB_NOTE)
+	if deploy_map.has("note"):
+		_log(str(deploy_map["note"]))
+	_refresh_battle_buttons()
+	board.queue_redraw()
+
+
+func _refresh_battle_buttons() -> void:
+	_clear_buttons()
+	_btn("Wait", _wait_unit)
+	_btn("Heal", _begin_heal)
+	_btn("Spell", _begin_spell)
+	_btn("Potion (%d)" % potions, _use_potion)
+	_btn("End Turn", _end_player_turn)
+	_btn("Surrender fight", _lose_fight)
+
+
+func _unit_at(pos: Vector2i) -> Dictionary:
+	for u in battle.get("units", []):
+		if u.get("alive", true) and u["pos"] == pos:
+			return u
+	return {}
+
+
+func _unit_by_id(uid: String) -> Dictionary:
+	for u in battle.get("units", []):
+		if u["id"] == uid:
+			return u
+	return {}
+
+
+func _tile_char(pos: Vector2i) -> String:
+	return str(deploy_map["grid"][pos.y]).substr(pos.x, 1)
+
+
+func _blocked_move(pos: Vector2i) -> bool:
+	var ch := _tile_char(pos)
+	return ch == "*" or ch == "#"
+
+
+func _in_bounds(pos: Vector2i) -> bool:
+	return pos.x >= 0 and pos.y >= 0 and pos.x < int(deploy_map["width"]) and pos.y < int(deploy_map["height"])
+
+
+func _battle_click(pos: Vector2i) -> void:
+	if battle.get("phase", "") != "player":
+		return
+	var clicked := _unit_at(pos)
+	if awaiting == "heal":
+		_try_heal(clicked)
+		return
+	if awaiting == "spell":
+		_try_spell(pos, clicked)
+		return
+	if selected_id == "":
+		if not clicked.is_empty() and clicked["side"] == "player" and not clicked.get("acted", false):
+			_select_unit(clicked)
+		return
+	var actor := _unit_by_id(selected_id)
+	if actor.is_empty():
+		return
+	if not clicked.is_empty() and clicked["side"] == "player" and not clicked.get("acted", false):
+		_select_unit(clicked)
+		return
+	if board.attackable.has(pos) and not clicked.is_empty() and clicked["side"] == "enemy":
+		_player_attack(actor, clicked)
+		return
+	if board.reachable.has(pos) and clicked.is_empty() and not actor.get("moved", false):
+		_move_unit(actor, pos)
+		return
+	_log("Select a highlighted tile or enemy.")
+
+
+func _show_unit_panel(unit: Dictionary) -> void:
+	if unit.is_empty():
+		return
+	body_label.text = "%s  HP %d/%d  Move %d  Weapon %s" % [
+		unit["name"], unit["hp"], unit["max_hp"], unit["move"], Catalog.weapon_of(unit)["name"]
+	]
+	hover_label.text = "%s  HP %d/%d\nSTR %d TAL %d AGI %d INT %d\nDEF %d WIL %d INS %d  Lv %d" % [
+		unit["name"], unit["hp"], unit["max_hp"], unit["str"], unit["tal"], unit["agi"], unit["int"], unit["def"], unit["wil"], unit["ins"], unit["level"]
+	]
+
+
+func _select_unit(unit: Dictionary) -> void:
+	selected_id = unit["id"]
+	board.selected = unit["pos"]
+	_recompute_ranges(unit)
+	_show_unit_panel(unit)
+	board.queue_redraw()
+
+
+func _recompute_ranges(unit: Dictionary) -> void:
+	board.reachable = {}
+	board.attackable = {}
+	if not unit.get("moved", false):
+		board.reachable = _reachable(unit)
+	var weapon: Dictionary = Catalog.weapon_of(unit)
+	for other in battle["units"]:
+		if other["side"] == "enemy" and other.get("alive", true):
+			var dist := Combat.manhattan(unit["pos"], other["pos"])
+			if dist >= int(weapon["min_range"]) and dist <= int(weapon["max_range"]):
+				if int(weapon["max_range"]) <= 1 or _has_los(unit["pos"], other["pos"]):
+					board.attackable[other["pos"]] = true
+
+
+func _reachable(unit: Dictionary) -> Dictionary:
+	var out := {}
+	var start: Vector2i = unit["pos"]
+	var frontier: Array = [[start, 0]]
+	var seen := {start: 0}
+	while not frontier.is_empty():
+		var item: Array = frontier.pop_front()
+		var pos: Vector2i = item[0]
+		var dist: int = item[1]
+		if dist > 0:
+			out[pos] = true
+		if dist >= int(unit["move"]):
+			continue
+		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var nxt: Vector2i = pos + d
+			if not _in_bounds(nxt) or _blocked_move(nxt):
+				continue
+			var occ := _unit_at(nxt)
+			if not occ.is_empty() and occ["side"] != unit["side"]:
+				continue
+			if seen.has(nxt) and int(seen[nxt]) <= dist + 1:
+				continue
+			seen[nxt] = dist + 1
+			if occ.is_empty() or occ["side"] == unit["side"]:
+				if occ.is_empty():
+					frontier.append([nxt, dist + 1])
+				else:
+					frontier.append([nxt, dist + 1])
+	# cannot end on occupied tiles
+	var cleaned := {}
+	for pos in out:
+		if _unit_at(pos).is_empty():
+			cleaned[pos] = true
+	return cleaned
+
+
+func _has_los(a: Vector2i, b: Vector2i) -> bool:
+	var points := _line(a, b)
+	for p in points:
+		if p == a or p == b:
+			continue
+		if _tile_char(p) == "*":
+			return false
+	return true
+
+
+func _line(a: Vector2i, b: Vector2i) -> Array:
+	var points: Array = []
+	var x0 := a.x
+	var y0 := a.y
+	var x1 := b.x
+	var y1 := b.y
+	var dx := absi(x1 - x0)
+	var dy := absi(y1 - y0)
+	var sx := 1 if x0 < x1 else -1
+	var sy := 1 if y0 < y1 else -1
+	var err := dx - dy
+	while true:
+		points.append(Vector2i(x0, y0))
+		if x0 == x1 and y0 == y1:
+			break
+		var e2 := 2 * err
+		if e2 > -dy:
+			err -= dy
+			x0 += sx
+		if e2 < dx:
+			err += dx
+			y0 += sy
+	return points
+
+
+func _move_unit(unit: Dictionary, pos: Vector2i) -> void:
+	var from: Vector2i = unit["pos"]
+	unit["facing"] = pos - from
+	unit["pos"] = pos
+	unit["moved"] = true
+	_log("%s moved to %s." % [unit["name"], Maps.tile_name(pos, deploy_map["height"])])
+	var bleed := Combat.apply_end_action_bleed(unit)
+	if bleed != "":
+		_log(bleed)
+	_try_open_tile(unit)
+	_recompute_ranges(unit)
+	board.queue_redraw()
+	_check_end()
+
+
+func _try_open_tile(unit: Dictionary) -> void:
+	if unit["side"] != "player":
+		return
+	var tile := Maps.tile_name(unit["pos"], deploy_map["height"])
+	for treasure in deploy_map.get("treasures", []):
+		if treasure["tile"] != tile:
+			continue
+		if tile in battle["opened"]:
+			continue
+		battle["opened"].append(tile)
+		_grant_treasure(treasure, unit)
+
+
+func _grant_treasure(treasure: Dictionary, unit: Dictionary) -> void:
+	var id: String = treasure["id"]
+	_log("%s opened %s." % [unit["name"], treasure["name"]])
+	match id:
+		"elixir_of_power":
+			pending_elixir = true
+			inventory.append("Elixir of Power")
+		"elixir_of_stamina":
+			unit["max_hp"] = int(unit["max_hp"]) + 3
+			unit["hp"] = int(unit["hp"]) + 3
+			if unit.has("base_stats"):
+				unit["base_stats"][0] = int(unit["base_stats"][0]) + 3
+			roster[unit["cid"]]["stats"][0] = int(roster[unit["cid"]]["stats"][0]) + 3
+		"resilient_stone":
+			unit["wil"] = int(unit["wil"]) + 2
+			if unit.has("base_stats"):
+				unit["base_stats"][6] = int(unit["base_stats"][6]) + 2
+			roster[unit["cid"]]["stats"][6] = int(roster[unit["cid"]]["stats"][6]) + 2
+		"fading_echo":
+			inventory.append("fading_echo")
+		"martial_manual":
+			pending_manual = true
+			for note in Combat.grant_exp(unit, 100):
+				_log(note)
+			_sync_roster_unit(unit)
+		"potion_chest":
+			potions += 5
+			_log("Gained 5 potions.")
+		"chaotic_iris":
+			iris_taken = true
+			_log("The Chaotic Iris is in hand.")
+
+
+func _player_attack(actor: Dictionary, target: Dictionary) -> void:
+	var behind := _is_behind(actor, target)
+	var result := Combat.resolve_attack(actor, target, {"from_behind": behind})
+	_log(result["log"])
+	if result["hit"]:
+		for note in Combat.grant_exp(actor, Combat.exp_for_hit(actor["level"], target["level"], chapter)):
+			_log(note)
+	if result["killed"]:
+		for note in Combat.grant_exp(actor, Combat.exp_for_kill(actor["level"], target["level"], chapter, target.get("boss", false))):
+			_log(note)
+		if target.get("boss", false):
+			battle["boss_dead_turn"] = battle["turn"]
+	_after_attack(actor, target, result)
+	_sync_roster_unit(actor)
+	actor["acted"] = true
+	selected_id = ""
+	board.reachable = {}
+	board.attackable = {}
+	_show_unit_panel(target if target.get("alive", false) else actor)
+	board.queue_redraw()
+	_check_end()
+
+
+func _after_attack(actor: Dictionary, target: Dictionary, result: Dictionary) -> void:
+	var bleed := Combat.apply_end_action_bleed(actor)
+	if bleed != "":
+		_log(bleed)
+	if target.get("alive", false):
+		var weapon: Dictionary = Catalog.weapon_of(target)
+		var dist := Combat.manhattan(actor["pos"], target["pos"])
+		if dist >= int(weapon["min_range"]) and dist <= int(weapon["max_range"]):
+			# STUB: retaliation is mentioned by weapon notes but the rule is unset. Adjacent or in-range defenders strike back.
+			var ret := Combat.resolve_attack(target, actor, {"retaliate": true, "from_behind": _is_behind(target, actor)})
+			_log("Retaliate STUB: " + ret["log"])
+			if ret["killed"]:
+				_log("%s fell." % actor["name"])
+
+
+func _is_behind(attacker: Dictionary, defender: Dictionary) -> bool:
+	# STUB: facing is unset. Last move direction is treated as facing.
+	var face: Vector2i = defender.get("facing", Vector2i(0, 1))
+	var delta: Vector2i = attacker["pos"] - defender["pos"]
+	return delta == -face
+
+
+func _wait_unit() -> void:
+	if selected_id == "":
+		return
+	var actor := _unit_by_id(selected_id)
+	actor["acted"] = true
+	var bleed := Combat.apply_end_action_bleed(actor)
+	if bleed != "":
+		_log(bleed)
+	selected_id = ""
+	board.reachable = {}
+	board.attackable = {}
+	board.queue_redraw()
+	_check_end()
+
+
+func _begin_heal() -> void:
+	if selected_id == "":
+		_log("Select a sorcerer first.")
+		return
+	var actor := _unit_by_id(selected_id)
+	if "heal" not in actor.get("known_spells", []):
+		_log("%s does not know Heal." % actor["name"])
+		return
+	awaiting = "heal"
+	_log("Click an adjacent ally to heal.")
+
+
+func _try_heal(target: Dictionary) -> void:
+	awaiting = ""
+	var actor := _unit_by_id(selected_id)
+	if target.is_empty() or target["side"] != "player":
+		_log("Heal needs an ally.")
+		return
+	if Combat.manhattan(actor["pos"], target["pos"]) > 1:
+		_log("Heal range is 1. That range is a stub; notes do not lock heal range.")
+		return
+	var amount := Combat.heal_amount(actor)
+	target["hp"] = mini(int(target["max_hp"]), int(target["hp"]) + amount)
+	_log("%s healed %s for %d." % [actor["name"], target["name"], amount])
+	if actor["name"] == "Resa":
+		for note in Combat.grant_exp(actor, int(round(18 * 1.2))):
+			_log(note)
+	actor["acted"] = true
+	selected_id = ""
+	board.queue_redraw()
+	_check_end()
+
+
+func _begin_spell() -> void:
+	if selected_id == "":
+		return
+	var actor := _unit_by_id(selected_id)
+	var known: Array = actor.get("known_spells", [])
+	var attack_spells: Array = []
+	for sid in known:
+		if sid != "heal":
+			attack_spells.append(sid)
+	if attack_spells.is_empty():
+		_log("%s has no attack spell yet. Resa chooses a school at level 3. Click an enemy to use the spellbook." % actor["name"])
+		return
+	awaiting = "spell"
+	actor["pending_spell"] = attack_spells[0]
+	_log("Click an enemy in range to cast %s." % Catalog.spells[attack_spells[0]]["name"])
+
+
+func _try_spell(pos: Vector2i, target: Dictionary) -> void:
+	awaiting = ""
+	var actor := _unit_by_id(selected_id)
+	var sid: String = actor.get("pending_spell", "")
+	if sid == "" or target.is_empty() or target["side"] != "enemy":
+		_log("Spell needs an enemy.")
+		return
+	var spell: Dictionary = Catalog.spells[sid]
+	var dist := Combat.manhattan(actor["pos"], target["pos"])
+	if dist < 1 or dist > int(spell.get("range", 2)):
+		_log("Out of spell range.")
+		return
+	if not _has_los(actor["pos"], target["pos"]):
+		_log("A tall obstacle blocks sight.")
+		return
+	if spell.get("kind", "") == "shield":
+		_log("Light Coat is a buff. Click an ally in a later build. STUB: shield self.")
+		actor["shield"] = int(spell["power"])
+		actor["acted"] = true
+		selected_id = ""
+		return
+	var result := Combat.resolve_attack(actor, target, {"spell": spell, "from_behind": _is_behind(actor, target)})
+	_log(result["log"])
+	if result["hit"]:
+		for note in Combat.grant_exp(actor, Combat.exp_for_hit(actor["level"], target["level"], chapter)):
+			_log(note)
+	if result["killed"]:
+		for note in Combat.grant_exp(actor, Combat.exp_for_kill(actor["level"], target["level"], chapter, target.get("boss", false))):
+			_log(note)
+	actor["acted"] = true
+	selected_id = ""
+	board.queue_redraw()
+	_check_end()
+
+
+func _use_potion() -> void:
+	if potions <= 0 or selected_id == "":
+		_log("Select a unit and have a potion.")
+		return
+	var actor := _unit_by_id(selected_id)
+	potions -= 1
+	actor["hp"] = mini(int(actor["max_hp"]), int(actor["hp"]) + 10)
+	_log("%s drank a potion and restored 10 HP." % actor["name"])
+	actor["acted"] = true
+	selected_id = ""
+	board.queue_redraw()
+
+
+func _end_player_turn() -> void:
+	if battle.get("phase", "") != "player":
+		return
+	battle["phase"] = "enemy"
+	_log("Enemy phase. AI is a stub: each enemy walks toward the nearest hero and attacks if able.")
+	_run_enemy_phase()
+
+
+func _run_enemy_phase() -> void:
+	for enemy in battle["units"]:
+		if enemy["side"] != "enemy" or not enemy.get("alive", true):
+			continue
+		_enemy_act(enemy)
+		if _players_alive() == 0:
+			_lose_fight()
+			return
+	battle["turn"] = int(battle["turn"]) + 1
+	battle["phase"] = "player"
+	_spawn_for_turn(int(battle["turn"]))
+	for unit in battle["units"]:
+		if unit["side"] == "player":
+			unit["acted"] = false
+			unit["moved"] = false
+	title_label.text = deploy_map["title"] + "  Turn %d" % battle["turn"]
+	_log("Turn %d. Player phase." % battle["turn"])
+	board.queue_redraw()
+	_check_end()
+
+
+func _enemy_act(enemy: Dictionary) -> void:
+	var target := _nearest_player(enemy)
+	if target.is_empty():
+		return
+	var weapon: Dictionary = Catalog.weapon_of(enemy)
+	var dist := Combat.manhattan(enemy["pos"], target["pos"])
+	if dist < int(weapon["min_range"]) or dist > int(weapon["max_range"]) or (int(weapon["max_range"]) > 1 and not _has_los(enemy["pos"], target["pos"])):
+		_enemy_step_toward(enemy, target["pos"])
+		target = _nearest_player(enemy)
+		if target.is_empty():
+			return
+		dist = Combat.manhattan(enemy["pos"], target["pos"])
+	if dist >= int(weapon["min_range"]) and dist <= int(weapon["max_range"]):
+		if int(weapon["max_range"]) <= 1 or _has_los(enemy["pos"], target["pos"]):
+			var spell := {}
+			if enemy["class"] == "sorcerer":
+				spell = Catalog.spells["flicker"]
+			var result := Combat.resolve_attack(enemy, target, {"spell": spell, "from_behind": _is_behind(enemy, target)})
+			_log(result["log"])
+	var bleed := Combat.apply_end_action_bleed(enemy)
+	if bleed != "":
+		_log(bleed)
+
+
+func _enemy_step_toward(enemy: Dictionary, goal: Vector2i) -> void:
+	var reach := _reachable(enemy)
+	var best: Vector2i = enemy["pos"]
+	var best_d := Combat.manhattan(enemy["pos"], goal)
+	for pos in reach:
+		var d := Combat.manhattan(pos, goal)
+		if d < best_d:
+			best_d = d
+			best = pos
+	if best != enemy["pos"]:
+		enemy["facing"] = best - enemy["pos"]
+		enemy["pos"] = best
+
+
+func _nearest_player(enemy: Dictionary) -> Dictionary:
+	var best := {}
+	var best_d := 999
+	for u in battle["units"]:
+		if u["side"] == "player" and u.get("alive", true):
+			var d := Combat.manhattan(enemy["pos"], u["pos"])
+			if d < best_d:
+				best_d = d
+				best = u
+	return best
+
+
+func _spawn_for_turn(turn: int) -> void:
+	var still: Array = []
+	for spec in battle["pending"]:
+		if int(spec["spawn"]) == turn:
+			_spawn_enemy(spec)
+		else:
+			still.append(spec)
+	battle["pending"] = still
+	if chapter == 3 and turn == 3 and not battle.get("dialogue", false):
+		battle["dialogue"] = true
+		_log("The axe boss speaks of killing peasants, and of pinning down or killing another unknown person.")
+		_log("That person appears from a silhouette. She is a sorcerer. Taplen joins.")
+		_join_taplen()
+	if chapter == 5 and turn == 8 and battle.get("ch5_failed", false):
+		for spec in deploy_map.get("conditional_waves", []):
+			if int(spec["spawn"]) == 8:
+				_spawn_enemy(spec)
+	if chapter == 6 and turn in deploy_map.get("spawn_waves", []):
+		var kinds := ["sword", "axe", "lance"]
+		var codes := ["Y", "Z", "AA", "AB", "AC", "AD", "AE", "AF", "AG", "AH", "AI", "AJ", "AK", "AL", "AM"]
+		var wave_index: int = deploy_map["spawn_waves"].find(turn)
+		for i in 3:
+			var kind: String = kinds[randi() % 3]
+			var spec := {
+				"code": codes[wave_index * 3 + i],
+				"tile": deploy_map["spawn_tiles"][i],
+				"type": kind,
+				"level": 6,
+				"spawn": turn,
+				"boss": false,
+				"name": kind.capitalize() + " spawn",
+				"promoted": true,
+			}
+			_spawn_enemy(spec)
+	if chapter == 5 and turn == 6 and int(battle.get("boss_dead_turn", 0)) == 0:
+		battle["ch5_failed"] = true
+		_log("The boss was not defeated within 5 turns. The Adventurer mail and vest reward is lost. Horserider waves begin.")
+		for spec in deploy_map.get("conditional_waves", []):
+			if int(spec["spawn"]) == 6:
+				_spawn_enemy(spec)
+
+
+func _spawn_enemy(spec: Dictionary) -> void:
+	var pos := Maps.parse_coord(spec["tile"], deploy_map["height"])
+	if not _unit_at(pos).is_empty():
+		pos = _nearest_open(pos)
+	if pos.x < 0:
+		_log("Spawn tile blocked for %s. STUB: spawn skipped only if no open tile exists." % spec["name"])
+		return
+	var e := Catalog.make_enemy(chapter, spec)
+	e["pos"] = pos
+	battle["units"].append(e)
+	board.units = battle["units"]
+	_log("%s appeared on %s." % [e["name"], Maps.tile_name(pos, deploy_map["height"])])
+
+
+func _nearest_open(start: Vector2i) -> Vector2i:
+	var q: Array = [start]
+	var seen := {start: true}
+	while not q.is_empty():
+		var p: Vector2i = q.pop_front()
+		if _in_bounds(p) and not _blocked_move(p) and _unit_at(p).is_empty():
+			return p
+		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var n: Vector2i = p + d
+			if _in_bounds(n) and not seen.has(n):
+				seen[n] = true
+				q.append(n)
+	return Vector2i(-1, -1)
+
+
+func _join_taplen() -> void:
+	if not roster.has("taplen"):
+		roster["taplen"] = Catalog.character_template("taplen")
+	var u := Catalog.make_unit_from_character(roster["taplen"])
+	u["cid"] = "taplen"
+	var pos := Maps.parse_coord("D6", deploy_map["height"])
+	if not _unit_at(pos).is_empty():
+		pos = _nearest_open(pos)
+	u["pos"] = pos
+	battle["units"].append(u)
+	board.units = battle["units"]
+
+
+func _players_alive() -> int:
+	var n := 0
+	for u in battle["units"]:
+		if u["side"] == "player" and u.get("alive", true):
+			n += 1
+	return n
+
+
+func _enemies_alive() -> int:
+	var n := 0
+	for u in battle["units"]:
+		if u["side"] == "enemy" and u.get("alive", true):
+			n += 1
+	return n
+
+
+func _pending_left() -> bool:
+	if not battle.get("pending", []).is_empty():
+		return true
+	if chapter == 5 and battle.get("ch5_failed", false) and int(battle["turn"]) < 8:
+		return true
+	if chapter == 6:
+		for wave in deploy_map.get("spawn_waves", []):
+			if int(battle["turn"]) < int(wave):
+				return true
+	return false
+
+
+func _check_end() -> void:
+	if mode != "battle":
+		return
+	if _players_alive() == 0:
+		_lose_fight()
+		return
+	if _enemies_alive() == 0 and not _pending_left():
+		_win_fight()
+
+
+func _sync_roster_unit(unit: Dictionary) -> void:
+	if not unit.has("cid"):
+		return
+	var data: Dictionary = roster[unit["cid"]]
+	data["level"] = unit["level"]
+	data["exp"] = unit["exp"]
+	if unit.has("base_stats"):
+		data["stats"] = unit["base_stats"].duplicate()
+	data["weapon"] = unit["weapon"]
+	data["gear"] = unit["gear"]
+	data["known_spells"] = unit.get("known_spells", [])
+	data["school"] = unit.get("school", "")
+	data["promotions"] = unit.get("promotions", 0)
+	data["essence_owned"] = unit.get("essence_owned", [])
+	data["essence_equipped"] = unit.get("essence_equipped", [])
+
+
+func _sync_all_players() -> void:
+	for u in battle.get("units", []):
+		if u["side"] == "player":
+			_sync_roster_unit(u)
+
+
+func _win_fight() -> void:
+	_sync_all_players()
+	mode = "reward"
+	board.visible = false
+	title_label.text = "Chapter %d cleared" % chapter
+	body_label.text = "The fight is over. Choose the recorded reward if one is listed."
+	_clear_buttons()
+	match chapter:
+		1:
+			body_label.text = "After the boss, choose one prize: the pants or the lower-half piece for one class, or a shield. Hectarra can equip the shield if Hectarra was chosen."
+			_btn("Squire pants", func(): _take_reward_gear("squire_pants"))
+			_btn("Squire pauldron", func(): _take_reward_gear("squire_pauldron"))
+			_btn("Squire sash", func(): _take_reward_gear("squire_sash"))
+			if companion == "hectarra":
+				_btn("Shield (stats unset)", func(): _take_reward_gear("shield"))
+		2:
+			body_label.text = "After the boss, choose one third-piece gear for any class."
+			_btn("Squire gloves", func(): _take_reward_gear("squire_gloves"))
+			_btn("Squire helmet", func(): _take_reward_gear("squire_helmet"))
+			_btn("Squire brooch", func(): _take_reward_gear("squire_brooch"))
+		3:
+			body_label.text = "After the boss, choose 2 Squire gears."
+			reward_kind = "two_squire"
+			_btn("Vest + pants", func(): _take_two("squire_vest", "squire_pants"))
+			_btn("Mail + pauldron", func(): _take_two("squire_mail", "squire_pauldron"))
+			_btn("Robe + sash", func(): _take_two("squire_robe", "squire_sash"))
+		4:
+			body_label.text = "After the boss, choose an Adventurer weapon, sword or mace."
+			_btn("Adventurer sword", func(): _take_weapon("adventurer_sword"))
+			_btn("Adventurer mace", func(): _take_weapon("adventurer_mace"))
+		5:
+			body_label.text = "Boss reward: Adventurer weapon of choice."
+			if int(battle.get("boss_dead_turn", 99)) <= 5 and not battle.get("ch5_failed", false):
+				inventory.append("adventurer_mail")
+				inventory.append("adventurer_vest")
+				body_label.text += " Side objective met: Adventurer mail and vest."
+			_btn("Adventurer sword", func(): _take_weapon("adventurer_sword"))
+			_btn("Adventurer mace", func(): _take_weapon("adventurer_mace"))
+			_btn("Adventurer lance", func(): _take_weapon("adventurer_lance"))
+		6:
+			gael += 7000
+			body_label.text = "Killing the chapter 6 boss gives the party 7000 gael. Gael now: %d." % gael
+			_btn("Continue", _after_reward)
+		_:
+			_btn("Continue", _after_reward)
+
+
+func _take_reward_gear(piece: String) -> void:
+	inventory.append(piece)
+	_log("Received %s." % piece)
+	_after_reward()
+
+
+func _take_two(a: String, b: String) -> void:
+	inventory.append(a)
+	inventory.append(b)
+	_after_reward()
+
+
+func _take_weapon(wid: String) -> void:
+	inventory.append(wid)
+	_after_reward()
+
+
+func _after_reward() -> void:
+	if chapter == 1:
+		_show_story("after1", _open_rest)
+	elif chapter == 2:
+		_show_story("after2", _open_rest)
+	elif chapter == 3:
+		_show_story("after3", _open_rest)
+	elif chapter == 4:
+		_show_story("after4", _open_rest)
+	elif chapter == 5:
+		_show_story("after5", _open_rest)
+	else:
+		_show_story("ending", _show_title)
+
+
+func _open_rest() -> void:
+	mode = "rest"
+	_ensure_joins()
+	if chapter == 4 and not roster.has("norton"):
+		roster["norton"] = Catalog.character_template("norton")
+	for cid in roster:
+		var data: Dictionary = roster[cid]
+		# STUB: rest recovery is unset. This demo restores HP to max.
+		pass
+	title_label.text = "Rest station"
+	var recruit_state := "Recruitment is grayed out."
+	if chapter == 3 and not recruited:
+		recruit_state = "Recruitment is on. Falcon is meeting friends at the tavern. Choose one of three recruits, each for 1000 gael."
+	body_label.text = "Rest after chapter %d. Gael: %d. Potions: %d.\n%s\nShop: %s\nEssence unlocks at the rest station after the requirement is met. First promotion is level 6.\nSTUB: rest restores HP, because recovery is unset." % [
+		chapter, gael, potions, recruit_state, "open" if chapter >= 3 else "closed until Falcon joins after chapter 3"
+	]
+	_clear_buttons()
+	_btn("Party", _show_party)
+	if chapter == 3 and not recruited:
+		_btn("Recruit Loreina (1000)", func(): _try_recruit("loreina"))
+		_btn("Recruit Rossven (1000)", func(): _try_recruit("rossven"))
+		_btn("Recruit Ignar (1000)", func(): _try_recruit("ignar"))
+		_btn("Recruit no one", func(): _skip_recruit())
+	else:
+		var gray := Button.new()
+		gray.text = "Recruitment"
+		gray.disabled = true
+		button_box.add_child(gray)
+	if chapter >= 3:
+		_btn("Shop", _open_shop)
+	if pending_elixir:
+		_btn("Use Elixir of Power", _use_elixir)
+	_btn("Equip inventory", _equip_menu)
+	_btn("School / promotion", _growth_menu)
+	_btn("Essence", _essence_menu)
+	_btn("Next chapter", _leave_rest)
+
+
+func _show_party() -> void:
+	var lines: Array = []
+	for cid in roster:
+		var d: Dictionary = roster[cid]
+		var s: Array = d["stats"]
+		lines.append("%s Lv%d HP %d STR %d TAL %d AGI %d INT %d DEF %d WIL %d INS %d EXP %d" % [
+			d["name"], d["level"], s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7], d.get("exp", 0)
+		])
+	body_label.text = "\n".join(lines)
+
+
+func _try_recruit(id: String) -> void:
+	if gael < 1000:
+		_log("Need 1000 gael. Starting gael and chapter gael rewards before chapter 6 are unset, so this demo starts at 0 gael.")
+		body_label.text = "Recruitment costs 1000 gael. The party has %d gael. Chapter 1-5 gael rewards are unset." % gael
+		return
+	gael -= 1000
+	recruit = id
+	recruited = true
+	roster[id] = Catalog.character_template(id)
+	_log("%s joined." % roster[id]["name"])
+	_open_rest()
+
+
+func _skip_recruit() -> void:
+	recruited = true
+	_log("No recruit joined.")
+	_open_rest()
+
+
+func _open_shop() -> void:
+	mode = "shop"
+	title_label.text = "Falcon's shop"
+	body_label.text = "Squire grade is available after chapter 3. Potion restores 10 HP and costs 100 gael. Other shop prices are unset.\nGael: %d" % gael
+	_clear_buttons()
+	_btn("Buy potion (100 gael)", _buy_potion)
+	_btn("Squire gear prices unset", func(): _log("Squire shop prices are unset."))
+	_btn("Back to rest", _open_rest)
+
+
+func _buy_potion() -> void:
+	if gael < 100:
+		_log("Not enough gael.")
+		return
+	gael -= 100
+	potions += 1
+	_open_shop()
+
+
+func _use_elixir() -> void:
+	pending_elixir = false
+	title_label.text = "Elixir of Power"
+	body_label.text = "Consume it to give one character STR +1 or INT +1."
+	_clear_buttons()
+	for cid in roster:
+		_btn("%s STR +1" % roster[cid]["name"], _apply_elixir.bind(cid, 1))
+		_btn("%s INT +1" % roster[cid]["name"], _apply_elixir.bind(cid, 4))
+	_btn("Cancel", _open_rest)
+
+
+func _apply_elixir(cid: String, idx: int) -> void:
+	roster[cid]["stats"][idx] = int(roster[cid]["stats"][idx]) + 1
+	inventory.erase("Elixir of Power")
+	_open_rest()
+
+
+func _equip_menu() -> void:
+	title_label.text = "Inventory"
+	body_label.text = "Inventory: %s\nGear order is upper, lower, accessory or helmet. Click a piece to give it to the first matching class member with an empty slot. Equip rules beyond that are a stub." % str(inventory)
+	_clear_buttons()
+	for item in inventory:
+		_btn(str(item), _equip_item.bind(item))
+	_btn("Back", _open_rest)
+
+
+func _equip_item(item: String) -> void:
+	if Catalog.weapons.has(item):
+		for cid in roster:
+			roster[cid]["weapon"] = item
+			inventory.erase(item)
+			_log("%s equipped %s. STUB: weapon assignment UI is simplified." % [roster[cid]["name"], item])
+			_equip_menu()
+			return
+	if Catalog.armor.has(item):
+		var slot: String = Catalog.armor[item]["slot"]
+		var idx := 0 if slot == "upper" else (1 if slot == "lower" else 2)
+		for cid in roster:
+			var gear: Array = roster[cid]["gear"]
+			if gear[idx] == "":
+				gear[idx] = item
+				inventory.erase(item)
+				_log("%s equipped %s." % [roster[cid]["name"], item])
+				_equip_menu()
+				return
+		_log("No empty matching slot. STUB equip rules.")
+	_equip_menu()
+
+
+func _growth_menu() -> void:
+	title_label.text = "School and promotion"
+	body_label.text = "Resa chooses one school at level 3. First promotion unlocks at level 6. Light promotes at 10. Second promotion is level 20."
+	_clear_buttons()
+	if roster.has("resa") and int(roster["resa"]["level"]) >= 3 and roster["resa"].get("school", "") == "":
+		for school in ["Water", "Fire", "Wind", "Earth", "Light", "Dark"]:
+			_btn("Resa: " + school, _choose_school.bind(school))
+	for cid in roster:
+		if int(roster[cid]["level"]) >= 6 and int(roster[cid].get("promotions", 0)) == 0:
+			_btn("Promote " + roster[cid]["name"], _promote.bind(cid))
+	_btn("Back", _open_rest)
+
+
+func _choose_school(school: String) -> void:
+	roster["resa"]["school"] = school
+	var school_spells := {
+		"Water": "water_splash",
+		"Fire": "flicker",
+		"Wind": "gentle_gale",
+		"Earth": "stone_spear",
+		"Light": "blind",
+		"Dark": "cauldron",
+	}
+	var spell: String = school_spells[school]
+	if spell not in roster["resa"]["known_spells"]:
+		roster["resa"]["known_spells"].append(spell)
+	if school == "Light" and "light_coat" not in roster["resa"]["known_spells"]:
+		roster["resa"]["known_spells"].append("light_coat")
+	_log("Resa chose %s. Basic school spell power other than Blind and Cauldron is a stub." % school)
+	_growth_menu()
+
+
+func _promote(cid: String) -> void:
+	# Promotion boosts are locked. This demo applies the first listed route for that class as a stub choice UI is simplified.
+	var d: Dictionary = roster[cid]
+	var boosts := {
+		"fighter": [2, 2, 2, 2, 1, 2, 1, 1, 1],
+		"sorcerer": [1, 1, 2, 1, 2, 1, 1, 2, 1],
+		"archer": [2, 2, 2, 2, 1, 1, 1, 2, 1],
+		"tank": [3, 1, 1, 1, 1, 3, 2, 2, 1],
+		"magic_tank": [3, 1, 1, 1, 1, 1, 2, 2, 1],
+		"rogue": [2, 1, 2, 2, 0, 1, 1, 2, 1],
+		"jockey": [3, 2, 1, 1, 0, 2, 1, 1, 1],
+	}
+	var b: Array = boosts[d["class"]]
+	for i in 8:
+		d["stats"][i] = int(d["stats"][i]) + int(b[i])
+	d["move"] = int(d["move"]) + int(b[8])
+	d["promotions"] = 1
+	if d["name"] == "Feil":
+		d["stats"][2] = int(d["stats"][2]) + 2
+	if d["name"] in ["Bryon", "Rossven"]:
+		d["stats"][0] = int(d["stats"][0]) + 3
+	_log("%s promoted. STUB: the demo applies the first listed promotion route for that class. Full route choice is not built as a separate menu." % d["name"])
+	_growth_menu()
+
+
+func _essence_menu() -> void:
+	title_label.text = "Essence"
+	body_label.text = "After fulfilling a requirement, unlock an Essence here for gael. Criteria tracking in this demo is partial and labeled STUB. Equip after first promotion."
+	_clear_buttons()
+	for ess in Catalog.essence:
+		_btn("%s (%d)" % [ess["name"], ess["cost"]], _unlock_essence.bind(ess))
+	_btn("Back", _open_rest)
+
+
+func _unlock_essence(ess: Dictionary) -> void:
+	if gael < int(ess["cost"]):
+		_log("Not enough gael.")
+		return
+	gael -= int(ess["cost"])
+	inventory.append(ess["id"])
+	_log("Unlocked %s. STUB: requirement checks are not fully simulated." % ess["name"])
+	_essence_menu()
+
+
+func _leave_rest() -> void:
+	chapter += 1
+	if chapter > 6:
+		_show_story("ending", _show_title)
+		return
+	if chapter == 2:
+		_begin_chapter()
+	else:
+		_begin_chapter()
+
+
+func _lose_fight() -> void:
+	mode = "lose"
+	board.visible = false
+	title_label.text = "The party fell"
+	body_label.text = "Defeat rules are unset. This demo ends the fight if no player units remain. Start a new game to try again."
+	_clear_buttons()
+	_btn("Title", _show_title)
