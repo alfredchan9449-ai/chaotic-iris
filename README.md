@@ -25,7 +25,7 @@ A playable 2D Godot 4 tactics demo of episode 1. Placeholder tiles and letter ma
    - **Use item** uses a potion, which restores 10 HP.
    - **Defend** is a stay-still action. Damage received −1.
    - **End Turn** starts the enemy phase.
-5. After a fight, each character's EXP bar fills by the EXP gained. On level up, a small window shows HP, STR, TAL, AGI, INT, DEF, WIL, and INS, then shows each stat that rises by 1.
+5. EXP applies during the fight. When a character reaches 100 EXP, they level up immediately. A small window shows HP, STR, TAL, AGI, INT, DEF, WIL, and INS, then each boosted stat gains +1 on the right, one stat at a time. After a fight, each character's EXP bar still fills as a recap.
 6. After a chapter, use the rest station, then continue. Recruitment is a player choice after chapter 3 and costs 1000 gael.
 
 Tiles: `.` open, `*` tall obstacle (blocks move and sight), `#` short barricade (blocks move, shots pass). Treasures stay fixed.
@@ -38,11 +38,11 @@ Chapters 1 through 6 use the locked maps, start slots, enemy tables, spawn turns
 
 Attack uses the locked formula: physical is STR + weapon + gear + Essence bonus + other bonuses − enemy DEF − enemy damage-received reduction. Magical uses INT instead of STR and WIL instead of DEF. Gear STR, INT, DEF, and WIL already sit on the unit after pieces are applied.
 
-The notes do not lock every combat formula. This demo labels those gaps in the battle log and uses temporary stubs so the fights can be played:
+The notes do not lock every combat formula. This demo uses temporary stubs so the fights can be played. The battle log shows combat results, HP, Hit, Crit, damage, follow-up, EXP, and level-ups:
 
 - Hit chance, crit chance, and crit multiplier
 - Follow-up chance when Karl’s AGI rule does not apply
-- How a level-up spends the locked growth rates. The demo rolls each stat against that character's growth rate and shows each +1.
+- How a level-up spends the locked growth rates. The demo rolls each stat against that character's growth rate and shows each +1 on the right of that stat.
 - Enemy movement, facing, and enemy AI for regular enemies. The boss does not move.
 - Rest HP recovery
 - Starting gael and gael rewards before chapter 6

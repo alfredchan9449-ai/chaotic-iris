@@ -13,9 +13,7 @@ extends Node
 ## - Follow-up chance when it is not guaranteed
 ## - Follow-up damage percent inside the locked 20-40 band
 ## - Facing
-## These stubs are labeled in the battle log.
-
-const STUB_NOTE := "STUB combat math: notes do not lock hit, crit, or follow-up chance formulas."
+## Hit, crit, and follow-up chance remain stubs. The battle log shows the combat values only.
 
 
 func manhattan(a: Vector2i, b: Vector2i) -> int:
@@ -211,10 +209,14 @@ func resolve_attack(attacker: Dictionary, defender: Dictionary, opts: Dictionary
 		"follow_damage": 0,
 		"healed": 0,
 		"hp_after": int(defender["hp"]),
-		"log": STUB_NOTE,
+		"log": "",
 		"killed": false,
 		"summary": "",
+		"hit_chance": 0,
+		"crit_chance": 0,
 	}
+	result["hit_chance"] = int(preview_data["hit"])
+	result["crit_chance"] = int(preview_data["crit"])
 	var roll := randi() % 100
 	var connected := roll < int(preview_data["hit"])
 	var fading: bool = weapon.get("fading_echo", false) and spell.is_empty()
@@ -225,7 +227,9 @@ func resolve_attack(attacker: Dictionary, defender: Dictionary, opts: Dictionary
 		result["summary"] = "%s attacked %s.\nDodge\n%s HP %d" % [
 			attacker["name"], defender["name"], defender["name"], defender["hp"]
 		]
-		result["log"] = "%s missed %s. Dodge. Hit %d%% (STUB)." % [attacker["name"], defender["name"], preview_data["hit"]]
+		result["log"] = "%s missed %s. Dodge. Hit %d%%. %s HP %d." % [
+			attacker["name"], defender["name"], preview_data["hit"], defender["name"], defender["hp"]
+		]
 		return result
 	result["hit"] = connected or fading or dark_glance
 	var dmg := int(preview_data["damage"])
@@ -297,24 +301,27 @@ func resolve_attack(attacker: Dictionary, defender: Dictionary, opts: Dictionary
 	result["hp_after"] = int(defender["hp"])
 	var bits := "Damage %d" % result["damage"]
 	if result["crit"]:
-		bits = "Crit. Damage %d (STUB 2x)" % result["damage"]
+		bits = "Crit. Damage %d" % result["damage"]
 	if result["follow_up"]:
 		bits += "\nFollow-up %d" % result["follow_damage"]
 	if fading and not connected:
-		bits = "Fading echo miss still hits. " + bits
+		bits = "Fading echo. " + bits
 	if dark_glance:
 		bits = "Dark glance. " + bits
 	result["summary"] = "%s attacked %s.\n%s\n%s HP %d" % [
 		attacker["name"], defender["name"], bits, defender["name"], defender["hp"]
 	]
-	var log_bits := "%s hit %s for %d" % [attacker["name"], defender["name"], result["damage"]]
+	var log_bits := "%s hit %s. Damage %d" % [attacker["name"], defender["name"], result["damage"]]
 	if result["crit"]:
-		log_bits += " (crit STUB 2x)"
+		log_bits += ". Crit"
 	if result["follow_up"]:
-		log_bits += ", follow-up %d" % result["follow_damage"]
+		log_bits += ". Follow-up %d" % result["follow_damage"]
+	log_bits += ". Hit %d%%. Crit %d%%. %s HP %d" % [
+		preview_data["hit"], preview_data["crit"], defender["name"], defender["hp"]
+	]
 	if result["killed"]:
-		log_bits += ", %s fell" % defender["name"]
-	result["log"] = log_bits + ". Hit %d%% (STUB)." % preview_data["hit"]
+		log_bits += ". %s fell" % defender["name"]
+	result["log"] = log_bits + "."
 	return result
 
 
@@ -359,10 +366,11 @@ func scaled_exp(unit: Dictionary, amount: int) -> int:
 
 
 func grant_exp(unit: Dictionary, amount: int) -> Array:
-	# Fight EXP is stored and applied after the fight, so the EXP bar can fill.
+	# EXP applies during the fight. Level-up happens as soon as EXP reaches 100.
 	amount = scaled_exp(unit, amount)
 	unit["fight_exp"] = int(unit.get("fight_exp", 0)) + amount
-	return ["%s gained %d EXP." % [unit["name"], amount]]
+	unit["exp"] = int(unit.get("exp", 0)) + amount
+	return ["%s +%d EXP." % [unit["name"], amount]]
 
 
 func roll_level_gains(unit: Dictionary) -> Array:
