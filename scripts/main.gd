@@ -2,7 +2,9 @@ extends Control
 
 const STORY := {
 	"intro": "They called the crew the Open Ledger. The Chaotic Iris sat in the civic counting-house in Sprantence. The job failed. Their informant sold the route. Match 1 is the escape.",
-	"ch1_choice": "Chapter 1 chooses Hectarra or Feil. The one not chosen never appears.",
+	"ch1_choice": "Would you",
+	"announce_feil": "Feil joins. She stays in the dark and watches the high windows.",
+	"announce_hectarra": "Hectarra joins. The hall now has someone who can hold it and fight.",
 	"after1": "The counting-house door gave way. The Chaotic Iris stayed in the safe. The Sprantence street opened ahead.",
 	"after2": "They left Sprantence by the suburb road and reached a tavern. A disguised official asked them to take the Chaotic Iris again.",
 	"after3": "Taplen joined because the axe boss was trying to kill her. Falcon traveled with them. Recruitment is open.",
@@ -32,6 +34,8 @@ var battle: Dictionary = {}
 var selected_id := ""
 var awaiting := ""
 var reward_kind := ""
+var move_undo: Dictionary = {}
+var combat_seq: Dictionary = {}
 
 var ui_root: VBoxContainer
 var title_label: Label
@@ -73,6 +77,7 @@ func _build_ui() -> void:
 	ui_root.add_child(mid)
 	board = load("res://scripts/board.gd").new()
 	board.tile_clicked.connect(_on_tile)
+	board.tile_right_clicked.connect(_on_right_click)
 	board.tile_hovered.connect(_on_hover)
 	mid.add_child(board)
 	side_box = VBoxContainer.new()
@@ -149,11 +154,11 @@ func _show_story(key: String, next: Callable) -> void:
 
 func _ask_companion() -> void:
 	mode = "choice"
-	title_label.text = "Chapter 1 party"
+	title_label.text = "Would you"
 	body_label.text = STORY["ch1_choice"]
 	_clear_buttons()
-	_btn("Take Hectarra", func(): _pick_companion("hectarra"))
-	_btn("Take Feil", func(): _pick_companion("feil"))
+	_btn("Stay in the dark", func(): _pick_companion("feil"))
+	_btn("Rush in and fight", func(): _pick_companion("hectarra"))
 
 
 func _pick_companion(id: String) -> void:
@@ -161,7 +166,8 @@ func _pick_companion(id: String) -> void:
 	joined = ["karl", "resa", id]
 	for cid in joined:
 		roster[cid] = Catalog.character_template(cid)
-	_begin_chapter()
+	var key := "announce_feil" if id == "feil" else "announce_hectarra"
+	_show_story(key, _begin_chapter)
 
 
 func _roster_ids_for_chapter() -> Array:
@@ -295,10 +301,17 @@ func _on_hover(pos: Vector2i) -> void:
 	var ch := str(deploy_map["grid"][pos.y]).substr(pos.x, 1)
 	var text := "%s  tile %s" % [name, ch]
 	if mode == "battle":
-		var u := _unit_at(pos)
-		if not u.is_empty():
+		if not combat_seq.is_empty():
+			hover_label.text = str(combat_seq.get("summary", text))
+			return
+		var actor := _unit_by_id(selected_id) if selected_id != "" else {}
+		var hovered := _unit_at(pos)
+		if not actor.is_empty() and not hovered.is_empty() and hovered["side"] == "enemy" and board.attackable.has(pos):
+			hover_label.text = _attack_hover_text(actor, hovered)
+			return
+		if not hovered.is_empty():
 			text += "\n%s  HP %d/%d\nSTR %d TAL %d AGI %d INT %d\nDEF %d WIL %d INS %d  Lv %d" % [
-				u["name"], u["hp"], u["max_hp"], u["str"], u["tal"], u["agi"], u["int"], u["def"], u["wil"], u["ins"], u["level"]
+				hovered["name"], hovered["hp"], hovered["max_hp"], hovered["str"], hovered["tal"], hovered["agi"], hovered["int"], hovered["def"], hovered["wil"], hovered["ins"], hovered["level"]
 			]
 	hover_label.text = text
 
@@ -348,6 +361,8 @@ func _setup_battle() -> void:
 	mode = "battle"
 	selected_id = ""
 	awaiting = ""
+	move_undo = {}
+	combat_seq = {}
 	var units: Array = []
 	for tile in battle["deploy"]:
 		var cid: String = battle["deploy"][tile]
@@ -379,7 +394,7 @@ func _setup_battle() -> void:
 	board.reachable = {}
 	board.attackable = {}
 	title_label.text = deploy_map["title"] + "  Turn 1"
-	body_label.text = "Click a blue unit, then a blue tile to move, then a red enemy to attack. End Turn when ready."
+	body_label.text = "Click a blue unit, then a blue tile to move. After moving, choose Attack, Use skill, Use item, or Defend. Right click cancels the movement."
 	_log("Fight start. " + Combat.STUB_NOTE)
 	if deploy_map.has("note"):
 		_log(str(deploy_map["note"]))
@@ -389,10 +404,22 @@ func _setup_battle() -> void:
 
 func _refresh_battle_buttons() -> void:
 	_clear_buttons()
-	_btn("Wait", _wait_unit)
-	_btn("Heal", _begin_heal)
-	_btn("Spell", _begin_spell)
-	_btn("Potion (%d)" % potions, _use_potion)
+	if not combat_seq.is_empty():
+		_btn("Continue", _continue_combat)
+		return
+	if selected_id != "":
+		if awaiting == "skills":
+			_skill_menu_buttons()
+		elif awaiting == "items":
+			_btn("Potion (%d)" % potions, _use_potion)
+			_btn("Back", _show_action_window)
+		else:
+			_btn("Attack", _begin_attack)
+			_btn("Use skill", _begin_skill_menu)
+			_btn("Use item", _begin_item_menu)
+			_btn("Defend", _defend_unit)
+			if not move_undo.is_empty():
+				_btn("Cancel move", _cancel_movement)
 	_btn("End Turn", _end_player_turn)
 	_btn("Surrender fight", _lose_fight)
 
@@ -424,8 +451,30 @@ func _in_bounds(pos: Vector2i) -> bool:
 	return pos.x >= 0 and pos.y >= 0 and pos.x < int(deploy_map["width"]) and pos.y < int(deploy_map["height"])
 
 
+func _on_right_click(_pos: Vector2i) -> void:
+	if mode != "battle" or battle.get("phase", "") != "player":
+		return
+	if not combat_seq.is_empty():
+		return
+	if not move_undo.is_empty():
+		_cancel_movement()
+		return
+	if awaiting in ["heal", "spell", "attack", "skills", "items"]:
+		_show_action_window()
+		return
+	if selected_id != "":
+		selected_id = ""
+		board.selected = Vector2i(-1, -1)
+		board.reachable = {}
+		board.attackable = {}
+		board.queue_redraw()
+		body_label.text = "Click a blue unit, then a blue tile to move. After moving, choose Attack, Use skill, Use item, or Defend. Right click cancels the movement."
+
+
 func _battle_click(pos: Vector2i) -> void:
 	if battle.get("phase", "") != "player":
+		return
+	if not combat_seq.is_empty():
 		return
 	var clicked := _unit_at(pos)
 	if awaiting == "heal":
@@ -441,7 +490,13 @@ func _battle_click(pos: Vector2i) -> void:
 	var actor := _unit_by_id(selected_id)
 	if actor.is_empty():
 		return
-	if not clicked.is_empty() and clicked["side"] == "player" and not clicked.get("acted", false):
+	if awaiting == "attack":
+		if board.attackable.has(pos) and not clicked.is_empty() and clicked["side"] == "enemy":
+			_player_attack(actor, clicked)
+			return
+		_log("Left click an attackable enemy, or right click to go back.")
+		return
+	if not clicked.is_empty() and clicked["side"] == "player" and not clicked.get("acted", false) and move_undo.is_empty():
 		_select_unit(clicked)
 		return
 	if board.attackable.has(pos) and not clicked.is_empty() and clicked["side"] == "enemy":
@@ -450,7 +505,10 @@ func _battle_click(pos: Vector2i) -> void:
 	if board.reachable.has(pos) and clicked.is_empty() and not actor.get("moved", false):
 		_move_unit(actor, pos)
 		return
-	_log("Select a highlighted tile or enemy.")
+	if clicked.is_empty() and pos == actor["pos"]:
+		_show_action_window()
+		return
+	_log("Move, then choose Attack, Use skill, Use item, or Defend. Right click cancels the movement.")
 
 
 func _show_unit_panel(unit: Dictionary) -> void:
@@ -466,10 +524,98 @@ func _show_unit_panel(unit: Dictionary) -> void:
 
 func _select_unit(unit: Dictionary) -> void:
 	selected_id = unit["id"]
+	move_undo = {}
+	awaiting = ""
 	board.selected = unit["pos"]
 	_recompute_ranges(unit)
 	_show_unit_panel(unit)
+	_show_action_window()
 	board.queue_redraw()
+
+
+func _show_action_window() -> void:
+	awaiting = ""
+	var actor := _unit_by_id(selected_id)
+	if actor.is_empty():
+		return
+	body_label.text = "%s  HP %d/%d\nAttack, Use skill, Use item, or Defend. Right click cancels the movement." % [
+		actor["name"], actor["hp"], actor["max_hp"]
+	]
+	_refresh_battle_buttons()
+
+
+func _begin_attack() -> void:
+	if selected_id == "":
+		return
+	var actor := _unit_by_id(selected_id)
+	_recompute_ranges(actor)
+	if board.attackable.is_empty():
+		_log("No enemy is in range.")
+		_show_action_window()
+		return
+	awaiting = "attack"
+	body_label.text = "Hover an attackable enemy to see HP, Attack, Hit, and Crit. Left click the enemy to attack. Right click goes back."
+	_refresh_battle_buttons()
+
+
+func _begin_skill_menu() -> void:
+	if selected_id == "":
+		return
+	awaiting = "skills"
+	body_label.text = "Choose a usable skill. Right click goes back."
+	_refresh_battle_buttons()
+
+
+func _skill_menu_buttons() -> void:
+	var actor := _unit_by_id(selected_id)
+	var known: Array = actor.get("known_spells", [])
+	var any := false
+	if "heal" in known:
+		_btn("Heal", _begin_heal)
+		any = true
+	for sid in known:
+		if sid == "heal":
+			continue
+		if Catalog.spells.has(sid):
+			_btn(str(Catalog.spells[sid]["name"]), _choose_skill.bind(sid))
+			any = true
+	if not any:
+		_log("%s has no usable skills." % actor["name"])
+	_btn("Back", _show_action_window)
+
+
+func _choose_skill(sid: String) -> void:
+	var actor := _unit_by_id(selected_id)
+	actor["pending_spell"] = sid
+	awaiting = "spell"
+	_log("Click a target in range to use %s." % Catalog.spells[sid]["name"])
+	_refresh_battle_buttons()
+
+
+func _begin_item_menu() -> void:
+	awaiting = "items"
+	body_label.text = "Use item. Potion restores 10 HP. Right click goes back."
+	_refresh_battle_buttons()
+
+
+func _defend_unit() -> void:
+	if selected_id == "" or not combat_seq.is_empty():
+		return
+	var actor := _unit_by_id(selected_id)
+	actor["defending"] = true
+	actor["acted"] = true
+	move_undo = {}
+	_log("%s defends. Damage received -1." % actor["name"])
+	var bleed := Combat.apply_end_action_bleed(actor)
+	if bleed != "":
+		_log(bleed)
+	selected_id = ""
+	awaiting = ""
+	board.reachable = {}
+	board.attackable = {}
+	board.queue_redraw()
+	_refresh_battle_buttons()
+	_check_end()
 
 
 func _recompute_ranges(unit: Dictionary) -> void:
@@ -559,6 +705,18 @@ func _line(a: Vector2i, b: Vector2i) -> Array:
 
 func _move_unit(unit: Dictionary, pos: Vector2i) -> void:
 	var from: Vector2i = unit["pos"]
+	move_undo = {
+		"id": unit["id"],
+		"unit": unit.duplicate(true),
+		"opened": battle["opened"].duplicate(),
+		"pending_elixir": pending_elixir,
+		"pending_manual": pending_manual,
+		"potions": potions,
+		"iris_taken": iris_taken,
+		"inventory": inventory.duplicate(),
+		"roster": roster[unit["cid"]].duplicate(true) if unit.has("cid") else {},
+		"log_size": log_lines.size(),
+	}
 	unit["facing"] = pos - from
 	unit["pos"] = pos
 	unit["moved"] = true
@@ -568,8 +726,76 @@ func _move_unit(unit: Dictionary, pos: Vector2i) -> void:
 		_log(bleed)
 	_try_open_tile(unit)
 	_recompute_ranges(unit)
+	_show_action_window()
 	board.queue_redraw()
 	_check_end()
+
+
+func _cancel_movement() -> void:
+	if move_undo.is_empty():
+		return
+	var uid: String = move_undo["id"]
+	for i in battle["units"].size():
+		if battle["units"][i]["id"] == uid:
+			battle["units"][i] = move_undo["unit"].duplicate(true)
+			break
+	board.units = battle["units"]
+	battle["opened"] = move_undo["opened"].duplicate()
+	pending_elixir = move_undo["pending_elixir"]
+	pending_manual = move_undo["pending_manual"]
+	potions = move_undo["potions"]
+	iris_taken = move_undo["iris_taken"]
+	inventory = move_undo["inventory"].duplicate()
+	var restored := _unit_by_id(uid)
+	if restored.has("cid") and not move_undo["roster"].is_empty():
+		roster[restored["cid"]] = move_undo["roster"].duplicate(true)
+	if log_lines.size() > int(move_undo["log_size"]):
+		log_lines = log_lines.slice(0, int(move_undo["log_size"]))
+		log_label.text = "\n".join(log_lines)
+	move_undo = {}
+	_log("%s movement cancelled." % restored["name"])
+	_select_unit(restored)
+	body_label.text = "Movement cancelled. Click a blue tile to move, then choose an action."
+
+
+func _adjacent_count(unit: Dictionary, side: String) -> int:
+	var n := 0
+	for other in battle.get("units", []):
+		if other["id"] == unit["id"] or not other.get("alive", true):
+			continue
+		if other["side"] == side and Combat.manhattan(unit["pos"], other["pos"]) == 1:
+			n += 1
+	return n
+
+
+func _attack_opts(attacker: Dictionary, defender: Dictionary, retaliate: bool, spell: Dictionary = {}) -> Dictionary:
+	return {
+		"spell": spell,
+		"retaliate": retaliate,
+		"from_behind": _is_behind(attacker, defender),
+		"adjacent_allies": _adjacent_count(attacker, attacker["side"]),
+		"defender_adjacent_enemies": _adjacent_count(defender, attacker["side"]),
+	}
+
+
+func _enemy_can_counter(enemy: Dictionary, actor: Dictionary) -> bool:
+	if not enemy.get("alive", true) or not actor.get("alive", true):
+		return false
+	var weapon: Dictionary = Catalog.weapon_of(enemy)
+	var dist := Combat.manhattan(actor["pos"], enemy["pos"])
+	if dist < int(weapon["min_range"]) or dist > int(weapon["max_range"]):
+		return false
+	if int(weapon["max_range"]) > 1 and not _has_los(enemy["pos"], actor["pos"]):
+		return false
+	return true
+
+
+func _attack_hover_text(actor: Dictionary, enemy: Dictionary) -> String:
+	var actor_opts := _attack_opts(actor, enemy, false)
+	var enemy_opts := _attack_opts(enemy, actor, true)
+	if enemy["class"] == "sorcerer":
+		enemy_opts["spell"] = Catalog.spells["flicker"]
+	return Combat.hover_forecast(actor, enemy, actor_opts, enemy_opts, _enemy_can_counter(enemy, actor))
 
 
 func _try_open_tile(unit: Dictionary) -> void:
@@ -618,42 +844,87 @@ func _grant_treasure(treasure: Dictionary, unit: Dictionary) -> void:
 			_log("The Chaotic Iris is in hand.")
 
 
-func _player_attack(actor: Dictionary, target: Dictionary) -> void:
-	var behind := _is_behind(actor, target)
-	var result := Combat.resolve_attack(actor, target, {"from_behind": behind})
+func _player_attack(actor: Dictionary, target: Dictionary, spell: Dictionary = {}) -> void:
+	move_undo = {}
+	var opts := _attack_opts(actor, target, false, spell)
+	var result := Combat.resolve_attack(actor, target, opts)
 	_log(result["log"])
-	if result["hit"]:
+	if result["hit"] and actor["side"] == "player":
 		for note in Combat.grant_exp(actor, Combat.exp_for_hit(actor["level"], target["level"], chapter)):
 			_log(note)
-	if result["killed"]:
+	if result["killed"] and actor["side"] == "player":
 		for note in Combat.grant_exp(actor, Combat.exp_for_kill(actor["level"], target["level"], chapter, target.get("boss", false))):
 			_log(note)
 		if target.get("boss", false):
 			battle["boss_dead_turn"] = battle["turn"]
-	_after_attack(actor, target, result)
-	_sync_roster_unit(actor)
-	actor["acted"] = true
-	selected_id = ""
-	board.reachable = {}
-	board.attackable = {}
-	_show_unit_panel(target if target.get("alive", false) else actor)
+	combat_seq = {
+		"actor_id": actor["id"],
+		"target_id": target["id"],
+		"spell": spell,
+		"stage": "initiator",
+		"summary": result["summary"],
+		"player_initiated": actor["side"] == "player",
+	}
+	body_label.text = result["summary"] + "\nContinue to see the enemy attack."
+	hover_label.text = result["summary"]
 	board.queue_redraw()
-	_check_end()
+	_refresh_battle_buttons()
+	if not target.get("alive", false) or not _enemy_can_counter(target, actor):
+		body_label.text = result["summary"] + "\nThe enemy cannot attack. Continue to finish."
 
 
-func _after_attack(actor: Dictionary, target: Dictionary, result: Dictionary) -> void:
-	var bleed := Combat.apply_end_action_bleed(actor)
-	if bleed != "":
-		_log(bleed)
-	if target.get("alive", false):
-		var weapon: Dictionary = Catalog.weapon_of(target)
-		var dist := Combat.manhattan(actor["pos"], target["pos"])
-		if dist >= int(weapon["min_range"]) and dist <= int(weapon["max_range"]):
-			# STUB: retaliation is mentioned by weapon notes but the rule is unset. Adjacent or in-range defenders strike back.
-			var ret := Combat.resolve_attack(target, actor, {"retaliate": true, "from_behind": _is_behind(target, actor)})
-			_log("Retaliate STUB: " + ret["log"])
+func _continue_combat() -> void:
+	if combat_seq.is_empty():
+		return
+	var actor := _unit_by_id(combat_seq["actor_id"])
+	var target := _unit_by_id(combat_seq["target_id"])
+	if combat_seq["stage"] == "initiator":
+		if target.get("alive", false) and actor.get("alive", true) and _enemy_can_counter(target, actor):
+			var spell := {}
+			if target["class"] == "sorcerer":
+				spell = Catalog.spells["flicker"]
+			var ret := Combat.resolve_attack(target, actor, _attack_opts(target, actor, true, spell))
+			_log(ret["log"])
 			if ret["killed"]:
 				_log("%s fell." % actor["name"])
+			combat_seq["stage"] = "enemy"
+			combat_seq["summary"] = ret["summary"]
+			body_label.text = ret["summary"] + "\nContinue to finish the attack."
+			hover_label.text = ret["summary"]
+			board.queue_redraw()
+			_refresh_battle_buttons()
+			return
+	_finish_combat_seq()
+
+
+func _finish_combat_seq() -> void:
+	if combat_seq.is_empty():
+		return
+	var actor := _unit_by_id(combat_seq["actor_id"])
+	var target := _unit_by_id(combat_seq["target_id"])
+	var player_initiated: bool = combat_seq.get("player_initiated", true)
+	combat_seq = {}
+	if not actor.is_empty():
+		var bleed := Combat.apply_end_action_bleed(actor)
+		if bleed != "":
+			_log(bleed)
+		if player_initiated:
+			_sync_roster_unit(actor)
+			actor["acted"] = true
+	selected_id = ""
+	board.selected = Vector2i(-1, -1)
+	board.reachable = {}
+	board.attackable = {}
+	if not target.is_empty():
+		_show_unit_panel(target if target.get("alive", false) else actor)
+	board.queue_redraw()
+	awaiting = ""
+	if battle.get("phase", "") == "enemy":
+		_refresh_battle_buttons()
+		_run_enemy_phase()
+		return
+	_refresh_battle_buttons()
+	_check_end()
 
 
 func _is_behind(attacker: Dictionary, defender: Dictionary) -> bool:
@@ -664,8 +935,9 @@ func _is_behind(attacker: Dictionary, defender: Dictionary) -> bool:
 
 
 func _wait_unit() -> void:
-	if selected_id == "":
+	if selected_id == "" or not combat_seq.is_empty():
 		return
+	move_undo = {}
 	var actor := _unit_by_id(selected_id)
 	actor["acted"] = true
 	var bleed := Combat.apply_end_action_bleed(actor)
@@ -688,6 +960,7 @@ func _begin_heal() -> void:
 		return
 	awaiting = "heal"
 	_log("Click an adjacent ally to heal.")
+	_refresh_battle_buttons()
 
 
 func _try_heal(target: Dictionary) -> void:
@@ -706,8 +979,11 @@ func _try_heal(target: Dictionary) -> void:
 		for note in Combat.grant_exp(actor, int(round(18 * 1.2))):
 			_log(note)
 	actor["acted"] = true
+	move_undo = {}
 	selected_id = ""
+	awaiting = ""
 	board.queue_redraw()
+	_refresh_battle_buttons()
 	_check_end()
 
 
@@ -749,18 +1025,7 @@ func _try_spell(pos: Vector2i, target: Dictionary) -> void:
 		actor["acted"] = true
 		selected_id = ""
 		return
-	var result := Combat.resolve_attack(actor, target, {"spell": spell, "from_behind": _is_behind(actor, target)})
-	_log(result["log"])
-	if result["hit"]:
-		for note in Combat.grant_exp(actor, Combat.exp_for_hit(actor["level"], target["level"], chapter)):
-			_log(note)
-	if result["killed"]:
-		for note in Combat.grant_exp(actor, Combat.exp_for_kill(actor["level"], target["level"], chapter, target.get("boss", false))):
-			_log(note)
-	actor["acted"] = true
-	selected_id = ""
-	board.queue_redraw()
-	_check_end()
+	_player_attack(actor, target, spell)
 
 
 func _use_potion() -> void:
@@ -772,26 +1037,39 @@ func _use_potion() -> void:
 	actor["hp"] = mini(int(actor["max_hp"]), int(actor["hp"]) + 10)
 	_log("%s drank a potion and restored 10 HP." % actor["name"])
 	actor["acted"] = true
+	move_undo = {}
 	selected_id = ""
+	awaiting = ""
 	board.queue_redraw()
+	_refresh_battle_buttons()
 
 
 func _end_player_turn() -> void:
-	if battle.get("phase", "") != "player":
+	if battle.get("phase", "") != "player" or not combat_seq.is_empty():
 		return
+	move_undo = {}
 	battle["phase"] = "enemy"
 	_log("Enemy phase. AI is a stub: each enemy walks toward the nearest hero and attacks if able.")
 	_run_enemy_phase()
 
 
 func _run_enemy_phase() -> void:
+	if not combat_seq.is_empty():
+		return
 	for enemy in battle["units"]:
 		if enemy["side"] != "enemy" or not enemy.get("alive", true):
 			continue
-		_enemy_act(enemy)
+		if enemy.get("acted_this_phase", false):
+			continue
+		enemy["acted_this_phase"] = true
+		var started := _enemy_act(enemy)
+		if started:
+			return
 		if _players_alive() == 0:
 			_lose_fight()
 			return
+	for enemy in battle["units"]:
+		enemy["acted_this_phase"] = false
 	battle["turn"] = int(battle["turn"]) + 1
 	battle["phase"] = "player"
 	_spawn_for_turn(int(battle["turn"]))
@@ -799,34 +1077,49 @@ func _run_enemy_phase() -> void:
 		if unit["side"] == "player":
 			unit["acted"] = false
 			unit["moved"] = false
+			unit["defending"] = false
 	title_label.text = deploy_map["title"] + "  Turn %d" % battle["turn"]
 	_log("Turn %d. Player phase." % battle["turn"])
 	board.queue_redraw()
 	_check_end()
 
 
-func _enemy_act(enemy: Dictionary) -> void:
+func _enemy_act(enemy: Dictionary) -> bool:
 	var target := _nearest_player(enemy)
 	if target.is_empty():
-		return
+		return false
 	var weapon: Dictionary = Catalog.weapon_of(enemy)
 	var dist := Combat.manhattan(enemy["pos"], target["pos"])
 	if dist < int(weapon["min_range"]) or dist > int(weapon["max_range"]) or (int(weapon["max_range"]) > 1 and not _has_los(enemy["pos"], target["pos"])):
 		_enemy_step_toward(enemy, target["pos"])
 		target = _nearest_player(enemy)
 		if target.is_empty():
-			return
+			return false
 		dist = Combat.manhattan(enemy["pos"], target["pos"])
 	if dist >= int(weapon["min_range"]) and dist <= int(weapon["max_range"]):
 		if int(weapon["max_range"]) <= 1 or _has_los(enemy["pos"], target["pos"]):
 			var spell := {}
 			if enemy["class"] == "sorcerer":
 				spell = Catalog.spells["flicker"]
-			var result := Combat.resolve_attack(enemy, target, {"spell": spell, "from_behind": _is_behind(enemy, target)})
+			var result := Combat.resolve_attack(enemy, target, _attack_opts(enemy, target, false, spell))
 			_log(result["log"])
+			combat_seq = {
+				"actor_id": enemy["id"],
+				"target_id": target["id"],
+				"spell": spell,
+				"stage": "enemy_phase",
+				"summary": result["summary"],
+				"player_initiated": false,
+			}
+			body_label.text = result["summary"] + "\nContinue."
+			hover_label.text = result["summary"]
+			board.queue_redraw()
+			_refresh_battle_buttons()
+			return true
 	var bleed := Combat.apply_end_action_bleed(enemy)
 	if bleed != "":
 		_log(bleed)
+	return false
 
 
 func _enemy_step_toward(enemy: Dictionary, goal: Vector2i) -> void:
@@ -968,7 +1261,7 @@ func _pending_left() -> bool:
 
 
 func _check_end() -> void:
-	if mode != "battle":
+	if mode != "battle" or not combat_seq.is_empty():
 		return
 	if _players_alive() == 0:
 		_lose_fight()

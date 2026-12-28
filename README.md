@@ -11,15 +11,17 @@ A playable 2D Godot 4 tactics demo of episode 1. Placeholder tiles and letter ma
 ## How to play
 
 1. Start a new game and read the intro.
-2. Chapter 1 asks you to take **Hectarra** or **Feil**. The one not chosen never appears.
+2. After the intro, the choice reads **Would you**. **Stay in the dark** brings Feil. **Rush in and fight** brings Hectarra. The one not chosen never appears.
 3. Place the party: click a name, then a numbered start slot. **Auto-place** is available.
 4. In battle:
    - Click a blue unit.
-   - Click a blue tile to move.
-   - Click a red enemy in range to attack.
-   - **Spell** casts a known attack spell. **Heal** is for sorcerers who know Heal.
-   - **Potion** restores 10 HP.
-   - **Wait** ends that unit’s action. **End Turn** starts the enemy phase.
+   - Click a blue tile to move. The move stays cancellable with right click.
+   - After the move, a window shows **Attack**, **Use skill**, **Use item**, and **Defend**.
+   - **Attack**: hover a red enemy. The panel shows only HP, Attack, Hit, and Crit for both the character and the enemy. A `*` next to Attack means a follow-up is possible. Left click the enemy to start the attack. The initiator attacks first. The result shows damage, crit, follow-up, or dodge, and the resulting HP. Click **Continue** to see the enemy attack.
+   - **Use skill** opens usable skills. Resa can Heal.
+   - **Use item** uses a potion, which restores 10 HP.
+   - **Defend** is a stay-still action. Damage received −1.
+   - **End Turn** starts the enemy phase.
 5. After a chapter, use the rest station, then continue. Recruitment is a player choice after chapter 3 and costs 1000 gael.
 
 Tiles: `.` open, `*` tall obstacle (blocks move and sight), `#` short barricade (blocks move, shots pass). Treasures stay fixed.
@@ -30,9 +32,11 @@ Chapters 1 through 6 use the locked maps, start slots, enemy tables, spawn turns
 
 ## Unset rules (stubs)
 
+Attack uses the locked formula: physical is STR + weapon + gear + Essence bonus + other bonuses − enemy DEF − enemy damage-received reduction. Magical uses INT instead of STR and WIL instead of DEF. Gear STR, INT, DEF, and WIL already sit on the unit after pieces are applied.
+
 The notes do not lock every combat formula. This demo labels those gaps in the battle log and uses temporary stubs so the fights can be played:
 
-- Hit, damage, crit chance, and crit multiplier
+- Hit chance, crit chance, and crit multiplier
 - Follow-up chance when Karl’s AGI rule does not apply
 - Level-up growth rolls
 - Enemy movement, facing, retaliation, and enemy AI
