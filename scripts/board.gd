@@ -1,0 +1,101 @@
+extends Control
+
+signal tile_clicked(pos: Vector2i)
+signal tile_hovered(pos: Vector2i)
+
+var map_data: Dictionary = {}
+var units: Array = []
+var reachable: Dictionary = {}
+var attackable: Dictionary = {}
+var selected: Vector2i = Vector2i(-1, -1)
+var hover: Vector2i = Vector2i(-1, -1)
+var tile_size: int = 36
+var origin: Vector2 = Vector2(8, 8)
+var slot_marks: Dictionary = {}
+
+
+func setup(data: Dictionary) -> void:
+	map_data = data
+	var w: int = data["width"]
+	var h: int = data["height"]
+	tile_size = 28 if w >= 15 else (32 if w >= 13 else 40)
+	custom_minimum_size = Vector2(w * tile_size + 16, h * tile_size + 16)
+	queue_redraw()
+
+
+func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion:
+		hover = _pos_at(event.position)
+		tile_hovered.emit(hover)
+		queue_redraw()
+	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		var pos := _pos_at(event.position)
+		if pos.x >= 0:
+			tile_clicked.emit(pos)
+
+
+func _pos_at(p: Vector2) -> Vector2i:
+	if map_data.is_empty():
+		return Vector2i(-1, -1)
+	var x := int((p.x - origin.x) / tile_size)
+	var y := int((p.y - origin.y) / tile_size)
+	if x < 0 or y < 0 or x >= int(map_data["width"]) or y >= int(map_data["height"]):
+		return Vector2i(-1, -1)
+	return Vector2i(x, y)
+
+
+func _draw() -> void:
+	if map_data.is_empty():
+		return
+	var grid: Array = map_data["grid"]
+	var w: int = map_data["width"]
+	var h: int = map_data["height"]
+	for y in h:
+		for x in w:
+			var rect := Rect2(origin + Vector2(x * tile_size, y * tile_size), Vector2(tile_size - 1, tile_size - 1))
+			var ch := str(grid[y]).substr(x, 1)
+			draw_rect(rect, _tile_color(ch))
+			if reachable.has(Vector2i(x, y)):
+				draw_rect(rect, Color(0.3, 0.55, 0.95, 0.35))
+			if attackable.has(Vector2i(x, y)):
+				draw_rect(rect, Color(0.9, 0.25, 0.2, 0.35))
+			if selected == Vector2i(x, y):
+				draw_rect(rect, Color(1, 1, 0.4, 0.35))
+			if hover == Vector2i(x, y):
+				draw_rect(rect, Color(1, 1, 1, 0.12))
+			if ch in ["T", "V", "J", "D"]:
+				draw_string(ThemeDB.fallback_font, rect.position + Vector2(4, 14), ch, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1, 0.95, 0.6))
+			if slot_marks.has(Vector2i(x, y)):
+				draw_rect(rect, Color(0.95, 0.85, 0.25, 0.28))
+				draw_string(ThemeDB.fallback_font, rect.position + Vector2(4, tile_size - 10), str(slot_marks[Vector2i(x, y)]), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1, 0.95, 0.4))
+	for unit in units:
+		if not unit.get("alive", true):
+			continue
+		var p: Vector2i = unit["pos"]
+		var center := origin + Vector2(p.x * tile_size + tile_size * 0.5, p.y * tile_size + tile_size * 0.5)
+		var col := Color(0.35, 0.7, 1.0) if unit["side"] == "player" else Color(0.9, 0.35, 0.3)
+		if unit.get("boss", false):
+			col = Color(0.85, 0.2, 0.55)
+		draw_circle(center, tile_size * 0.32, col)
+		var label := str(unit["name"]).substr(0, 1) if unit["side"] == "player" else str(unit.get("code", "?"))
+		draw_string(ThemeDB.fallback_font, center + Vector2(-6, 4), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color.WHITE)
+		var hp_w := tile_size - 8
+		var ratio := float(unit["hp"]) / float(maxi(1, unit["max_hp"]))
+		draw_rect(Rect2(origin + Vector2(p.x * tile_size + 4, p.y * tile_size + tile_size - 7), Vector2(hp_w, 4)), Color(0.1, 0.1, 0.1))
+		draw_rect(Rect2(origin + Vector2(p.x * tile_size + 4, p.y * tile_size + tile_size - 7), Vector2(hp_w * ratio, 4)), Color(0.3, 0.85, 0.4))
+
+
+func _tile_color(ch: String) -> Color:
+	match ch:
+		"*":
+			return Color(0.18, 0.2, 0.24)
+		"#":
+			return Color(0.42, 0.34, 0.22)
+		"T", "V":
+			return Color(0.45, 0.38, 0.18)
+		"J":
+			return Color(0.45, 0.22, 0.5)
+		"D":
+			return Color(0.28, 0.32, 0.4)
+		_:
+			return Color(0.27, 0.4, 0.32)
