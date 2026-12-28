@@ -22,7 +22,8 @@ A playable 2D Godot 4 tactics demo of episode 1. Placeholder tiles and letter ma
    - **Use item** uses a potion, which restores 10 HP.
    - **Defend** is a stay-still action. Damage received −1.
    - **End Turn** starts the enemy phase.
-5. After a chapter, use the rest station, then continue. Recruitment is a player choice after chapter 3 and costs 1000 gael.
+5. After a fight, each character's EXP bar fills by the EXP gained. On level up, a small window shows HP, STR, TAL, AGI, INT, DEF, WIL, and INS, then shows each stat that rises by 1.
+6. After a chapter, use the rest station, then continue. Recruitment is a player choice after chapter 3 and costs 1000 gael.
 
 Tiles: `.` open, `*` tall obstacle (blocks move and sight), `#` short barricade (blocks move, shots pass). Treasures stay fixed.
 
@@ -38,7 +39,7 @@ The notes do not lock every combat formula. This demo labels those gaps in the b
 
 - Hit chance, crit chance, and crit multiplier
 - Follow-up chance when Karl’s AGI rule does not apply
-- Level-up growth rolls
+- How a level-up spends the locked growth rates. The demo rolls each stat against that character's growth rate and shows each +1.
 - Enemy movement, facing, retaliation, and enemy AI
 - Rest HP recovery
 - Starting gael and gael rewards before chapter 6

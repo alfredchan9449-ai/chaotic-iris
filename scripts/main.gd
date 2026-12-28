@@ -45,6 +45,10 @@ var side_box: VBoxContainer
 var button_box: HBoxContainer
 var board
 var hover_label: Label
+var exp_box: VBoxContainer
+var level_panel: PanelContainer
+var level_label: Label
+var exp_skip := false
 
 
 func _ready() -> void:
@@ -91,6 +95,20 @@ func _build_ui() -> void:
 	log_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	log_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	side_box.add_child(log_label)
+	exp_box = VBoxContainer.new()
+	exp_box.visible = false
+	ui_root.add_child(exp_box)
+	level_panel = PanelContainer.new()
+	level_panel.visible = false
+	level_panel.set_anchors_preset(PRESET_CENTER)
+	level_panel.offset_left = -180
+	level_panel.offset_top = -160
+	level_panel.offset_right = 180
+	level_panel.offset_bottom = 160
+	add_child(level_panel)
+	level_label = Label.new()
+	level_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	level_panel.add_child(level_label)
 	button_box = HBoxContainer.new()
 	ui_root.add_child(button_box)
 
@@ -369,6 +387,9 @@ func _setup_battle() -> void:
 		var u := Catalog.make_unit_from_character(roster[cid])
 		u["pos"] = Maps.parse_coord(tile, deploy_map["height"])
 		u["cid"] = cid
+		u["exp"] = int(roster[cid].get("exp", 0))
+		u["level"] = int(roster[cid].get("level", u["level"]))
+		u["fight_exp"] = 0
 		units.append(u)
 	var pending: Array = []
 	for spec in deploy_map["enemies"]:
@@ -1224,6 +1245,7 @@ func _join_taplen() -> void:
 		roster["taplen"] = Catalog.character_template("taplen")
 	var u := Catalog.make_unit_from_character(roster["taplen"])
 	u["cid"] = "taplen"
+	u["fight_exp"] = 0
 	var pos := Maps.parse_coord("D6", deploy_map["height"])
 	if not _unit_at(pos).is_empty():
 		pos = _nearest_open(pos)
@@ -1270,6 +1292,110 @@ func _check_end() -> void:
 		_win_fight()
 
 
+func _headless() -> bool:
+	return DisplayServer.get_name() == "headless" or exp_skip
+
+
+func _basic_stat_text(unit: Dictionary) -> String:
+	var stats: Array = unit.get("base_stats", [unit["max_hp"], unit["str"], unit["tal"], unit["agi"], unit["int"], unit["def"], unit["wil"], unit["ins"]])
+	return "HP %d\nSTR %d\nTAL %d\nAGI %d\nINT %d\nDEF %d\nWIL %d\nINS %d" % [
+		stats[0], stats[1], stats[2], stats[3], stats[4], stats[5], stats[6], stats[7]
+	]
+
+
+func _show_fight_exp() -> void:
+	mode = "exp"
+	board.visible = false
+	level_panel.visible = false
+	exp_box.visible = true
+	title_label.text = "Fight EXP"
+	body_label.text = "Each character's EXP bar fills by the EXP gained in this fight."
+	_clear_buttons()
+	for child in exp_box.get_children():
+		child.queue_free()
+	await get_tree().process_frame
+	var rows: Array = []
+	for unit in battle.get("units", []):
+		if unit["side"] != "player":
+			continue
+		var row := _make_exp_row(unit)
+		exp_box.add_child(row["box"])
+		rows.append({"unit": unit, "bar": row["bar"], "label": row["label"]})
+	await get_tree().process_frame
+	for item in rows:
+		await _fill_exp_bar(item["unit"], item["bar"], item["label"])
+		_sync_roster_unit(item["unit"])
+	exp_box.visible = false
+	level_panel.visible = false
+
+
+func _make_exp_row(unit: Dictionary) -> Dictionary:
+	var box := VBoxContainer.new()
+	var label := Label.new()
+	label.text = "%s  Lv %d  EXP %d/100  +%d" % [unit["name"], unit["level"], unit["exp"], int(unit.get("fight_exp", 0))]
+	var bar := ProgressBar.new()
+	bar.min_value = 0
+	bar.max_value = 100
+	bar.value = int(unit["exp"])
+	bar.custom_minimum_size = Vector2(280, 18)
+	bar.show_percentage = false
+	box.add_child(label)
+	box.add_child(bar)
+	return {"box": box, "bar": bar, "label": label}
+
+
+func _fill_exp_bar(unit: Dictionary, bar: ProgressBar, label: Label) -> void:
+	var gained := int(unit.get("fight_exp", 0))
+	unit["fight_exp"] = 0
+	if gained <= 0:
+		label.text = "%s  Lv %d  EXP %d/100  +0" % [unit["name"], unit["level"], unit["exp"]]
+		return
+	var left := gained
+	while left > 0:
+		var room := 100 - int(unit["exp"])
+		var step := mini(left, room)
+		var target := int(unit["exp"]) + step
+		label.text = "%s  Lv %d  EXP %d/100  +%d" % [unit["name"], unit["level"], unit["exp"], gained]
+		if _headless():
+			bar.value = target
+		else:
+			var tween := create_tween()
+			tween.tween_property(bar, "value", float(target), 0.45)
+			await tween.finished
+		unit["exp"] = target
+		left -= step
+		if int(unit["exp"]) >= 100:
+			unit["exp"] = 0
+			bar.value = 0
+			unit["level"] = int(unit["level"]) + 1
+			await _show_level_up(unit)
+		label.text = "%s  Lv %d  EXP %d/100  +%d" % [unit["name"], unit["level"], unit["exp"], gained]
+
+
+func _show_level_up(unit: Dictionary) -> void:
+	level_panel.visible = true
+	level_label.text = "%s reached level %d.\n\n%s" % [unit["name"], unit["level"], _basic_stat_text(unit)]
+	if not _headless():
+		await get_tree().create_timer(0.7).timeout
+	var boosts: Array = Combat.roll_level_gains(unit)
+	if boosts.is_empty():
+		level_label.text += "\n\nNo stats rose."
+		if not _headless():
+			await get_tree().create_timer(0.6).timeout
+	for key in boosts:
+		Combat.apply_stat_boost(unit, str(key))
+		level_label.text = "%s reached level %d.\n\n%s\n\n%s +1" % [
+			unit["name"], unit["level"], _basic_stat_text(unit), str(key).to_upper()
+		]
+		_log("%s %s +1." % [unit["name"], str(key).to_upper()])
+		if not _headless():
+			await get_tree().create_timer(0.45).timeout
+	_log("%s reached level %d. STUB level-up: each stat rolls against its growth rate." % [unit["name"], unit["level"]])
+	if not _headless():
+		await get_tree().create_timer(0.4).timeout
+	level_panel.visible = false
+
+
 func _sync_roster_unit(unit: Dictionary) -> void:
 	if not unit.has("cid"):
 		return
@@ -1295,8 +1421,15 @@ func _sync_all_players() -> void:
 
 func _win_fight() -> void:
 	_sync_all_players()
+	await _show_fight_exp()
+	_show_rewards()
+
+
+func _show_rewards() -> void:
 	mode = "reward"
 	board.visible = false
+	exp_box.visible = false
+	level_panel.visible = false
 	title_label.text = "Chapter %d cleared" % chapter
 	body_label.text = "The fight is over. Choose the recorded reward if one is listed."
 	_clear_buttons()

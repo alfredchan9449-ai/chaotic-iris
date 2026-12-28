@@ -350,45 +350,53 @@ func exp_for_kill(attacker_level: int, enemy_level: int, chapter: int, boss: boo
 	return amount
 
 
-func grant_exp(unit: Dictionary, amount: int) -> Array:
-	var notes: Array = []
+func scaled_exp(unit: Dictionary, amount: int) -> int:
 	if unit["name"] == "Hectarra":
 		amount = int(round(amount * 1.3))
 	if "learning" in unit.get("essence_equipped", []):
 		amount = int(round(amount * 1.15))
-	unit["exp"] = int(unit["exp"]) + amount
-	notes.append("%s gained %d EXP." % [unit["name"], amount])
-	while int(unit["exp"]) >= 100:
-		unit["exp"] = int(unit["exp"]) - 100
-		unit["level"] = int(unit["level"]) + 1
-		notes.append("%s reached level %d." % [unit["name"], unit["level"]])
-		notes.append_array(level_up(unit))
-	return notes
+	return amount
 
 
-func level_up(unit: Dictionary) -> Array:
-	# STUB: growth rates are locked, but the notes do not say how a level-up spends them.
-	# This demo rolls each stat against its growth rate, Fire Emblem style.
-	var notes: Array = ["STUB level-up: each stat rolls against its growth rate."]
-	var gained: Array = []
+func grant_exp(unit: Dictionary, amount: int) -> Array:
+	# Fight EXP is stored and applied after the fight, so the EXP bar can fill.
+	amount = scaled_exp(unit, amount)
+	unit["fight_exp"] = int(unit.get("fight_exp", 0)) + amount
+	return ["%s gained %d EXP." % [unit["name"], amount]]
+
+
+func roll_level_gains(unit: Dictionary) -> Array:
+	# Growth rates are locked. The notes do not say how a level-up spends them.
+	# This demo rolls each stat against its growth rate. Each success is +1.
+	var boosts: Array = []
 	for i in Catalog.STAT_KEYS.size():
 		var key: String = Catalog.STAT_KEYS[i]
 		var rate := int(unit["growth"][i])
-		var ups := 0
 		while rate >= 100:
-			ups += 1
+			boosts.append(key)
 			rate -= 100
 		if (randi() % 100) < rate:
-			ups += 1
-		if ups > 0:
-			if unit.has("base_stats"):
-				unit["base_stats"][i] = int(unit["base_stats"][i]) + ups
-			if key == "hp":
-				unit["max_hp"] = int(unit["max_hp"]) + ups
-				unit["hp"] = int(unit["hp"]) + ups
-			else:
-				unit[key] = int(unit[key]) + ups
-			gained.append("%s+%d" % [key.to_upper(), ups])
+			boosts.append(key)
+	return boosts
+
+
+func apply_stat_boost(unit: Dictionary, key: String) -> void:
+	var idx: int = Catalog.STAT_KEYS.find(key)
+	if unit.has("base_stats") and idx >= 0:
+		unit["base_stats"][idx] = int(unit["base_stats"][idx]) + 1
+	if key == "hp":
+		unit["max_hp"] = int(unit["max_hp"]) + 1
+		unit["hp"] = int(unit["hp"]) + 1
+	else:
+		unit[key] = int(unit[key]) + 1
+
+
+func level_up(unit: Dictionary) -> Array:
+	var notes: Array = ["STUB level-up: each stat rolls against its growth rate."]
+	var gained: Array = []
+	for key in roll_level_gains(unit):
+		apply_stat_boost(unit, key)
+		gained.append("%s+1" % str(key).to_upper())
 	if gained.is_empty():
 		notes.append("No stats rose.")
 	else:

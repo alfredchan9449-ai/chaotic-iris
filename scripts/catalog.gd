@@ -316,6 +316,7 @@ func make_unit_from_character(data: Dictionary) -> Dictionary:
 		"promoted": data.get("promoted", ""),
 		"level": data["level"],
 		"exp": data.get("exp", 0),
+		"fight_exp": 0,
 		"hp": stats[0],
 		"max_hp": stats[0],
 		"str": stats[1],
