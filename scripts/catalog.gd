@@ -99,7 +99,7 @@ func character_template(id: String) -> Dictionary:
 	var all := {
 		"karl": {
 			"id": "karl", "name": "Karl", "class": "fighter", "level": 1,
-			"stats": [13, 7, 6, 5, 2, 3, 2, 2],
+			"stats": [14, 7, 6, 5, 2, 4, 1, 2],
 			"growth": [100, 60, 75, 70, 35, 50, 30, 50],
 			"move": 4, "weapon": "squire_sword", "gear": ["squire_vest", "", ""],
 			"known_spells": [], "school": "",

@@ -17,7 +17,10 @@ A playable 2D Godot 4 tactics demo of episode 1. Placeholder tiles and letter ma
    - Click a blue unit.
    - Click a blue tile to move. The move stays cancellable with right click.
    - After the move, a window shows **Attack**, **Use skill**, **Use item**, and **Defend**.
-   - **Attack**: hover a red enemy. The panel shows only HP, Attack, Hit, and Crit for both the character and the enemy. A `*` next to Attack means a follow-up is possible. Left click the enemy to start the attack. The initiator attacks first. The result shows damage, crit, follow-up, or dodge, and the resulting HP. Click **Continue** to see the enemy attack.
+   - Hover a character to see HP, STR, TAL, AGI, INT, DEF, WIL, INS, level, weapon, gear, and an EXP bar.
+   - **Attack**: hover a red enemy. The panel shows only HP, Attack, Hit, and Crit for both the character and the enemy. A `*` next to Attack means a follow-up is possible. Left click the enemy to start the attack. The initiator attacks first. The result shows damage, crit, follow-up, or dodge, and the resulting HP. Click **Continue** to see the counterattack. After Karl attacks, the enemy retaliates. When an enemy initiates, the target retaliates after.
+   - A hit that does not kill grants 18 EXP. A kill grants only 36 EXP, or 80 EXP for a boss. Hit EXP is not added on top of kill EXP.
+   - The boss does not move. The boss waits for characters to come to him.
    - **Use skill** opens usable skills. Resa can Heal.
    - **Use item** uses a potion, which restores 10 HP.
    - **Defend** is a stay-still action. Damage received −1.
@@ -40,7 +43,7 @@ The notes do not lock every combat formula. This demo labels those gaps in the b
 - Hit chance, crit chance, and crit multiplier
 - Follow-up chance when Karl’s AGI rule does not apply
 - How a level-up spends the locked growth rates. The demo rolls each stat against that character's growth rate and shows each +1.
-- Enemy movement, facing, retaliation, and enemy AI
+- Enemy movement, facing, and enemy AI for regular enemies. The boss does not move.
 - Rest HP recovery
 - Starting gael and gael rewards before chapter 6
 - Basic school spell power other than Blind and Cauldron
