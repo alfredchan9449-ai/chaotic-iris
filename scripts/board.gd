@@ -1,6 +1,7 @@
 extends Control
 
 signal tile_clicked(pos: Vector2i)
+signal tile_right_clicked(pos: Vector2i)
 signal tile_hovered(pos: Vector2i)
 
 var map_data: Dictionary = {}
@@ -32,6 +33,9 @@ func _gui_input(event: InputEvent) -> void:
 		var pos := _pos_at(event.position)
 		if pos.x >= 0:
 			tile_clicked.emit(pos)
+	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
+		var pos := _pos_at(event.position)
+		tile_right_clicked.emit(pos)
 
 
 func _pos_at(p: Vector2) -> Vector2i:

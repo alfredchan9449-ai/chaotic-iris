@@ -1,20 +1,21 @@
 extends Node
 
 ## Combat math.
-## Locked pieces used here: weapon power/hit/range/crit, DEF vs physical, WIL vs magic,
-## class Precision/Wisdom/Resistance, gear hit/avoid/damage reduction, Dark miss 70%,
-## Fading echo miss = original damage × hit rate, heal = 100% INT, follow-up 20% to 40%.
+## Locked by the play request:
+## Physical attack = STR + weapon + gear + Essence bonus + other bonuses
+##   - enemy DEF - enemy damage-received reduction.
+## Magical attack uses INT instead of STR and WIL instead of DEF.
+## Gear STR/INT/DEF/WIL already sit on the unit after Catalog applies pieces.
 ##
 ## UNSET and stubbed so the demo can be played:
 ## - Hit chance combination of weapon hit, TAL, AGI, INS, and avoid
-## - Damage combination of STR/INT, weapon power, and DEF/WIL
-## - Crit chance and crit multiplier
+## - Crit chance combination and crit multiplier
 ## - Follow-up chance when it is not guaranteed
-## - Retaliation rules
+## - Follow-up damage percent inside the locked 20-40 band
 ## - Facing
 ## These stubs are labeled in the battle log.
 
-const STUB_NOTE := "STUB combat math: notes do not lock hit, damage, crit, or follow-up formulas."
+const STUB_NOTE := "STUB combat math: notes do not lock hit, crit, or follow-up chance formulas."
 
 
 func manhattan(a: Vector2i, b: Vector2i) -> int:
@@ -33,26 +34,88 @@ func crit_chance(attacker: Dictionary) -> int:
 	return clampi(int(attacker["ins"]) + Catalog.crit_bonus(attacker), 0, 100)
 
 
-func physical_damage(attacker: Dictionary, defender: Dictionary, power: int) -> int:
-	var defense := int(defender["def"])
-	if defender["class"] == "tank":
-		if int(defender["def"]) <= int(defender["wil"]):
-			defense += 1 + int(defender.get("promotions", 0))
-	var dmg := int(attacker["str"]) + power - defense - Catalog.damage_reduction(defender)
-	return maxi(0, dmg)
+func is_magic_attack(attacker: Dictionary, spell: Dictionary = {}) -> bool:
+	if not spell.is_empty():
+		return spell.get("kind", "") == "magic"
+	var weapon: Dictionary = Catalog.weapon_of(attacker)
+	return weapon.get("magic", false) or attacker["class"] == "magic_tank"
 
 
-func magic_damage(attacker: Dictionary, defender: Dictionary, power: int) -> int:
-	var resist := int(defender["wil"])
+func defense_value(defender: Dictionary, magic: bool) -> int:
+	var defense := int(defender["wil"] if magic else defender["def"])
 	if defender["class"] == "tank":
-		if int(defender["wil"]) < int(defender["def"]):
-			resist += 1 + int(defender.get("promotions", 0))
-	var dmg := int(attacker["int"]) + power - resist - Catalog.damage_reduction(defender)
+		var promotions := 1 + int(defender.get("promotions", 0))
+		if magic:
+			if int(defender["wil"]) < int(defender["def"]):
+				defense += promotions
+		elif int(defender["def"]) <= int(defender["wil"]):
+			defense += promotions
+	return defense
+
+
+func essence_attack_bonus(attacker: Dictionary, magic: bool) -> int:
+	var bonus := 0
+	if magic and "wisdom" in attacker.get("essence_equipped", []):
+		bonus += 2
+	return bonus
+
+
+func other_attack_bonus(attacker: Dictionary, defender: Dictionary, opts: Dictionary) -> int:
+	var bonus := 0
+	var spell: Dictionary = opts.get("spell", {})
+	var from_behind: bool = opts.get("from_behind", false)
+	var retaliate: bool = opts.get("retaliate", false)
+	if from_behind and attacker["class"] == "rogue":
+		bonus += 2
+		if attacker.get("promoted", "") == "assassin":
+			bonus += 2
+	if attacker["name"] == "Ignar" and int(attacker["str"]) > int(defender["str"]):
+		bonus += 3 + int(attacker.get("promotions", 0))
+	if attacker["name"] == "Loreina":
+		var key: String = defender["id"]
+		if int(attacker.get("expose_hits", {}).get(key, 0)) > 0:
+			bonus += 1
+	if attacker["name"] == "Norton" and not spell.is_empty() and spell.get("school", "") == "Fire":
+		bonus += 1
+	if attacker.get("promoted", "") == "sentinel" and Catalog.weapon_of(attacker)["kind"] == "mace":
+		bonus += 2
 	if attacker.get("promoted", "") == "purifier" or attacker.get("type", "") == "purifier":
-		dmg += 1
-	if "wisdom" in attacker.get("essence_equipped", []):
-		dmg += 2
-	return maxi(0, dmg)
+		if is_magic_attack(attacker, spell):
+			bonus += 1
+	if attacker.get("promoted", "") == "knight" and int(opts.get("adjacent_allies", 0)) > 0:
+		bonus += 2
+	if attacker.get("promoted", "") == "hussar" and not retaliate:
+		bonus += 1
+	return bonus
+
+
+func damage_received_reduction(defender: Dictionary, opts: Dictionary = {}) -> int:
+	var reduction := Catalog.damage_reduction(defender)
+	if defender.get("guard_next", false):
+		reduction += 2
+	if defender.get("defending", false):
+		reduction += 1
+	if "resilience" in defender.get("essence_equipped", []):
+		reduction += 2
+	if defender.get("promoted", "") == "knight" and int(opts.get("defender_adjacent_enemies", 0)) >= 2:
+		reduction += 2
+	return reduction
+
+
+func calculated_attack(attacker: Dictionary, defender: Dictionary, opts: Dictionary = {}) -> int:
+	var spell: Dictionary = opts.get("spell", {})
+	var weapon: Dictionary = Catalog.weapon_of(attacker)
+	var magic := is_magic_attack(attacker, spell)
+	var power := int(weapon["power"])
+	if not spell.is_empty():
+		power = int(spell.get("power", power))
+	var offense := int(attacker["int"] if magic else attacker["str"])
+	var gear := 0
+	var attack := offense + power + gear + essence_attack_bonus(attacker, magic)
+	attack += other_attack_bonus(attacker, defender, opts)
+	attack -= defense_value(defender, magic)
+	attack -= damage_received_reduction(defender, opts)
+	return maxi(0, attack)
 
 
 func heal_amount(healer: Dictionary) -> int:
@@ -64,42 +127,105 @@ func heal_amount(healer: Dictionary) -> int:
 	return amount
 
 
-func preview(attacker: Dictionary, defender: Dictionary, spell: Dictionary = {}) -> Dictionary:
+func follow_up_possible(attacker: Dictionary, defender: Dictionary, opts: Dictionary = {}) -> bool:
+	var weapon: Dictionary = Catalog.weapon_of(attacker)
+	if weapon.get("never_follow", false):
+		return false
+	if weapon.get("always_follow", false):
+		return true
+	if opts.get("retaliate", false):
+		return weapon.get("follow_on_retaliate", false)
+	if attacker["name"] == "Karl" and int(attacker["agi"]) > int(defender["agi"]):
+		return true
+	if attacker.get("double_follow", false):
+		return true
+	# STUB: notes lock a follow-up band, but not the chance. Initiator follow-up stays possible.
+	return true
+
+
+func forecast_side(attacker: Dictionary, defender: Dictionary, opts: Dictionary = {}) -> Dictionary:
+	var spell: Dictionary = opts.get("spell", {})
 	var weapon: Dictionary = Catalog.weapon_of(attacker)
 	var hit_src := int(weapon["hit"])
-	var power := int(weapon["power"])
-	var magic: bool = weapon.get("magic", false) or attacker["class"] == "magic_tank"
 	if not spell.is_empty():
 		hit_src = int(spell.get("hit", hit_src))
-		power = int(spell.get("power", power))
-		magic = spell.get("kind", "") == "magic"
-	var hit := hit_chance(attacker, defender, hit_src)
-	var dmg := magic_damage(attacker, defender, power) if magic else physical_damage(attacker, defender, power)
-	return {"hit": hit, "damage": dmg, "crit": crit_chance(attacker), "magic": magic, "stub": true}
+	var follow := follow_up_possible(attacker, defender, opts)
+	var attack := calculated_attack(attacker, defender, opts)
+	return {
+		"name": attacker["name"],
+		"hp": int(attacker["hp"]),
+		"attack": attack,
+		"attack_text": ("%d*" % attack) if follow else str(attack),
+		"hit": hit_chance(attacker, defender, hit_src),
+		"crit": crit_chance(attacker),
+		"follow_up": follow,
+		"magic": is_magic_attack(attacker, spell),
+	}
+
+
+func forecast_text(side: Dictionary) -> String:
+	return "%s\nHP %d\nAttack %s\nHit %d%%\nCrit %d%%" % [
+		side["name"], side["hp"], side["attack_text"], side["hit"], side["crit"]
+	]
+
+
+func hover_forecast(actor: Dictionary, enemy: Dictionary, actor_opts: Dictionary, enemy_opts: Dictionary, enemy_can_attack: bool) -> String:
+	var left := forecast_side(actor, enemy, actor_opts)
+	var text := forecast_text(left)
+	if enemy_can_attack:
+		var right := forecast_side(enemy, actor, enemy_opts)
+		text += "\n\n" + forecast_text(right)
+	else:
+		text += "\n\n%s\nHP %d\nAttack —\nHit —\nCrit —" % [enemy["name"], int(enemy["hp"])]
+	return text
+
+
+func preview(attacker: Dictionary, defender: Dictionary, spell: Dictionary = {}) -> Dictionary:
+	var opts := {"spell": spell}
+	var side := forecast_side(attacker, defender, opts)
+	return {
+		"hit": side["hit"],
+		"damage": side["attack"],
+		"crit": side["crit"],
+		"magic": side["magic"],
+		"follow_up": side["follow_up"],
+		"stub": true,
+	}
 
 
 func resolve_attack(attacker: Dictionary, defender: Dictionary, opts: Dictionary = {}) -> Dictionary:
 	var spell: Dictionary = opts.get("spell", {})
 	var retaliate: bool = opts.get("retaliate", false)
-	var from_behind: bool = opts.get("from_behind", false)
 	var weapon: Dictionary = Catalog.weapon_of(attacker)
 	var preview_data := preview(attacker, defender, spell)
+	preview_data["damage"] = calculated_attack(attacker, defender, opts)
+	preview_data["follow_up"] = follow_up_possible(attacker, defender, opts)
 	var result := {
+		"attacker": attacker["name"],
+		"defender": defender["name"],
 		"hit": false,
+		"dodge": false,
 		"crit": false,
 		"damage": 0,
 		"follow_up": false,
 		"follow_damage": 0,
 		"healed": 0,
+		"hp_after": int(defender["hp"]),
 		"log": STUB_NOTE,
 		"killed": false,
+		"summary": "",
 	}
 	var roll := randi() % 100
 	var connected := roll < int(preview_data["hit"])
 	var fading: bool = weapon.get("fading_echo", false) and spell.is_empty()
 	var dark_glance: bool = (not spell.is_empty() and spell.get("school", "") == "Dark" and not connected)
 	if not connected and not fading and not dark_glance:
-		result["log"] = "%s missed %s. Hit %d%% (STUB)." % [attacker["name"], defender["name"], preview_data["hit"]]
+		result["dodge"] = true
+		result["hp_after"] = int(defender["hp"])
+		result["summary"] = "%s attacked %s.\nDodge\n%s HP %d" % [
+			attacker["name"], defender["name"], defender["name"], defender["hp"]
+		]
+		result["log"] = "%s missed %s. Dodge. Hit %d%% (STUB)." % [attacker["name"], defender["name"], preview_data["hit"]]
 		return result
 	result["hit"] = connected or fading or dark_glance
 	var dmg := int(preview_data["damage"])
@@ -107,18 +233,10 @@ func resolve_attack(attacker: Dictionary, defender: Dictionary, opts: Dictionary
 		dmg = int(round(float(dmg) * float(preview_data["hit"]) / 100.0))
 	if dark_glance:
 		dmg = int(round(float(dmg) * 0.7))
-	if from_behind and attacker["class"] == "rogue":
-		dmg += 2
-	if attacker["name"] == "Ignar" and int(attacker["str"]) > int(defender["str"]):
-		dmg += 3
 	if attacker["name"] == "Loreina":
 		var key: String = defender["id"]
 		var prior := int(attacker.get("expose_hits", {}).get(key, 0))
-		if prior > 0:
-			dmg += 1
 		attacker["expose_hits"][key] = prior + 1
-	if attacker["name"] == "Norton" and not spell.is_empty() and spell.get("school", "") == "Fire":
-		dmg += 1
 	var crit_roll := randi() % 100
 	if connected and crit_roll < int(preview_data["crit"]):
 		result["crit"] = true
@@ -132,15 +250,12 @@ func resolve_attack(attacker: Dictionary, defender: Dictionary, opts: Dictionary
 		dmg = maxi(0, dmg - mail_flat)
 		if mail_pieces >= 2:
 			dmg = int(round(dmg * 0.85))
-	if defender.get("guard_next", false):
-		dmg = maxi(0, dmg - 2)
-		defender["guard_next"] = false
-	if "resilience" in defender.get("essence_equipped", []):
-		dmg = maxi(0, dmg - 2)
 	if int(defender.get("shield", 0)) > 0:
 		var absorbed := mini(int(defender["shield"]), dmg)
 		defender["shield"] = int(defender["shield"]) - absorbed
 		dmg -= absorbed
+	if defender.get("guard_next", false):
+		defender["guard_next"] = false
 	result["damage"] = dmg
 	defender["hp"] = int(defender["hp"]) - dmg
 	if attacker["class"] == "magic_tank" and weapon["kind"] == "mace":
@@ -158,16 +273,20 @@ func resolve_attack(attacker: Dictionary, defender: Dictionary, opts: Dictionary
 	if "vengeance" in attacker.get("essence_equipped", []) and dmg > 0:
 		attacker["hp"] = mini(int(attacker["max_hp"]), int(attacker["hp"]) + int(round(dmg * 0.15)))
 	# Follow-up: Karl guaranteed if AGI higher. Otherwise STUB 30% chance and 30% damage, inside the locked 20-40 band.
-	var can_follow := not retaliate
-	if can_follow and int(defender["hp"]) > 0:
+	var can_follow: bool = bool(preview_data["follow_up"]) and int(defender["hp"]) > 0
+	if can_follow:
 		var guaranteed: bool = attacker["name"] == "Karl" and int(attacker["agi"]) > int(defender["agi"])
-		var follow_roll := guaranteed or (randi() % 100) < 30
+		guaranteed = guaranteed or weapon.get("always_follow", false) or attacker.get("double_follow", false)
+		if retaliate:
+			guaranteed = weapon.get("follow_on_retaliate", false)
+		var follow_roll := guaranteed or ((not retaliate) and (randi() % 100) < 30)
 		if follow_roll:
 			var fdmg := int(round(float(dmg) * 0.3))
 			if "spark" in attacker.get("essence_equipped", []):
 				fdmg += 1
 			if attacker["name"] == "Loreina":
 				fdmg += 1
+				attacker["expose_hits"][defender["id"]] = int(attacker["expose_hits"].get(defender["id"], 0)) + 1
 			result["follow_up"] = true
 			result["follow_damage"] = fdmg
 			defender["hp"] = int(defender["hp"]) - fdmg
@@ -175,14 +294,27 @@ func resolve_attack(attacker: Dictionary, defender: Dictionary, opts: Dictionary
 		defender["hp"] = 0
 		defender["alive"] = false
 		result["killed"] = true
-	var bits := "%s hit %s for %d" % [attacker["name"], defender["name"], result["damage"]]
+	result["hp_after"] = int(defender["hp"])
+	var bits := "Damage %d" % result["damage"]
 	if result["crit"]:
-		bits += " (crit STUB 2x)"
+		bits = "Crit. Damage %d (STUB 2x)" % result["damage"]
 	if result["follow_up"]:
-		bits += ", follow-up %d" % result["follow_damage"]
+		bits += "\nFollow-up %d" % result["follow_damage"]
+	if fading and not connected:
+		bits = "Fading echo miss still hits. " + bits
+	if dark_glance:
+		bits = "Dark glance. " + bits
+	result["summary"] = "%s attacked %s.\n%s\n%s HP %d" % [
+		attacker["name"], defender["name"], bits, defender["name"], defender["hp"]
+	]
+	var log_bits := "%s hit %s for %d" % [attacker["name"], defender["name"], result["damage"]]
+	if result["crit"]:
+		log_bits += " (crit STUB 2x)"
+	if result["follow_up"]:
+		log_bits += ", follow-up %d" % result["follow_damage"]
 	if result["killed"]:
-		bits += ", %s fell" % defender["name"]
-	result["log"] = bits + ". Hit %d%% (STUB)." % preview_data["hit"]
+		log_bits += ", %s fell" % defender["name"]
+	result["log"] = log_bits + ". Hit %d%% (STUB)." % preview_data["hit"]
 	return result
 
 
@@ -218,45 +350,53 @@ func exp_for_kill(attacker_level: int, enemy_level: int, chapter: int, boss: boo
 	return amount
 
 
-func grant_exp(unit: Dictionary, amount: int) -> Array:
-	var notes: Array = []
+func scaled_exp(unit: Dictionary, amount: int) -> int:
 	if unit["name"] == "Hectarra":
 		amount = int(round(amount * 1.3))
 	if "learning" in unit.get("essence_equipped", []):
 		amount = int(round(amount * 1.15))
-	unit["exp"] = int(unit["exp"]) + amount
-	notes.append("%s gained %d EXP." % [unit["name"], amount])
-	while int(unit["exp"]) >= 100:
-		unit["exp"] = int(unit["exp"]) - 100
-		unit["level"] = int(unit["level"]) + 1
-		notes.append("%s reached level %d." % [unit["name"], unit["level"]])
-		notes.append_array(level_up(unit))
-	return notes
+	return amount
 
 
-func level_up(unit: Dictionary) -> Array:
-	# STUB: growth rates are locked, but the notes do not say how a level-up spends them.
-	# This demo rolls each stat against its growth rate, Fire Emblem style.
-	var notes: Array = ["STUB level-up: each stat rolls against its growth rate."]
-	var gained: Array = []
+func grant_exp(unit: Dictionary, amount: int) -> Array:
+	# Fight EXP is stored and applied after the fight, so the EXP bar can fill.
+	amount = scaled_exp(unit, amount)
+	unit["fight_exp"] = int(unit.get("fight_exp", 0)) + amount
+	return ["%s gained %d EXP." % [unit["name"], amount]]
+
+
+func roll_level_gains(unit: Dictionary) -> Array:
+	# Growth rates are locked. The notes do not say how a level-up spends them.
+	# This demo rolls each stat against its growth rate. Each success is +1.
+	var boosts: Array = []
 	for i in Catalog.STAT_KEYS.size():
 		var key: String = Catalog.STAT_KEYS[i]
 		var rate := int(unit["growth"][i])
-		var ups := 0
 		while rate >= 100:
-			ups += 1
+			boosts.append(key)
 			rate -= 100
 		if (randi() % 100) < rate:
-			ups += 1
-		if ups > 0:
-			if unit.has("base_stats"):
-				unit["base_stats"][i] = int(unit["base_stats"][i]) + ups
-			if key == "hp":
-				unit["max_hp"] = int(unit["max_hp"]) + ups
-				unit["hp"] = int(unit["hp"]) + ups
-			else:
-				unit[key] = int(unit[key]) + ups
-			gained.append("%s+%d" % [key.to_upper(), ups])
+			boosts.append(key)
+	return boosts
+
+
+func apply_stat_boost(unit: Dictionary, key: String) -> void:
+	var idx: int = Catalog.STAT_KEYS.find(key)
+	if unit.has("base_stats") and idx >= 0:
+		unit["base_stats"][idx] = int(unit["base_stats"][idx]) + 1
+	if key == "hp":
+		unit["max_hp"] = int(unit["max_hp"]) + 1
+		unit["hp"] = int(unit["hp"]) + 1
+	else:
+		unit[key] = int(unit[key]) + 1
+
+
+func level_up(unit: Dictionary) -> Array:
+	var notes: Array = ["STUB level-up: each stat rolls against its growth rate."]
+	var gained: Array = []
+	for key in roll_level_gains(unit):
+		apply_stat_boost(unit, key)
+		gained.append("%s+1" % str(key).to_upper())
 	if gained.is_empty():
 		notes.append("No stats rose.")
 	else:

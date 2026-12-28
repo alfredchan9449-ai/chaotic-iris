@@ -316,6 +316,7 @@ func make_unit_from_character(data: Dictionary) -> Dictionary:
 		"promoted": data.get("promoted", ""),
 		"level": data["level"],
 		"exp": data.get("exp", 0),
+		"fight_exp": 0,
 		"hp": stats[0],
 		"max_hp": stats[0],
 		"str": stats[1],
@@ -337,6 +338,7 @@ func make_unit_from_character(data: Dictionary) -> Dictionary:
 		"alive": true,
 		"acted": false,
 		"moved": false,
+		"defending": false,
 		"facing": Vector2i(0, -1),
 		"bleed": 0,
 		"shield": 0,
@@ -516,7 +518,16 @@ func crit_bonus(unit: Dictionary) -> int:
 
 func damage_reduction(unit: Dictionary) -> int:
 	var dr := 0
+	var mail_pieces := 0
+	var mail_grade := ""
 	for slot in unit["gear"]:
 		if slot != "" and armor.has(slot):
 			dr += int(armor[slot].get("dr", 0))
+			if armor[slot]["set"] == "mail":
+				mail_pieces += 1
+				mail_grade = str(armor[slot].get("grade", mail_grade))
+	if mail_pieces >= 3 and mail_grade in ["Adventurer", "Well-made", "Craftman's"]:
+		dr += 1
+	elif mail_pieces >= 2 and mail_grade in ["Well-made", "Craftman's"]:
+		dr += 1
 	return dr
