@@ -20,6 +20,8 @@ var player_frame: PanelContainer
 var enemy_frame: PanelContainer
 var player_name: Label
 var enemy_name: Label
+var player_level_label: Label
+var enemy_level_label: Label
 var player_hp_label: Label
 var enemy_hp_label: Label
 var player_hp_bar: ProgressBar
@@ -32,8 +34,6 @@ var player_hit_label: Label
 var enemy_hit_label: Label
 var player_crit_label: Label
 var enemy_crit_label: Label
-var player_avoid_label: Label
-var enemy_avoid_label: Label
 var player_outcome: Label
 var enemy_outcome: Label
 var player_shown_hp := 0
@@ -72,22 +72,22 @@ func _build() -> void:
 	var player_bits := _fill_frame(player_frame)
 	var enemy_bits := _fill_frame(enemy_frame)
 	player_name = player_bits["name"]
+	player_level_label = player_bits["level"]
 	player_hp_label = player_bits["hp_label"]
 	player_hp_bar = player_bits["hp_bar"]
 	player_weapon_label = player_bits["weapon"]
 	player_attack_label = player_bits["attack"]
 	player_hit_label = player_bits["hit"]
 	player_crit_label = player_bits["crit"]
-	player_avoid_label = player_bits["avoid"]
 	player_outcome = player_bits["outcome"]
 	enemy_name = enemy_bits["name"]
+	enemy_level_label = enemy_bits["level"]
 	enemy_hp_label = enemy_bits["hp_label"]
 	enemy_hp_bar = enemy_bits["hp_bar"]
 	enemy_weapon_label = enemy_bits["weapon"]
 	enemy_attack_label = enemy_bits["attack"]
 	enemy_hit_label = enemy_bits["hit"]
 	enemy_crit_label = enemy_bits["crit"]
-	enemy_avoid_label = enemy_bits["avoid"]
 	enemy_outcome = enemy_bits["outcome"]
 
 
@@ -121,6 +121,11 @@ func _fill_frame(frame: PanelContainer) -> Dictionary:
 	name_label.add_theme_font_size_override("font_size", 26)
 	_apply_font(name_label, FONT_BOLD)
 	stack.add_child(name_label)
+	var level_label := Label.new()
+	level_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	level_label.add_theme_font_size_override("font_size", 15)
+	_apply_font(level_label, FONT_SEMIBOLD)
+	stack.add_child(level_label)
 	var hp_label := Label.new()
 	hp_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hp_label.add_theme_font_size_override("font_size", 16)
@@ -143,8 +148,6 @@ func _fill_frame(frame: PanelContainer) -> Dictionary:
 	stack.add_child(hit)
 	var crit := _stat_label()
 	stack.add_child(crit)
-	var avoid := _stat_label()
-	stack.add_child(avoid)
 	var outcome := Label.new()
 	outcome.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	outcome.add_theme_font_size_override("font_size", 22)
@@ -153,13 +156,13 @@ func _fill_frame(frame: PanelContainer) -> Dictionary:
 	stack.add_child(outcome)
 	return {
 		"name": name_label,
+		"level": level_label,
 		"hp_label": hp_label,
 		"hp_bar": hp_bar,
 		"weapon": weapon,
 		"attack": attack,
 		"hit": hit,
 		"crit": crit,
-		"avoid": avoid,
 		"outcome": outcome,
 	}
 
@@ -217,6 +220,8 @@ func hide_view() -> void:
 func show_fighters(player: Dictionary, enemy: Dictionary, player_side: Dictionary, enemy_side: Dictionary, player_hp: int, enemy_hp: int) -> void:
 	player_name.text = str(player.get("name", ""))
 	enemy_name.text = str(enemy.get("name", ""))
+	player_level_label.text = "Lv %d" % int(player.get("level", 1))
+	enemy_level_label.text = "Lv %d" % int(enemy.get("level", 1))
 	_fill_side_stats(true, player, player_side)
 	_fill_side_stats(false, enemy, enemy_side)
 	player_max_hp = maxi(1, int(player.get("max_hp", 1)))
@@ -236,12 +241,11 @@ func _fill_side_stats(is_player: bool, unit: Dictionary, side: Dictionary) -> vo
 	var attack_label := player_attack_label if is_player else enemy_attack_label
 	var hit_label := player_hit_label if is_player else enemy_hit_label
 	var crit_label := player_crit_label if is_player else enemy_crit_label
-	var avoid_label := player_avoid_label if is_player else enemy_avoid_label
 	weapon_label.text = str(Catalog.weapon_of(unit).get("name", ""))
 	attack_label.text = "Attack %s" % str(side.get("attack_text", side.get("attack", "")))
+	# forecast_side.hit is Combat.hit_chance: raw hit minus the target's Avoid.
 	hit_label.text = "Hit %d%%" % int(side.get("hit", 0))
 	crit_label.text = "Crit %d%%" % int(side.get("crit", 0))
-	avoid_label.text = "Avoid %d" % Combat.avoid_rate(unit)
 
 
 func play_crash(attacker_is_player: bool) -> void:
