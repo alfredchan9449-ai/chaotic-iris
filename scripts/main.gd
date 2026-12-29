@@ -84,6 +84,21 @@ var rest_action_row: HBoxContainer
 var rest_list: VBoxContainer
 var rest_hover: Label
 var rest_exp_bar: ProgressBar
+var rest_detail: VBoxContainer
+var rest_name_label: Label
+var rest_stat_grid: GridContainer
+var rest_stat_labels: Array = []
+var rest_weapon_btn: Button
+var rest_gear_box: VBoxContainer
+var rest_gear_rows: Array = []
+var rest_combat_label: Label
+var rest_item_prompt: PanelContainer
+var rest_item_prompt_box: VBoxContainer
+var rest_stats_cid := ""
+var party_page := 0
+const PARTY_PAGE_SIZE := 3
+const STAT_ABBR := ["HP", "STR", "TAL", "AGI", "INT", "DEF", "WIL", "INS"]
+var rest_mono_font: Font
 var shop_center: CenterContainer
 var shop_frame: PanelContainer
 var shop_stack: VBoxContainer
@@ -337,12 +352,12 @@ func _build_ui() -> void:
 	rest_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(rest_center)
 	rest_frame = PanelContainer.new()
-	rest_frame.custom_minimum_size = Vector2(520, 520)
+	rest_frame.custom_minimum_size = Vector2(700, 640)
 	rest_frame.mouse_filter = Control.MOUSE_FILTER_STOP
 	rest_frame.add_theme_stylebox_override("panel", _frame_style(Color(0.11, 0.12, 0.16, 0.97), Color(0.78, 0.8, 0.86)))
 	rest_center.add_child(rest_frame)
 	rest_stack = VBoxContainer.new()
-	rest_stack.alignment = BoxContainer.ALIGNMENT_CENTER
+	rest_stack.alignment = BoxContainer.ALIGNMENT_BEGIN
 	rest_stack.add_theme_constant_override("separation", 12)
 	rest_frame.add_child(rest_stack)
 	rest_party_row = HBoxContainer.new()
@@ -352,6 +367,8 @@ func _build_ui() -> void:
 	rest_action_row = HBoxContainer.new()
 	rest_action_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	rest_action_row.add_theme_constant_override("separation", 12)
+	rest_action_row.custom_minimum_size = Vector2(0, 36)
+	rest_action_row.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	rest_stack.add_child(rest_action_row)
 	rest_list = VBoxContainer.new()
 	rest_list.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -360,7 +377,9 @@ func _build_ui() -> void:
 	rest_hover.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	rest_hover.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	rest_hover.custom_minimum_size = Vector2(460, 120)
+	rest_hover.visible = false
 	rest_stack.add_child(rest_hover)
+	_build_rest_detail()
 	rest_exp_bar = ProgressBar.new()
 	rest_exp_bar.min_value = 0
 	rest_exp_bar.max_value = 100
@@ -385,6 +404,87 @@ func _build_ui() -> void:
 	shop_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	shop_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	shop_stack.add_child(shop_body)
+
+
+func _rest_mono() -> Font:
+	if rest_mono_font == null:
+		var font := SystemFont.new()
+		font.font_names = PackedStringArray(["DejaVu Sans Mono", "Liberation Mono", "Noto Sans Mono"])
+		rest_mono_font = font
+	return rest_mono_font
+
+
+func _build_rest_detail() -> void:
+	rest_detail = VBoxContainer.new()
+	rest_detail.alignment = BoxContainer.ALIGNMENT_CENTER
+	rest_detail.add_theme_constant_override("separation", 6)
+	rest_detail.custom_minimum_size = Vector2(560, 240)
+	rest_detail.visible = false
+	rest_stack.add_child(rest_detail)
+	rest_name_label = Label.new()
+	rest_name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rest_name_label.add_theme_font_size_override("font_size", 18)
+	rest_detail.add_child(rest_name_label)
+	rest_stat_grid = GridContainer.new()
+	rest_stat_grid.columns = 4
+	rest_stat_grid.add_theme_constant_override("h_separation", 18)
+	rest_stat_grid.add_theme_constant_override("v_separation", 8)
+	rest_stat_grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	rest_detail.add_child(rest_stat_grid)
+	rest_stat_labels.clear()
+	for abbr in STAT_ABBR:
+		var cell := Label.new()
+		cell.custom_minimum_size = Vector2(118, 24)
+		cell.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		cell.add_theme_font_override("font", _rest_mono())
+		cell.add_theme_font_size_override("font_size", 16)
+		cell.text = "%s  0" % abbr
+		rest_stat_grid.add_child(cell)
+		rest_stat_labels.append(cell)
+	rest_weapon_btn = _item_row_button("Weapon")
+	rest_weapon_btn.mouse_entered.connect(_show_weapon_prompt)
+	rest_weapon_btn.mouse_exited.connect(_hide_item_prompt)
+	rest_detail.add_child(rest_weapon_btn)
+	rest_gear_box = VBoxContainer.new()
+	rest_gear_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	rest_gear_box.add_theme_constant_override("separation", 4)
+	rest_detail.add_child(rest_gear_box)
+	rest_gear_rows.clear()
+	for i in 3:
+		var row := _item_row_button("none")
+		row.mouse_entered.connect(_show_gear_prompt.bind(i))
+		row.mouse_exited.connect(_hide_item_prompt)
+		rest_gear_box.add_child(row)
+		rest_gear_rows.append(row)
+	rest_combat_label = Label.new()
+	rest_combat_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rest_detail.add_child(rest_combat_label)
+	var prompt_dock := CenterContainer.new()
+	prompt_dock.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	prompt_dock.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	prompt_dock.offset_top = -280
+	prompt_dock.offset_bottom = -12
+	add_child(prompt_dock)
+	rest_item_prompt = PanelContainer.new()
+	rest_item_prompt.visible = false
+	rest_item_prompt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rest_item_prompt.custom_minimum_size = Vector2(420, 0)
+	rest_item_prompt.add_theme_stylebox_override("panel", _frame_style(Color(0.13, 0.14, 0.2, 0.98), Color(0.86, 0.88, 0.94)))
+	prompt_dock.add_child(rest_item_prompt)
+	rest_item_prompt_box = VBoxContainer.new()
+	rest_item_prompt_box.add_theme_constant_override("separation", 4)
+	rest_item_prompt.add_child(rest_item_prompt_box)
+
+
+func _item_row_button(text: String) -> Button:
+	var button := Button.new()
+	button.text = text
+	button.flat = true
+	button.custom_minimum_size = Vector2(280, 24)
+	button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	button.add_theme_color_override("font_color", Color(0.92, 0.93, 0.96))
+	button.add_theme_color_override("font_hover_color", Color(1, 0.95, 0.7))
+	return button
 
 
 func _frame_style(bg: Color, border: Color) -> StyleBoxFlat:
@@ -2413,6 +2513,7 @@ func _open_rest() -> void:
 	button_box.visible = false
 	_clear_rest_menu()
 	rest_menu.visible = true
+	party_page = 0
 	_add_rest_button(_framed_rest_button("Party", _show_party, false))
 	if chapter == 3 and not recruited:
 		_add_rest_button(_framed_rest_button("Recruit Loreina", func(): _try_recruit("loreina"), false))
@@ -2434,20 +2535,49 @@ func _open_rest() -> void:
 	_save_game()
 
 
+func _party_member_ids() -> Array:
+	var ids := _roster_ids_for_chapter()
+	for cid in roster:
+		if cid not in ids:
+			ids.append(cid)
+	return ids
+
+
 func _show_party() -> void:
 	body_label.text = ""
 	rest_center.visible = true
 	_clear_container(rest_party_row)
 	_clear_container(rest_action_row)
 	_clear_container(rest_list)
-	rest_hover.text = ""
-	rest_exp_bar.visible = false
-	for cid in roster:
-		rest_party_row.add_child(_profile_frame(cid, false, _show_rest_stats.bind(cid)))
+	_clear_rest_detail()
+	var ids := _party_member_ids()
+	var page_count := maxi(1, int(ceil(float(ids.size()) / float(PARTY_PAGE_SIZE))))
+	if party_page >= page_count:
+		party_page = 0
+	var start := party_page * PARTY_PAGE_SIZE
+	var stop := mini(start + PARTY_PAGE_SIZE, ids.size())
+	for i in range(start, stop):
+		rest_party_row.add_child(_profile_frame(str(ids[i]), false, _show_rest_stats.bind(str(ids[i]))))
+	if ids.size() > PARTY_PAGE_SIZE:
+		var arrow := Button.new()
+		arrow.text = "▶"
+		arrow.custom_minimum_size = Vector2(56, 96)
+		arrow.add_theme_stylebox_override("normal", _frame_style(Color(0.16, 0.18, 0.24), Color(0.78, 0.8, 0.86)))
+		arrow.add_theme_stylebox_override("hover", _frame_style(Color(0.2, 0.22, 0.3), Color(0.78, 0.8, 0.86)))
+		arrow.add_theme_stylebox_override("pressed", _frame_style(Color(0.2, 0.22, 0.3), Color(0.78, 0.8, 0.86)))
+		arrow.pressed.connect(_party_next_page)
+		rest_party_row.add_child(arrow)
 	var back := Button.new()
 	back.text = "Back"
 	back.pressed.connect(_open_rest)
 	rest_action_row.add_child(back)
+
+
+func _party_next_page() -> void:
+	var ids := _party_member_ids()
+	var page_count := maxi(1, int(ceil(float(ids.size()) / float(PARTY_PAGE_SIZE))))
+	party_page = (party_page + 1) % page_count
+	_show_party()
 
 
 func _try_recruit(id: String) -> void:
@@ -2541,13 +2671,149 @@ func _profile_frame(cid: String, gray: bool, on_press: Callable) -> PanelContain
 	return frame
 
 
+func _clear_rest_detail() -> void:
+	rest_stats_cid = ""
+	rest_hover.text = ""
+	rest_hover.visible = false
+	if rest_detail:
+		rest_detail.visible = false
+	_hide_item_prompt()
+	if rest_exp_bar:
+		rest_exp_bar.visible = false
+
+
 func _show_rest_stats(cid: String) -> void:
 	if not roster.has(cid):
 		return
-	var unit := Catalog.make_unit_from_character(roster[cid])
-	rest_hover.text = _character_hover_text(unit)
+	rest_stats_cid = cid
+	var data: Dictionary = roster[cid]
+	var unit := Catalog.make_unit_from_character(data)
+	rest_detail.visible = true
+	rest_name_label.text = "%s  Lv %d" % [unit["name"], int(unit["level"])]
+	var values: Array = [
+		"%d/%d" % [int(unit["hp"]), int(unit["max_hp"])],
+		str(int(unit["str"])),
+		str(int(unit["tal"])),
+		str(int(unit["agi"])),
+		str(int(unit["int"])),
+		str(int(unit["def"])),
+		str(int(unit["wil"])),
+		str(int(unit["ins"])),
+	]
+	for i in STAT_ABBR.size():
+		var cell: Label = rest_stat_labels[i]
+		if i == 0:
+			cell.text = "HP  %5s" % values[i]
+		else:
+			cell.text = "%s  %2s" % [STAT_ABBR[i], values[i]]
+	var weapon_id := str(data.get("weapon", ""))
+	if weapon_id != "" and Catalog.weapons.has(weapon_id):
+		rest_weapon_btn.text = str(Catalog.weapons[weapon_id]["name"])
+		rest_weapon_btn.disabled = false
+	else:
+		rest_weapon_btn.text = "none"
+		rest_weapon_btn.disabled = false
+	var gear: Array = data.get("gear", ["", "", ""])
+	for i in 3:
+		var piece_id := str(gear[i]) if i < gear.size() else ""
+		var row: Button = rest_gear_rows[i]
+		if piece_id != "" and Catalog.armor.has(piece_id):
+			row.text = str(Catalog.armor[piece_id]["name"])
+			row.disabled = false
+		else:
+			row.text = "none"
+			row.disabled = false
+	var magic := Combat.is_magic_attack(unit)
+	var attack_label := "Magic attack" if magic else "Attack"
+	rest_combat_label.text = "%s %d    Hit %d%%    Crit %d%%    Avoid %d" % [
+		attack_label, Combat.raw_attack(unit), Combat.own_hit_rate(unit), Combat.crit_chance(unit), Combat.avoid_rate(unit)
+	]
+	_hide_item_prompt()
 	rest_exp_bar.visible = true
-	rest_exp_bar.value = mini(100, int(roster[cid].get("exp", 0)))
+	rest_exp_bar.value = mini(100, int(data.get("exp", 0)))
+
+
+func _clear_prompt_box() -> void:
+	if rest_item_prompt_box == null:
+		return
+	for child in rest_item_prompt_box.get_children():
+		rest_item_prompt_box.remove_child(child)
+		child.queue_free()
+
+
+func _prompt_line(text: String, lit: bool = false) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if lit:
+		label.add_theme_color_override("font_color", Color(1.0, 0.9, 0.35))
+	else:
+		label.add_theme_color_override("font_color", Color(0.72, 0.74, 0.8))
+	return label
+
+
+func _hide_item_prompt() -> void:
+	_clear_prompt_box()
+	if rest_item_prompt:
+		rest_item_prompt.visible = false
+
+
+func _show_weapon_prompt() -> void:
+	if rest_stats_cid == "" or not roster.has(rest_stats_cid):
+		return
+	_show_weapon_prompt_for(str(roster[rest_stats_cid].get("weapon", "")))
+
+
+func _show_weapon_prompt_for(weapon_id: String) -> void:
+	if weapon_id == "" or not Catalog.weapons.has(weapon_id):
+		return
+	var weapon: Dictionary = Catalog.weapons[weapon_id]
+	_clear_prompt_box()
+	rest_item_prompt_box.add_child(_prompt_line(str(weapon["name"]), true))
+	rest_item_prompt_box.add_child(_prompt_line("Power %d" % int(weapon.get("power", 0)), true))
+	rest_item_prompt_box.add_child(_prompt_line("Hit %d" % int(weapon.get("hit", 0)), true))
+	var extra := Catalog.weapon_extra_text(weapon)
+	if extra != "":
+		rest_item_prompt_box.add_child(_prompt_line("Extra %s" % extra, true))
+	rest_item_prompt.visible = true
+
+
+func _show_gear_prompt(slot_idx: int) -> void:
+	if rest_stats_cid == "" or not roster.has(rest_stats_cid):
+		return
+	var gear: Array = roster[rest_stats_cid].get("gear", ["", "", ""])
+	var piece_id := str(gear[slot_idx]) if slot_idx < gear.size() else ""
+	_show_gear_prompt_for(piece_id)
+
+
+func _show_gear_prompt_for(piece_id: String) -> void:
+	if piece_id == "" or not Catalog.armor.has(piece_id):
+		return
+	if rest_stats_cid == "" or not roster.has(rest_stats_cid):
+		return
+	var gear: Array = roster[rest_stats_cid].get("gear", ["", "", ""])
+	_clear_prompt_box()
+	for line in Catalog.gear_stat_lines(piece_id):
+		rest_item_prompt_box.add_child(_prompt_line(str(line), true))
+	var set_name := str(Catalog.armor[piece_id].get("set", ""))
+	var bonuses: Dictionary = Catalog.set_bonus_text(set_name)
+	var two_text := str(bonuses.get("two", ""))
+	var three_text := str(bonuses.get("three", ""))
+	if two_text != "" or three_text != "":
+		var count := Catalog.set_piece_count(gear, set_name)
+		rest_item_prompt_box.add_child(_prompt_line("%s set" % set_name.capitalize(), true))
+		if two_text != "":
+			rest_item_prompt_box.add_child(_prompt_line("Two-piece bonus: %s" % two_text, count >= 2))
+		if three_text != "":
+			rest_item_prompt_box.add_child(_prompt_line("Three-piece bonus: %s" % three_text, count >= 3))
+	rest_item_prompt.visible = true
+
+
+func _show_inventory_item_prompt(item_id: String) -> void:
+	if Catalog.weapons.has(item_id):
+		_show_weapon_prompt_for(item_id)
+	elif Catalog.armor.has(item_id):
+		_show_gear_prompt_for(item_id)
 
 
 func _equip_menu() -> void:
@@ -2572,8 +2838,7 @@ func _draw_inventory_panel() -> void:
 	_clear_container(rest_party_row)
 	_clear_container(rest_action_row)
 	_clear_container(rest_list)
-	rest_hover.text = ""
-	rest_exp_bar.visible = false
+	_clear_rest_detail()
 	for cid in _roster_ids_for_chapter():
 		if not roster.has(cid):
 			continue
@@ -2638,6 +2903,8 @@ func _fill_equip_list() -> void:
 		var button := Button.new()
 		button.text = _item_label(item_id)
 		button.pressed.connect(_equip_item.bind(item_id))
+		button.mouse_entered.connect(_show_inventory_item_prompt.bind(item_id))
+		button.mouse_exited.connect(_hide_item_prompt)
 		rest_list.add_child(button)
 	if not shown:
 		var empty := Label.new()
@@ -2664,6 +2931,8 @@ func _fill_unequip_list() -> void:
 		var button := Button.new()
 		button.text = _item_label(item_id)
 		button.pressed.connect(_unequip_item.bind(item_id))
+		button.mouse_entered.connect(_show_inventory_item_prompt.bind(item_id))
+		button.mouse_exited.connect(_hide_item_prompt)
 		rest_list.add_child(button)
 
 
@@ -2740,8 +3009,7 @@ func _draw_school_panel() -> void:
 	_clear_container(rest_party_row)
 	_clear_container(rest_action_row)
 	_clear_container(rest_list)
-	rest_hover.text = ""
-	rest_exp_bar.visible = false
+	_clear_rest_detail()
 	for cid in roster:
 		var sorcerer: bool = str(roster[cid].get("class", "")) == "sorcerer"
 		rest_party_row.add_child(_profile_frame(cid, not sorcerer, _pick_school_character.bind(cid)))
