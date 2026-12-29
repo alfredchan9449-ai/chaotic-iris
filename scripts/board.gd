@@ -80,6 +80,9 @@ func _draw() -> void:
 		var col := Color(0.35, 0.7, 1.0) if unit["side"] == "player" else Color(0.9, 0.35, 0.3)
 		if unit.get("boss", false):
 			col = Color(0.85, 0.2, 0.55)
+			var frame := Rect2(origin + Vector2(p.x * tile_size, p.y * tile_size), Vector2(tile_size - 1, tile_size - 1))
+			draw_rect(frame, Color(0.95, 0.78, 0.18), false, 3.0)
+			draw_string(ThemeDB.fallback_font, frame.position + Vector2(2, 11), "BOSS", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(1.0, 0.86, 0.28))
 		draw_circle(center, tile_size * 0.32, col)
 		var label := str(unit["name"]).substr(0, 1) if unit["side"] == "player" else str(unit.get("code", "?"))
 		draw_string(ThemeDB.fallback_font, center + Vector2(-6, 4), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color.WHITE)

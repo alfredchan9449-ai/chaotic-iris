@@ -100,6 +100,31 @@ func damage_received_reduction(defender: Dictionary, opts: Dictionary = {}) -> i
 	return reduction
 
 
+func raw_attack(unit: Dictionary) -> int:
+	# Own attack before any target defense or damage-received reduction.
+	var magic := is_magic_attack(unit)
+	var weapon: Dictionary = Catalog.weapon_of(unit)
+	var offense := int(unit["int"] if magic else unit["str"])
+	var attack := offense + int(weapon["power"]) + essence_attack_bonus(unit, magic)
+	if unit.get("promoted", "") == "sentinel" and weapon["kind"] == "mace":
+		attack += 2
+	if unit.get("promoted", "") == "purifier" or unit.get("type", "") == "purifier":
+		if magic:
+			attack += 1
+	if unit.get("promoted", "") == "hussar":
+		attack += 1
+	return maxi(0, attack)
+
+
+func own_hit_rate(unit: Dictionary) -> int:
+	var weapon: Dictionary = Catalog.weapon_of(unit)
+	return clampi(int(weapon["hit"]) + int(unit["tal"]) + Catalog.hit_bonus(unit), 0, 100)
+
+
+func avoid_rate(unit: Dictionary) -> int:
+	return maxi(0, int(unit["agi"]) + Catalog.avoid_bonus(unit))
+
+
 func calculated_attack(attacker: Dictionary, defender: Dictionary, opts: Dictionary = {}) -> int:
 	var spell: Dictionary = opts.get("spell", {})
 	var weapon: Dictionary = Catalog.weapon_of(attacker)

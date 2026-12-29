@@ -52,6 +52,11 @@ var exp_box: VBoxContainer
 var level_panel: PanelContainer
 var level_label: Label
 var exp_skip := false
+var title_box: VBoxContainer
+var title_status: Label
+var action_popup: PanelContainer
+var action_popup_box: VBoxContainer
+const SAVE_PATH := "user://chaotic_iris_save.json"
 
 
 func _ready() -> void:
@@ -139,6 +144,53 @@ func _build_ui() -> void:
 	level_panel.add_child(level_label)
 	button_box = HBoxContainer.new()
 	ui_root.add_child(button_box)
+	title_box = VBoxContainer.new()
+	title_box.visible = false
+	title_box.set_anchors_preset(PRESET_CENTER)
+	title_box.offset_left = -180
+	title_box.offset_top = -140
+	title_box.offset_right = 180
+	title_box.offset_bottom = 140
+	title_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	add_child(title_box)
+	var game_title := Label.new()
+	game_title.text = "Chaotic Iris"
+	game_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	game_title.add_theme_font_size_override("font_size", 48)
+	title_box.add_child(game_title)
+	var start_btn := Button.new()
+	start_btn.text = "Start game"
+	start_btn.custom_minimum_size = Vector2(220, 36)
+	start_btn.pressed.connect(_new_game)
+	title_box.add_child(start_btn)
+	var load_btn := Button.new()
+	load_btn.text = "Load game"
+	load_btn.custom_minimum_size = Vector2(220, 36)
+	load_btn.pressed.connect(_load_game)
+	title_box.add_child(load_btn)
+	var exit_btn := Button.new()
+	exit_btn.text = "Exit game"
+	exit_btn.custom_minimum_size = Vector2(220, 36)
+	exit_btn.pressed.connect(func(): get_tree().quit())
+	title_box.add_child(exit_btn)
+	title_status = Label.new()
+	title_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title_status.visible = false
+	title_box.add_child(title_status)
+	action_popup = PanelContainer.new()
+	action_popup.visible = false
+	action_popup.z_index = 15
+	action_popup.custom_minimum_size = Vector2(168, 0)
+	action_popup.mouse_filter = Control.MOUSE_FILTER_STOP
+	var popup_style := StyleBoxFlat.new()
+	popup_style.bg_color = Color(0.12, 0.13, 0.18, 0.97)
+	popup_style.border_color = Color(0.78, 0.8, 0.86)
+	popup_style.set_border_width_all(2)
+	popup_style.set_content_margin_all(8)
+	action_popup.add_theme_stylebox_override("panel", popup_style)
+	add_child(action_popup)
+	action_popup_box = VBoxContainer.new()
+	action_popup.add_child(action_popup_box)
 
 
 func _clear_buttons() -> void:
@@ -169,21 +221,112 @@ func _scroll_log_to_end() -> void:
 
 func _show_title() -> void:
 	mode = "title"
+	ui_root.visible = false
 	board.visible = false
-	side_box.visible = true
+	side_box.visible = false
 	exp_box.visible = false
 	level_panel.visible = false
-	title_label.text = "Chaotic Iris — Episode 1 demo"
-	body_label.text = "A 2D turn-based tactics demo. Open this project in Godot 4 and press Play."
+	_hide_action_popup()
+	title_box.visible = true
+	title_status.visible = false
+	title_status.text = ""
+	title_label.text = ""
+	body_label.text = ""
 	log_label.text = ""
-	hover_label.text = "Currency is gael. Stats are HP STR TAL AGI INT DEF WIL INS."
+	hover_label.text = ""
 	_hide_hover_exp()
 	_clear_buttons()
-	_btn("New game", _new_game)
-	_btn("Quit", func(): get_tree().quit())
+
+
+func _show_play_ui() -> void:
+	ui_root.visible = true
+	title_box.visible = false
+	title_label.visible = true
+	body_label.visible = true
+	button_box.visible = true
+	_hide_action_popup()
+
+
+func _save_game() -> void:
+	if roster.is_empty():
+		return
+	var data := {
+		"chapter": chapter,
+		"gael": gael,
+		"inventory": inventory.duplicate(),
+		"roster": roster.duplicate(true),
+		"joined": joined.duplicate(),
+		"companion": companion,
+		"recruit": recruit,
+		"recruited": recruited,
+		"potions": potions,
+		"pending_elixir": pending_elixir,
+		"pending_manual": pending_manual,
+		"iris_taken": iris_taken,
+	}
+	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	if file:
+		file.store_string(JSON.stringify(data))
+
+
+func _json_int_array(values: Array) -> Array:
+	var out: Array = []
+	for value in values:
+		out.append(int(value))
+	return out
+
+
+func _restore_roster(data: Dictionary) -> Dictionary:
+	var out: Dictionary = {}
+	for cid in data:
+		var entry: Dictionary = data[cid]
+		if entry.has("stats"):
+			entry["stats"] = _json_int_array(entry["stats"])
+		if entry.has("growth"):
+			entry["growth"] = _json_int_array(entry["growth"])
+		entry["level"] = int(entry.get("level", 1))
+		entry["exp"] = int(entry.get("exp", 0))
+		entry["move"] = int(entry.get("move", 4))
+		entry["promotions"] = int(entry.get("promotions", 0))
+		out[str(cid)] = entry
+	return out
+
+
+func _load_game() -> void:
+	if not FileAccess.file_exists(SAVE_PATH):
+		title_status.visible = true
+		title_status.text = "No save yet."
+		return
+	var file := FileAccess.open(SAVE_PATH, FileAccess.READ)
+	if file == null:
+		title_status.visible = true
+		title_status.text = "No save yet."
+		return
+	var parsed: Variant = JSON.parse_string(file.get_as_text())
+	if typeof(parsed) != TYPE_DICTIONARY:
+		title_status.visible = true
+		title_status.text = "No save yet."
+		return
+	var data: Dictionary = parsed
+	chapter = int(data.get("chapter", 1))
+	gael = int(data.get("gael", 0))
+	inventory = data.get("inventory", [])
+	roster = _restore_roster(data.get("roster", {}))
+	joined = data.get("joined", [])
+	companion = str(data.get("companion", ""))
+	recruit = str(data.get("recruit", ""))
+	recruited = bool(data.get("recruited", false))
+	potions = int(data.get("potions", 0))
+	pending_elixir = bool(data.get("pending_elixir", false))
+	pending_manual = bool(data.get("pending_manual", false))
+	iris_taken = bool(data.get("iris_taken", false))
+	log_lines = []
+	_show_play_ui()
+	_begin_chapter()
 
 
 func _new_game() -> void:
+	_show_play_ui()
 	chapter = 1
 	gael = 0
 	inventory = []
@@ -202,7 +345,9 @@ func _new_game() -> void:
 
 func _show_story(key: String, next: Callable) -> void:
 	mode = "story"
+	_show_play_ui()
 	board.visible = false
+	side_box.visible = false
 	title_label.text = "Story"
 	body_label.text = STORY[key]
 	_clear_buttons()
@@ -211,6 +356,7 @@ func _show_story(key: String, next: Callable) -> void:
 
 func _ask_companion() -> void:
 	mode = "choice"
+	_show_play_ui()
 	title_label.text = "Would you"
 	body_label.text = STORY["ch1_choice"]
 	_clear_buttons()
@@ -256,6 +402,7 @@ func _ensure_joins() -> void:
 
 
 func _begin_chapter() -> void:
+	_show_play_ui()
 	_ensure_joins()
 	deploy_map = Maps.chapter(chapter)
 	mode = "deploy"
@@ -271,15 +418,11 @@ func _begin_chapter() -> void:
 	for slot_id in deploy_map["slots"]:
 		board.slot_marks[Maps.parse_coord(deploy_map["slots"][slot_id], deploy_map["height"])] = slot_id
 	title_label.text = deploy_map["title"]
-	var note := str(deploy_map.get("note", ""))
-	body_label.text = "Place the party on numbered slots. Click a name, then a slot.\n" + note
-	if chapter == 3:
-		body_label.text += "\nChapter 3 places four members on any of the six slots."
-	if chapter >= 4:
-		body_label.text += "\nFrom chapter 4 the player chooses composition. Maximum party size is 5."
+	body_label.text = ""
 	deploy_pick = ""
 	_refresh_deploy_buttons()
 	_draw_deploy_markers()
+	_save_game()
 
 
 func _refresh_deploy_buttons() -> void:
@@ -299,7 +442,7 @@ func _select_deploy(cid: String) -> void:
 		_log("Bryon always starts on G2.")
 		return
 	deploy_pick = cid
-	body_label.text = "Place %s on a numbered slot." % roster[cid]["name"]
+	body_label.text = ""
 
 
 func _slot_of(cid: String) -> String:
@@ -370,7 +513,7 @@ func _on_hover(pos: Vector2i) -> void:
 			return
 		var actor := _unit_by_id(selected_id) if selected_id != "" else {}
 		var hovered := _unit_at(pos)
-		if not actor.is_empty() and not hovered.is_empty() and hovered["side"] == "enemy" and board.attackable.has(pos):
+		if awaiting == "attack" and not actor.is_empty() and not hovered.is_empty() and hovered["side"] == "enemy" and board.attackable.has(pos):
 			hover_label.text = _attack_hover_text(actor, hovered)
 			_hide_hover_exp()
 			return
@@ -471,9 +614,11 @@ func _setup_battle() -> void:
 	board.reachable = {}
 	board.attackable = {}
 	title_label.text = deploy_map["title"] + "  Turn 1"
-	body_label.text = "Click a blue unit, then a blue tile to move. After moving, choose Attack, Use skill, Use item, or Defend. Right click cancels the movement."
+	body_label.text = ""
+	_hide_action_popup()
 	_refresh_battle_buttons()
 	board.queue_redraw()
+	_save_game()
 
 
 func _refresh_battle_buttons() -> void:
@@ -483,19 +628,6 @@ func _refresh_battle_buttons() -> void:
 	if not combat_seq.is_empty():
 		_btn("Continue", _continue_combat)
 		return
-	if selected_id != "":
-		if awaiting == "skills":
-			_skill_menu_buttons()
-		elif awaiting == "items":
-			_btn("Potion (%d)" % potions, _use_potion)
-			_btn("Back", _show_action_window)
-		else:
-			_btn("Attack", _begin_attack)
-			_btn("Use skill", _begin_skill_menu)
-			_btn("Use item", _begin_item_menu)
-			_btn("Defend", _defend_unit)
-			if not move_undo.is_empty():
-				_btn("Cancel move", _cancel_movement)
 	_btn("End Turn", _end_player_turn)
 	_btn("Surrender fight", _lose_fight)
 
@@ -525,9 +657,12 @@ func _character_hover_text(unit: Dictionary) -> String:
 	var upper := _gear_piece_name(str(gear[0]) if gear.size() > 0 else "")
 	var lower := _gear_piece_name(str(gear[1]) if gear.size() > 1 else "")
 	var third := _gear_piece_name(str(gear[2]) if gear.size() > 2 else "")
-	return "%s  HP %d/%d\nSTR %d TAL %d AGI %d INT %d\nDEF %d WIL %d INS %d  Lv %d\nWeapon %s\nGear %s / %s / %s" % [
+	var magic := Combat.is_magic_attack(unit)
+	var attack_label := "Magic attack" if magic else "Attack"
+	return "%s  HP %d/%d\nSTR %d TAL %d AGI %d INT %d\nDEF %d WIL %d INS %d  Lv %d\nWeapon %s\nGear %s / %s / %s\n%s %d\nHit %d%%\nCrit %d%%\nAvoid %d" % [
 		unit["name"], unit["hp"], unit["max_hp"], unit["str"], unit["tal"], unit["agi"], unit["int"], unit["def"], unit["wil"], unit["ins"], unit["level"],
-		Catalog.weapon_of(unit)["name"], upper, lower, third
+		Catalog.weapon_of(unit)["name"], upper, lower, third,
+		attack_label, Combat.raw_attack(unit), Combat.own_hit_rate(unit), Combat.crit_chance(unit), Combat.avoid_rate(unit)
 	]
 
 
@@ -583,8 +718,10 @@ func _on_right_click(_pos: Vector2i) -> void:
 	if not move_undo.is_empty():
 		_cancel_movement()
 		return
-	if awaiting in ["heal", "spell", "attack", "skills", "items"]:
-		_show_action_window()
+	if awaiting in ["heal", "spell", "attack", "skills", "items"] or action_popup.visible:
+		_hide_action_popup()
+		awaiting = ""
+		_refresh_battle_buttons()
 		return
 	if selected_id != "":
 		selected_id = ""
@@ -592,7 +729,7 @@ func _on_right_click(_pos: Vector2i) -> void:
 		board.reachable = {}
 		board.attackable = {}
 		board.queue_redraw()
-		body_label.text = "Click a blue unit, then a blue tile to move. After moving, choose Attack, Use skill, Use item, or Defend. Right click cancels the movement."
+		body_label.text = ""
 
 
 func _battle_click(pos: Vector2i) -> void:
@@ -616,20 +753,23 @@ func _battle_click(pos: Vector2i) -> void:
 		return
 	if awaiting == "attack":
 		if board.attackable.has(pos) and not clicked.is_empty() and clicked["side"] == "enemy":
+			_hide_action_popup()
 			_player_attack(actor, clicked)
 			return
 		return
 	if not clicked.is_empty() and clicked["side"] == "player" and not clicked.get("acted", false) and move_undo.is_empty():
 		_select_unit(clicked)
 		return
-	if board.attackable.has(pos) and not clicked.is_empty() and clicked["side"] == "enemy":
-		_player_attack(actor, clicked)
-		return
+	if not clicked.is_empty() and clicked["side"] == "enemy":
+		_recompute_ranges(actor)
+		if board.attackable.has(pos):
+			_open_action_popup(actor)
+			return
 	if board.reachable.has(pos) and clicked.is_empty() and not actor.get("moved", false):
 		_move_unit(actor, pos)
 		return
-	if clicked.is_empty() and pos == actor["pos"]:
-		_show_action_window()
+	if (clicked.is_empty() and pos == actor["pos"]) or (not clicked.is_empty() and clicked["id"] == actor["id"]):
+		_open_action_popup(actor)
 		return
 	return
 
@@ -648,10 +788,11 @@ func _select_unit(unit: Dictionary) -> void:
 	selected_id = unit["id"]
 	move_undo = {}
 	awaiting = ""
+	_hide_action_popup()
 	board.selected = unit["pos"]
 	_recompute_ranges(unit)
 	_show_unit_panel(unit)
-	_show_action_window()
+	_refresh_battle_buttons()
 	board.queue_redraw()
 
 
@@ -660,10 +801,124 @@ func _show_action_window() -> void:
 	var actor := _unit_by_id(selected_id)
 	if actor.is_empty():
 		return
-	body_label.text = "%s  HP %d/%d\nAttack, Use skill, Use item, or Defend. Right click cancels the movement." % [
-		actor["name"], actor["hp"], actor["max_hp"]
-	]
+	_open_action_popup(actor)
+
+
+func _clear_popup_buttons() -> void:
+	for child in action_popup_box.get_children():
+		child.queue_free()
+
+
+func _popup_btn(text: String, cb: Callable) -> void:
+	var button := Button.new()
+	button.text = text
+	button.pressed.connect(cb)
+	action_popup_box.add_child(button)
+
+
+func _hide_action_popup() -> void:
+	if action_popup:
+		action_popup.visible = false
+	if action_popup_box:
+		_clear_popup_buttons()
+
+
+func _open_action_popup(actor: Dictionary) -> void:
+	if actor.is_empty():
+		return
+	awaiting = ""
+	_clear_popup_buttons()
+	_popup_btn("Attack", _begin_attack)
+	_popup_btn("Use skill", _begin_skill_menu)
+	_popup_btn("Use item", _begin_item_menu)
+	_popup_btn("Defend", _defend_unit)
+	if not move_undo.is_empty():
+		_popup_btn("Cancel movement", _cancel_movement)
+	action_popup.visible = true
+	_place_action_popup(actor)
 	_refresh_battle_buttons()
+
+
+func _popup_covers_unit(popup: Rect2, unit: Dictionary, origin: Vector2, tile: float) -> bool:
+	var p: Vector2i = unit["pos"]
+	var unit_rect := Rect2(origin + Vector2(float(p.x) * tile, float(p.y) * tile), Vector2(tile, tile))
+	return popup.intersects(unit_rect)
+
+
+func _place_action_popup(actor: Dictionary) -> void:
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if not action_popup.visible or actor.is_empty():
+		return
+	var tile: float = float(board.tile_size)
+	var origin: Vector2 = board.global_position + board.origin
+	var unit_pos: Vector2i = actor["pos"]
+	var popup_size := action_popup.size
+	if popup_size.x < 8.0 or popup_size.y < 8.0:
+		popup_size = Vector2(168, 196)
+	var view := get_viewport_rect().size
+	var base_y := origin.y + float(unit_pos.y) * tile
+	var unit_left := origin.x + float(unit_pos.x) * tile
+	var unit_right := unit_left + tile
+	var right_x := unit_right + 6.0
+	var left_x := unit_left - popup_size.x - 6.0
+	var max_x: float = view.x - popup_size.x - 8.0
+	if side_box.visible and side_box.size.x > 8.0:
+		max_x = minf(max_x, side_box.global_position.x - popup_size.x - 4.0)
+	right_x = clampf(right_x, 8.0, maxf(8.0, max_x))
+	left_x = clampf(left_x, 8.0, maxf(8.0, max_x))
+	var right_beside := right_x >= unit_right - 1.0
+	var left_beside := left_x + popup_size.x <= unit_left + 1.0
+	var right_place := _best_popup_at(right_x, base_y, popup_size, actor, origin, tile, view.y)
+	var left_place := _best_popup_at(left_x, base_y, popup_size, actor, origin, tile, view.y)
+	var chosen: Vector2 = right_place["pos"]
+	var right_clear := right_beside and int(right_place["covers"]) == 0
+	var left_clear := left_beside and int(left_place["covers"]) == 0
+	if right_clear and left_clear:
+		if float(left_place["shift"]) + 1.0 < float(right_place["shift"]):
+			chosen = left_place["pos"]
+		else:
+			chosen = right_place["pos"]
+	elif right_clear:
+		chosen = right_place["pos"]
+	elif left_clear:
+		chosen = left_place["pos"]
+	elif right_beside and (not left_beside or int(right_place["covers"]) <= int(left_place["covers"])):
+		chosen = right_place["pos"]
+	elif left_beside:
+		chosen = left_place["pos"]
+	action_popup.global_position = chosen
+
+
+func _best_popup_at(x: float, base_y: float, popup_size: Vector2, actor: Dictionary, origin: Vector2, tile: float, view_h: float) -> Dictionary:
+	var max_y: float = maxf(8.0, view_h - popup_size.y - 8.0)
+	var best_y := clampf(base_y, 8.0, max_y)
+	var best_covers := _popup_cover_count(Rect2(Vector2(x, best_y), popup_size), actor, origin, tile)
+	var best_shift := absf(best_y - base_y)
+	if best_covers == 0:
+		return {"pos": Vector2(x, best_y), "covers": 0, "shift": best_shift}
+	for step in range(1, 8):
+		for dir in [-1, 1]:
+			var y := clampf(base_y + float(dir * step) * tile, 8.0, max_y)
+			var covers := _popup_cover_count(Rect2(Vector2(x, y), popup_size), actor, origin, tile)
+			var shift := absf(y - base_y)
+			if covers < best_covers or (covers == best_covers and shift < best_shift):
+				best_covers = covers
+				best_y = y
+				best_shift = shift
+			if covers == 0:
+				return {"pos": Vector2(x, y), "covers": 0, "shift": shift}
+	return {"pos": Vector2(x, best_y), "covers": best_covers, "shift": best_shift}
+
+
+func _popup_cover_count(popup: Rect2, actor: Dictionary, origin: Vector2, tile: float) -> int:
+	var n := 0
+	for unit in battle.get("units", []):
+		if not unit.get("alive", true) or unit["id"] == actor["id"]:
+			continue
+		if _popup_covers_unit(popup, unit, origin, tile):
+			n += 1
+	return n
 
 
 func _begin_attack() -> void:
@@ -675,7 +930,8 @@ func _begin_attack() -> void:
 		_show_action_window()
 		return
 	awaiting = "attack"
-	body_label.text = "Hover an attackable enemy to see HP, Attack, Hit, and Crit. Left click the enemy to attack. Right click goes back."
+	body_label.text = ""
+	_hide_action_popup()
 	_hide_hover_exp()
 	_refresh_battle_buttons()
 
@@ -684,37 +940,45 @@ func _begin_skill_menu() -> void:
 	if selected_id == "":
 		return
 	awaiting = "skills"
-	body_label.text = "Choose a usable skill. Right click goes back."
+	body_label.text = ""
+	_clear_popup_buttons()
+	_skill_menu_buttons()
+	action_popup.visible = true
+	var actor := _unit_by_id(selected_id)
+	_place_action_popup(actor)
 	_refresh_battle_buttons()
 
 
 func _skill_menu_buttons() -> void:
 	var actor := _unit_by_id(selected_id)
 	var known: Array = actor.get("known_spells", [])
-	var any := false
 	if "heal" in known:
-		_btn("Heal", _begin_heal)
-		any = true
+		_popup_btn("Heal", _begin_heal)
 	for sid in known:
 		if sid == "heal":
 			continue
 		if Catalog.spells.has(sid):
-			_btn(str(Catalog.spells[sid]["name"]), _choose_skill.bind(sid))
-			any = true
-	_btn("Back", _show_action_window)
+			_popup_btn(str(Catalog.spells[sid]["name"]), _choose_skill.bind(sid))
+	_popup_btn("Back", _show_action_window)
 
 
 func _choose_skill(sid: String) -> void:
 	var actor := _unit_by_id(selected_id)
 	actor["pending_spell"] = sid
 	awaiting = "spell"
-	body_label.text = "Click a target in range to use %s." % Catalog.spells[sid]["name"]
+	body_label.text = ""
+	_hide_action_popup()
 	_refresh_battle_buttons()
 
 
 func _begin_item_menu() -> void:
 	awaiting = "items"
-	body_label.text = "Use item. Potion restores 10 HP. Right click goes back."
+	body_label.text = ""
+	_clear_popup_buttons()
+	_popup_btn("Potion (%d)" % potions, _use_potion)
+	_popup_btn("Back", _show_action_window)
+	action_popup.visible = true
+	_place_action_popup(_unit_by_id(selected_id))
 	_refresh_battle_buttons()
 
 
@@ -731,6 +995,7 @@ func _defend_unit() -> void:
 		_log(bleed)
 	selected_id = ""
 	awaiting = ""
+	_hide_action_popup()
 	board.reachable = {}
 	board.attackable = {}
 	board.queue_redraw()
@@ -873,7 +1138,7 @@ func _cancel_movement() -> void:
 		log_label.text = "\n".join(log_lines)
 	move_undo = {}
 	_select_unit(restored)
-	body_label.text = "Movement cancelled. Click a blue tile to move, then choose an action."
+	body_label.text = ""
 
 
 func _adjacent_count(unit: Dictionary, side: String) -> int:
@@ -1022,6 +1287,7 @@ func _begin_combat_seq(actor: Dictionary, target: Dictionary, result: Dictionary
 
 func _player_attack(actor: Dictionary, target: Dictionary, spell: Dictionary = {}) -> void:
 	move_undo = {}
+	_hide_action_popup()
 	var opts := _attack_opts(actor, target, false, spell)
 	var result := Combat.resolve_attack(actor, target, opts)
 	_log(result["log"])
@@ -1116,7 +1382,8 @@ func _begin_heal() -> void:
 	if "heal" not in actor.get("known_spells", []):
 		return
 	awaiting = "heal"
-	body_label.text = "Click an adjacent ally to heal."
+	body_label.text = ""
+	_hide_action_popup()
 	_refresh_battle_buttons()
 
 
@@ -1151,11 +1418,11 @@ func _begin_spell() -> void:
 		if sid != "heal":
 			attack_spells.append(sid)
 	if attack_spells.is_empty():
-		body_label.text = "%s has no attack spell yet. Click an enemy to use the spellbook." % actor["name"]
+		body_label.text = ""
 		return
 	awaiting = "spell"
 	actor["pending_spell"] = attack_spells[0]
-	body_label.text = "Click an enemy in range to cast %s." % Catalog.spells[attack_spells[0]]["name"]
+	body_label.text = ""
 
 
 func _try_spell(pos: Vector2i, target: Dictionary) -> void:
@@ -1189,6 +1456,7 @@ func _use_potion() -> void:
 	move_undo = {}
 	selected_id = ""
 	awaiting = ""
+	_hide_action_popup()
 	board.queue_redraw()
 	_refresh_battle_buttons()
 
@@ -1197,6 +1465,7 @@ func _end_player_turn() -> void:
 	if battle.get("phase", "") != "player" or level_busy or not combat_seq.is_empty():
 		return
 	move_undo = {}
+	_hide_action_popup()
 	battle["phase"] = "enemy"
 	_run_enemy_phase()
 
@@ -1684,6 +1953,7 @@ func _after_reward() -> void:
 
 func _open_rest() -> void:
 	mode = "rest"
+	_show_play_ui()
 	_ensure_joins()
 	if chapter == 4 and not roster.has("norton"):
 		roster["norton"] = Catalog.character_template("norton")
@@ -1718,6 +1988,7 @@ func _open_rest() -> void:
 	_btn("School / promotion", _growth_menu)
 	_btn("Essence", _essence_menu)
 	_btn("Next chapter", _leave_rest)
+	_save_game()
 
 
 func _show_party() -> void:
