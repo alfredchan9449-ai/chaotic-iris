@@ -763,7 +763,7 @@ func _battle_click(pos: Vector2i) -> void:
 	if not clicked.is_empty() and clicked["side"] == "enemy":
 		_recompute_ranges(actor)
 		if board.attackable.has(pos):
-			_open_action_popup(actor)
+			_open_action_popup(actor, clicked)
 			return
 	if board.reachable.has(pos) and clicked.is_empty() and not actor.get("moved", false):
 		_move_unit(actor, pos)
@@ -823,7 +823,7 @@ func _hide_action_popup() -> void:
 		_clear_popup_buttons()
 
 
-func _open_action_popup(actor: Dictionary) -> void:
+func _open_action_popup(actor: Dictionary, anchor: Dictionary = {}) -> void:
 	if actor.is_empty():
 		return
 	awaiting = ""
@@ -835,7 +835,7 @@ func _open_action_popup(actor: Dictionary) -> void:
 	if not move_undo.is_empty():
 		_popup_btn("Cancel movement", _cancel_movement)
 	action_popup.visible = true
-	_place_action_popup(actor)
+	_place_action_popup(actor, anchor)
 	_refresh_battle_buttons()
 
 
@@ -845,80 +845,73 @@ func _popup_covers_unit(popup: Rect2, unit: Dictionary, origin: Vector2, tile: f
 	return popup.intersects(unit_rect)
 
 
-func _place_action_popup(actor: Dictionary) -> void:
+func _unit_tile_rect(unit: Dictionary, origin: Vector2, tile: float) -> Rect2:
+	var p: Vector2i = unit["pos"]
+	return Rect2(origin + Vector2(float(p.x) * tile, float(p.y) * tile), Vector2(tile, tile))
+
+
+func _popup_fits_board_right(anchor: Dictionary, popup_size: Vector2, origin: Vector2, tile: float) -> bool:
+	var unit_right := origin.x + float(int(anchor["pos"].x) + 1) * tile
+	var board_right: float = origin.x + float(deploy_map.get("width", 11)) * tile
+	if side_box.visible and side_box.size.x > 8.0:
+		board_right = minf(board_right, side_box.global_position.x - 4.0)
+	return unit_right + 6.0 + popup_size.x <= board_right
+
+
+func _popup_place_for(anchor: Dictionary, popup_size: Vector2, origin: Vector2, tile: float, view: Vector2) -> Vector2:
+	var unit_rect := _unit_tile_rect(anchor, origin, tile)
+	var y := unit_rect.position.y
+	y = clampf(y, 8.0, maxf(8.0, view.y - popup_size.y - 8.0))
+	var right_x := unit_rect.end.x + 6.0
+	var left_x := unit_rect.position.x - popup_size.x - 6.0
+	if _popup_fits_board_right(anchor, popup_size, origin, tile):
+		return Vector2(right_x, y)
+	return Vector2(left_x, y)
+
+
+func _popup_covers_any_unit(popup: Rect2, origin: Vector2, tile: float) -> bool:
+	for unit in battle.get("units", []):
+		if not unit.get("alive", true):
+			continue
+		if popup.intersects(_unit_tile_rect(unit, origin, tile)):
+			return true
+	return false
+
+
+func _adjacent_enemy(actor: Dictionary) -> Dictionary:
+	var weapon: Dictionary = Catalog.weapon_of(actor)
+	for other in battle.get("units", []):
+		if other.get("side", "") != "enemy" or not other.get("alive", true):
+			continue
+		var dist := Combat.manhattan(actor["pos"], other["pos"])
+		if dist >= int(weapon["min_range"]) and dist <= int(weapon["max_range"]):
+			return other
+	return {}
+
+
+func _place_action_popup(actor: Dictionary, anchor: Dictionary = {}) -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	if not action_popup.visible or actor.is_empty():
 		return
 	var tile: float = float(board.tile_size)
 	var origin: Vector2 = board.global_position + board.origin
-	var unit_pos: Vector2i = actor["pos"]
 	var popup_size := action_popup.size
 	if popup_size.x < 8.0 or popup_size.y < 8.0:
 		popup_size = Vector2(168, 196)
 	var view := get_viewport_rect().size
-	var base_y := origin.y + float(unit_pos.y) * tile
-	var unit_left := origin.x + float(unit_pos.x) * tile
-	var unit_right := unit_left + tile
-	var right_x := unit_right + 6.0
-	var left_x := unit_left - popup_size.x - 6.0
-	var max_x: float = view.x - popup_size.x - 8.0
-	if side_box.visible and side_box.size.x > 8.0:
-		max_x = minf(max_x, side_box.global_position.x - popup_size.x - 4.0)
-	right_x = clampf(right_x, 8.0, maxf(8.0, max_x))
-	left_x = clampf(left_x, 8.0, maxf(8.0, max_x))
-	var right_beside := right_x >= unit_right - 1.0
-	var left_beside := left_x + popup_size.x <= unit_left + 1.0
-	var right_place := _best_popup_at(right_x, base_y, popup_size, actor, origin, tile, view.y)
-	var left_place := _best_popup_at(left_x, base_y, popup_size, actor, origin, tile, view.y)
-	var chosen: Vector2 = right_place["pos"]
-	var right_clear := right_beside and int(right_place["covers"]) == 0
-	var left_clear := left_beside and int(left_place["covers"]) == 0
-	if right_clear and left_clear:
-		if float(left_place["shift"]) + 1.0 < float(right_place["shift"]):
-			chosen = left_place["pos"]
-		else:
-			chosen = right_place["pos"]
-	elif right_clear:
-		chosen = right_place["pos"]
-	elif left_clear:
-		chosen = left_place["pos"]
-	elif right_beside and (not left_beside or int(right_place["covers"]) <= int(left_place["covers"])):
-		chosen = right_place["pos"]
-	elif left_beside:
-		chosen = left_place["pos"]
+	var focus: Dictionary = anchor if not anchor.is_empty() else actor
+	var chosen := _popup_place_for(focus, popup_size, origin, tile, view)
+	var chosen_rect := Rect2(chosen, popup_size)
+	if _popup_covers_any_unit(chosen_rect, origin, tile):
+		var enemy := focus if focus.get("side", "") == "enemy" else _adjacent_enemy(actor)
+		if not enemy.is_empty():
+			var enemy_place := _popup_place_for(enemy, popup_size, origin, tile, view)
+			if not _popup_covers_any_unit(Rect2(enemy_place, popup_size), origin, tile):
+				chosen = enemy_place
+			elif _popup_fits_board_right(enemy, popup_size, origin, tile):
+				chosen = enemy_place
 	action_popup.global_position = chosen
-
-
-func _best_popup_at(x: float, base_y: float, popup_size: Vector2, actor: Dictionary, origin: Vector2, tile: float, view_h: float) -> Dictionary:
-	var max_y: float = maxf(8.0, view_h - popup_size.y - 8.0)
-	var best_y := clampf(base_y, 8.0, max_y)
-	var best_covers := _popup_cover_count(Rect2(Vector2(x, best_y), popup_size), actor, origin, tile)
-	var best_shift := absf(best_y - base_y)
-	if best_covers == 0:
-		return {"pos": Vector2(x, best_y), "covers": 0, "shift": best_shift}
-	for step in range(1, 8):
-		for dir in [-1, 1]:
-			var y := clampf(base_y + float(dir * step) * tile, 8.0, max_y)
-			var covers := _popup_cover_count(Rect2(Vector2(x, y), popup_size), actor, origin, tile)
-			var shift := absf(y - base_y)
-			if covers < best_covers or (covers == best_covers and shift < best_shift):
-				best_covers = covers
-				best_y = y
-				best_shift = shift
-			if covers == 0:
-				return {"pos": Vector2(x, y), "covers": 0, "shift": shift}
-	return {"pos": Vector2(x, best_y), "covers": best_covers, "shift": best_shift}
-
-
-func _popup_cover_count(popup: Rect2, actor: Dictionary, origin: Vector2, tile: float) -> int:
-	var n := 0
-	for unit in battle.get("units", []):
-		if not unit.get("alive", true) or unit["id"] == actor["id"]:
-			continue
-		if _popup_covers_unit(popup, unit, origin, tile):
-			n += 1
-	return n
 
 
 func _begin_attack() -> void:
