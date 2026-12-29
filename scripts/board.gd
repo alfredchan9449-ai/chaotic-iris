@@ -24,11 +24,28 @@ func _ready() -> void:
 
 func setup(data: Dictionary) -> void:
 	map_data = data
-	var w: int = data["width"]
-	var h: int = data["height"]
-	tile_size = 28 if w >= 15 else (32 if w >= 13 else 40)
-	custom_minimum_size = Vector2(w * tile_size + 16, h * tile_size + 16)
+	_apply_tile_size(40)
 	queue_redraw()
+
+
+func fit_to_area(area: Vector2) -> void:
+	if map_data.is_empty():
+		return
+	var w: int = int(map_data["width"])
+	var h: int = int(map_data["height"])
+	if w <= 0 or h <= 0:
+		return
+	var max_w := int((area.x - 16.0) / float(w))
+	var max_h := int((area.y - 16.0) / float(h))
+	_apply_tile_size(clampi(mini(max_w, max_h), 28, 58))
+	queue_redraw()
+
+
+func _apply_tile_size(next_size: int) -> void:
+	var w: int = int(map_data.get("width", 11))
+	var h: int = int(map_data.get("height", 11))
+	tile_size = next_size
+	custom_minimum_size = Vector2(w * tile_size + 16, h * tile_size + 16)
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -99,8 +116,9 @@ func _draw() -> void:
 		var label := str(unit["name"]).substr(0, 1) if unit["side"] == "player" else str(unit.get("code", "?"))
 		var label_col := Color(0.78, 0.8, 0.84) if spent else Color.WHITE
 		var font := _map_font()
-		var label_size := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12)
-		draw_string(font, center + Vector2(-label_size.x * 0.5, 4), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, label_col)
+		var font_size := 16 if tile_size >= 48 else 12
+		var label_size := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
+		draw_string(font, center + Vector2(-label_size.x * 0.5, 5), label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, label_col)
 		var hp_w := tile_size - 8
 		var ratio := float(unit["hp"]) / float(maxi(1, unit["max_hp"]))
 		draw_rect(Rect2(origin + Vector2(p.x * tile_size + 4, p.y * tile_size + tile_size - 7), Vector2(hp_w, 4)), Color(0.1, 0.1, 0.1))

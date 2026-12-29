@@ -44,8 +44,16 @@ var ui_root: VBoxContainer
 var title_label: Label
 var body_label: Label
 var log_label: Label
+var log_scroll: ScrollContainer
 var side_box: VBoxContainer
+var board_center: CenterContainer
 var button_box: HBoxContainer
+var deploy_hover: PanelContainer
+var deploy_hover_name: Label
+var deploy_hover_class: Label
+var deploy_hover_stats: Array = []
+var deploy_hover_attack: Label
+var deploy_hover_cid := ""
 var rest_menu: VBoxContainer
 const REST_BUTTON_SIZE := Vector2(214, 44)
 const UI_FONT_BOLD := "res://fonts/Cinzel-Bold.ttf"
@@ -198,18 +206,24 @@ func _build_ui() -> void:
 	body_label = Label.new()
 	body_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	ui_root.add_child(body_label)
-	var mid := HBoxContainer.new()
-	mid.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	ui_root.add_child(mid)
+	board_center = CenterContainer.new()
+	board_center.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	board_center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ui_root.add_child(board_center)
 	board = load("res://scripts/board.gd").new()
 	board.tile_clicked.connect(_on_tile)
 	board.tile_right_clicked.connect(_on_right_click)
 	board.tile_hovered.connect(_on_hover)
-	mid.add_child(board)
+	board_center.add_child(board)
 	side_box = VBoxContainer.new()
-	side_box.custom_minimum_size = Vector2(360, 0)
-	side_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	mid.add_child(side_box)
+	side_box.visible = false
+	side_box.set_anchors_preset(PRESET_TOP_RIGHT)
+	side_box.offset_left = -292
+	side_box.offset_top = 46
+	side_box.offset_right = -16
+	side_box.offset_bottom = 280
+	side_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(side_box)
 	hover_label = Label.new()
 	hover_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	side_box.add_child(hover_label)
@@ -220,11 +234,12 @@ func _build_ui() -> void:
 	hover_exp_bar.min_value = 0
 	hover_exp_bar.max_value = 100
 	hover_exp_bar.value = 0
-	hover_exp_bar.custom_minimum_size = Vector2(280, 18)
+	hover_exp_bar.custom_minimum_size = Vector2(260, 18)
 	hover_exp_bar.show_percentage = true
 	hover_exp_bar.visible = false
 	side_box.add_child(hover_exp_bar)
-	var log_scroll := ScrollContainer.new()
+	log_scroll = ScrollContainer.new()
+	log_scroll.visible = false
 	log_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	log_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	log_scroll.custom_minimum_size = Vector2(0, 96)
@@ -257,7 +272,9 @@ func _build_ui() -> void:
 	level_label.add_theme_font_size_override("font_size", 18)
 	level_panel.add_child(level_label)
 	button_box = HBoxContainer.new()
+	button_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	ui_root.add_child(button_box)
+	_build_deploy_hover()
 	rest_menu = VBoxContainer.new()
 	rest_menu.visible = false
 	rest_menu.set_anchors_preset(PRESET_CENTER_LEFT)
@@ -415,6 +432,48 @@ func _build_ui() -> void:
 	add_child(combat_view)
 
 
+func _build_deploy_hover() -> void:
+	deploy_hover = PanelContainer.new()
+	deploy_hover.visible = false
+	deploy_hover.z_index = 16
+	deploy_hover.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	deploy_hover.custom_minimum_size = Vector2(228, 0)
+	deploy_hover.add_theme_stylebox_override("panel", _frame_style(Color(0.12, 0.13, 0.18, 0.98), Color(0.86, 0.88, 0.94)))
+	add_child(deploy_hover)
+	var stack := VBoxContainer.new()
+	stack.add_theme_constant_override("separation", 4)
+	deploy_hover.add_child(stack)
+	deploy_hover_name = Label.new()
+	deploy_hover_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	deploy_hover_name.add_theme_font_size_override("font_size", 20)
+	_apply_ui_font(deploy_hover_name, UI_FONT_BOLD)
+	stack.add_child(deploy_hover_name)
+	deploy_hover_class = Label.new()
+	deploy_hover_class.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	deploy_hover_class.add_theme_font_size_override("font_size", 15)
+	_apply_ui_font(deploy_hover_class, UI_FONT_SEMIBOLD)
+	stack.add_child(deploy_hover_class)
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 2)
+	stack.add_child(grid)
+	deploy_hover_stats.clear()
+	for abbr in STAT_ABBR:
+		var cell := Label.new()
+		cell.custom_minimum_size = Vector2(50, 20)
+		cell.add_theme_font_size_override("font_size", 14)
+		_apply_ui_font(cell, UI_FONT_SEMIBOLD)
+		cell.text = "%s 0" % abbr
+		grid.add_child(cell)
+		deploy_hover_stats.append(cell)
+	deploy_hover_attack = Label.new()
+	deploy_hover_attack.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	deploy_hover_attack.add_theme_font_size_override("font_size", 15)
+	_apply_ui_font(deploy_hover_attack, UI_FONT_SEMIBOLD)
+	stack.add_child(deploy_hover_attack)
+
+
 func _rest_mono() -> Font:
 	if rest_mono_font == null:
 		var font := SystemFont.new()
@@ -514,6 +573,7 @@ func _frame_style(bg: Color, border: Color) -> StyleBoxFlat:
 
 
 func _clear_buttons() -> void:
+	_hide_deploy_hover()
 	for c in button_box.get_children():
 		c.queue_free()
 
@@ -529,20 +589,14 @@ func _log(text: String) -> void:
 	log_lines.append(text)
 	if log_lines.size() > 12:
 		log_lines = log_lines.slice(log_lines.size() - 12, log_lines.size())
-	log_label.text = "\n".join(log_lines)
-	call_deferred("_scroll_log_to_end")
+	if log_label:
+		log_label.text = "\n".join(log_lines)
 
 
 func _clear_battle_log() -> void:
 	log_lines = []
 	if log_label:
 		log_label.text = ""
-
-
-func _scroll_log_to_end() -> void:
-	var scroll := log_label.get_parent()
-	if scroll is ScrollContainer:
-		scroll.scroll_vertical = int(scroll.get_v_scroll_bar().max_value)
 
 
 func _show_title() -> void:
@@ -557,6 +611,7 @@ func _show_title() -> void:
 	_hide_reward_panel()
 	_hide_rest_overlays()
 	_hide_combat_view()
+	_hide_deploy_hover()
 	title_box.visible = true
 	title_status.visible = false
 	title_status.text = ""
@@ -758,10 +813,12 @@ func _begin_chapter() -> void:
 	mode = "deploy"
 	_play_chapter_music()
 	board.visible = true
-	side_box.visible = true
+	_hide_map_hover()
 	exp_box.visible = false
 	level_panel.visible = false
 	board.setup(deploy_map)
+	_fit_board()
+	call_deferred("_fit_board")
 	board.units = []
 	board.reachable = {}
 	board.attackable = {}
@@ -806,9 +863,88 @@ func _refresh_deploy_buttons() -> void:
 		var label: String = roster[cid]["name"]
 		if placed != "":
 			label += " @ " + placed
-		_btn(label, _select_deploy.bind(cid))
+		_deploy_btn(label, cid)
 	_btn("Start fight", _start_fight)
 	_btn("Auto-place", _auto_place)
+
+
+func _deploy_btn(text: String, cid: String) -> void:
+	var b := Button.new()
+	b.text = text
+	b.pressed.connect(_select_deploy.bind(cid))
+	b.mouse_entered.connect(_show_deploy_hover.bind(cid, b))
+	b.mouse_exited.connect(_hide_deploy_hover)
+	button_box.add_child(b)
+
+
+func _occupation_label(unit: Dictionary) -> String:
+	var klass := str(unit.get("class", ""))
+	var kind := str(Catalog.weapon_of(unit).get("kind", ""))
+	if klass == "fighter":
+		match kind:
+			"sword":
+				return "Sword fighter"
+			"axe":
+				return "Axe fighter"
+			"lance":
+				return "Lance fighter"
+			"mace":
+				return "Mace fighter"
+			_:
+				return "Fighter"
+	match klass:
+		"sorcerer":
+			return "Sorcerer"
+		"tank":
+			return "Tank"
+		"archer":
+			return "Archer"
+		"magic_tank":
+			return "Magic tank"
+		"rogue":
+			return "Rogue"
+		"jockey":
+			return "Jockey"
+		_:
+			return klass.capitalize()
+
+
+func _show_deploy_hover(cid: String, button: Button) -> void:
+	if mode != "deploy" or not roster.has(cid) or deploy_hover == null:
+		return
+	var unit := Catalog.make_unit_from_character(roster[cid])
+	deploy_hover_cid = cid
+	deploy_hover_name.text = str(unit["name"])
+	deploy_hover_class.text = _occupation_label(unit)
+	var values: Array = [unit["max_hp"], unit["str"], unit["tal"], unit["agi"], unit["int"], unit["def"], unit["wil"], unit["ins"]]
+	for i in STAT_ABBR.size():
+		deploy_hover_stats[i].text = "%s %d" % [STAT_ABBR[i], int(values[i])]
+	var magic := Combat.is_magic_attack(unit)
+	deploy_hover_attack.text = "%s %d" % ["Magic attack" if magic else "Attack", Combat.raw_attack(unit)]
+	deploy_hover.visible = true
+	_place_deploy_hover(button)
+
+
+func _place_deploy_hover(button: Button) -> void:
+	await get_tree().process_frame
+	if deploy_hover == null or not deploy_hover.visible or button == null or not is_instance_valid(button):
+		return
+	var card := deploy_hover.size
+	if card.x < 8.0 or card.y < 8.0:
+		card = Vector2(228, 168)
+	var rect := button.get_global_rect()
+	var view := get_viewport_rect().size
+	var x := rect.position.x + rect.size.x * 0.5 - card.x * 0.5
+	var y := rect.position.y - card.y - 10.0
+	x = clampf(x, 8.0, maxf(8.0, view.x - card.x - 8.0))
+	y = clampf(y, 8.0, maxf(8.0, view.y - card.y - 8.0))
+	deploy_hover.global_position = Vector2(x, y)
+
+
+func _hide_deploy_hover() -> void:
+	deploy_hover_cid = ""
+	if deploy_hover:
+		deploy_hover.visible = false
 
 
 func _select_deploy(cid: String) -> void:
@@ -884,6 +1020,7 @@ func _on_hover(pos: Vector2i) -> void:
 		return
 	if pos.x < 0 or deploy_map.is_empty():
 		_hide_hover_exp()
+		_sync_map_hover()
 		return
 	var name := Maps.tile_name(pos, deploy_map["height"])
 	var ch := str(deploy_map["grid"][pos.y]).substr(pos.x, 1)
@@ -892,16 +1029,19 @@ func _on_hover(pos: Vector2i) -> void:
 		if combat_busy or not combat_seq.is_empty():
 			hover_label.text = ""
 			_hide_hover_exp()
+			_sync_map_hover()
 			return
 		var actor := _unit_by_id(selected_id) if selected_id != "" else {}
 		var hovered := _unit_at(pos)
 		if awaiting == "attack" and not actor.is_empty() and not hovered.is_empty() and hovered["side"] == "enemy" and board.attackable.has(pos):
 			hover_label.text = _attack_hover_text(actor, hovered)
 			_hide_hover_exp()
+			_sync_map_hover()
 			return
 		if not hovered.is_empty():
 			hover_label.text = text + "\n" + _character_hover_text(hovered)
 			_show_hover_exp(hovered)
+			_sync_map_hover()
 			return
 	elif mode == "deploy":
 		var placed := _board_unit_at(pos)
@@ -911,9 +1051,11 @@ func _on_hover(pos: Vector2i) -> void:
 				_show_hover_exp(placed)
 			else:
 				_hide_hover_exp()
+			_sync_map_hover()
 			return
 	_hide_hover_exp()
 	hover_label.text = text
+	_sync_map_hover()
 
 
 func _deploy_click(pos: Vector2i) -> void:
@@ -1015,6 +1157,10 @@ func _setup_battle() -> void:
 	title_label.text = deploy_map["title"] + "  Turn 1"
 	body_label.text = ""
 	_hide_action_popup()
+	_hide_deploy_hover()
+	_hide_map_hover()
+	_fit_board()
+	call_deferred("_fit_board")
 	_refresh_battle_buttons()
 	board.queue_redraw()
 	_save_game()
@@ -1071,6 +1217,36 @@ func _hide_hover_exp() -> void:
 		hover_exp_label.text = ""
 	if hover_exp_bar:
 		hover_exp_bar.visible = false
+	_sync_map_hover()
+
+
+func _hide_map_hover() -> void:
+	if hover_label:
+		hover_label.text = ""
+	_hide_hover_exp()
+	if side_box:
+		side_box.visible = false
+
+
+func _sync_map_hover() -> void:
+	if side_box == null:
+		return
+	var showing := mode in ["deploy", "battle"] and hover_label != null and hover_label.text != ""
+	side_box.visible = showing
+
+
+func _fit_board() -> void:
+	if board == null or not board.visible or deploy_map.is_empty() or board_center == null:
+		return
+	var area := board_center.size
+	if area.x < 32.0 or area.y < 32.0:
+		area = Vector2(maxi(640, int(get_viewport_rect().size.x) - 24), maxi(420, int(get_viewport_rect().size.y) - 120))
+	board.fit_to_area(area)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_RESIZED:
+		_fit_board()
 
 
 func _show_hover_exp(unit: Dictionary) -> void:
@@ -1181,6 +1357,7 @@ func _show_unit_panel(unit: Dictionary) -> void:
 	]
 	hover_label.text = _character_hover_text(unit)
 	_show_hover_exp(unit)
+	_sync_map_hover()
 
 
 func _select_unit(unit: Dictionary) -> void:
@@ -1252,9 +1429,8 @@ func _unit_tile_rect(unit: Dictionary, origin: Vector2, tile: float) -> Rect2:
 func _popup_fits_board_right(anchor: Dictionary, popup_size: Vector2, origin: Vector2, tile: float) -> bool:
 	var unit_right := origin.x + float(int(anchor["pos"].x) + 1) * tile
 	var board_right: float = origin.x + float(deploy_map.get("width", 11)) * tile
-	if side_box.visible and side_box.size.x > 8.0:
-		board_right = minf(board_right, side_box.global_position.x - 4.0)
-	return unit_right + 6.0 + popup_size.x <= board_right
+	var view_right := get_viewport_rect().size.x - 8.0
+	return unit_right + 6.0 + popup_size.x <= minf(view_right, board_right + 120.0)
 
 
 func _popup_place_for(anchor: Dictionary, popup_size: Vector2, origin: Vector2, tile: float, view: Vector2) -> Vector2:
@@ -1692,7 +1868,7 @@ func _play_attack_visual(attacker: Dictionary, defender: Dictionary, result: Dic
 	_play_hit_sound(attacker, spell, result)
 	combat_view.show_outcome(bool(result.get("hit", false)), defender.get("side", "") == "player")
 	if not _headless():
-		await get_tree().create_timer(0.28).timeout
+		await get_tree().create_timer(1.15 if not result.get("hit", false) else 0.28).timeout
 	var player_hp_after := int(player["hp"])
 	var enemy_hp_after := int(enemy["hp"])
 	var hp_changed := player_hp_after != player_hp or enemy_hp_after != enemy_hp
@@ -2295,7 +2471,7 @@ func _show_level_up(unit: Dictionary) -> void:
 		await get_tree().create_timer(0.4).timeout
 	level_panel.visible = false
 	if mode == "battle":
-		side_box.visible = true
+		_sync_map_hover()
 		if combat_view and combat_view.phase != "idle":
 			combat_view.visible = true
 	level_busy = false
