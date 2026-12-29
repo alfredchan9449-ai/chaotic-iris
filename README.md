@@ -1,6 +1,6 @@
 # Chaotic Iris — Episode 1 demo
 
-A playable 2D Godot 4 tactics demo of episode 1. Placeholder tiles and letter markers stand in for art.
+A playable 2D Godot 4 tactics demo of episode 1. Placeholder tiles and letter markers stand in for art. The battle map labels and game screens use Cinzel, with the SIL Open Font License in `fonts/OFL.txt`.
 
 ## Open and play
 
