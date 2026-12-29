@@ -2556,28 +2556,41 @@ func _show_party() -> void:
 		party_page = 0
 	var start := party_page * PARTY_PAGE_SIZE
 	var stop := mini(start + PARTY_PAGE_SIZE, ids.size())
+	if party_page > 0:
+		rest_party_row.add_child(_party_page_arrow("◀", _party_prev_page))
 	for i in range(start, stop):
 		rest_party_row.add_child(_profile_frame(str(ids[i]), false, _show_rest_stats.bind(str(ids[i]))))
-	if ids.size() > PARTY_PAGE_SIZE:
-		var arrow := Button.new()
-		arrow.text = "▶"
-		arrow.custom_minimum_size = Vector2(56, 96)
-		arrow.add_theme_stylebox_override("normal", _frame_style(Color(0.16, 0.18, 0.24), Color(0.78, 0.8, 0.86)))
-		arrow.add_theme_stylebox_override("hover", _frame_style(Color(0.2, 0.22, 0.3), Color(0.78, 0.8, 0.86)))
-		arrow.add_theme_stylebox_override("pressed", _frame_style(Color(0.2, 0.22, 0.3), Color(0.78, 0.8, 0.86)))
-		arrow.pressed.connect(_party_next_page)
-		rest_party_row.add_child(arrow)
+	if party_page < page_count - 1:
+		rest_party_row.add_child(_party_page_arrow("▶", _party_next_page))
 	var back := Button.new()
 	back.text = "Back"
 	back.pressed.connect(_open_rest)
 	rest_action_row.add_child(back)
 
 
+func _party_page_arrow(label: String, on_press: Callable) -> Button:
+	var arrow := Button.new()
+	arrow.text = label
+	arrow.custom_minimum_size = Vector2(56, 96)
+	arrow.add_theme_stylebox_override("normal", _frame_style(Color(0.16, 0.18, 0.24), Color(0.78, 0.8, 0.86)))
+	arrow.add_theme_stylebox_override("hover", _frame_style(Color(0.2, 0.22, 0.3), Color(0.78, 0.8, 0.86)))
+	arrow.add_theme_stylebox_override("pressed", _frame_style(Color(0.2, 0.22, 0.3), Color(0.78, 0.8, 0.86)))
+	arrow.pressed.connect(on_press)
+	return arrow
+
+
 func _party_next_page() -> void:
 	var ids := _party_member_ids()
 	var page_count := maxi(1, int(ceil(float(ids.size()) / float(PARTY_PAGE_SIZE))))
-	party_page = (party_page + 1) % page_count
-	_show_party()
+	if party_page + 1 < page_count:
+		party_page += 1
+		_show_party()
+
+
+func _party_prev_page() -> void:
+	if party_page > 0:
+		party_page -= 1
+		_show_party()
 
 
 func _try_recruit(id: String) -> void:
