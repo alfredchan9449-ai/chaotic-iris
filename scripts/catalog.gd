@@ -26,6 +26,7 @@ func _build_weapons() -> void:
 		"adventurer_mace": {"name": "Adventurer mace", "kind": "mace", "grade": "Adventurer", "power": 6, "hit": 85, "min_range": 1, "max_range": 1, "crit": -20, "magic": false},
 		"squire_bow": {"name": "Squire bow", "kind": "bow", "grade": "Squire", "power": 2, "hit": 75, "min_range": 1, "max_range": 2, "crit": 0, "magic": false},
 		"squire_spellbook": {"name": "Squire spellbook", "kind": "spellbook", "grade": "Squire", "power": 1, "hit": 70, "min_range": 1, "max_range": 2, "crit": 0, "magic": true},
+		"magic_spear": {"name": "Magic spear", "kind": "spear", "grade": "Squire", "power": 1, "hit": 70, "min_range": 1, "max_range": 2, "crit": 0, "magic": true},
 		"adventurer_spellbook": {"name": "Fading echo", "kind": "spellbook", "grade": "Adventurer", "power": 1, "hit": 65, "min_range": 1, "max_range": 2, "crit": 0, "magic": true, "fading_echo": true},
 		"adventurer_dagger": {"name": "Adventurer dagger", "kind": "dagger", "grade": "Adventurer", "power": 2, "hit": 70, "min_range": 1, "max_range": 1, "crit": 0, "magic": false, "bleed": true},
 		"squire_dagger": {"name": "Squire dagger", "kind": "dagger", "grade": "Squire", "power": 1, "hit": 70, "min_range": 1, "max_range": 1, "crit": 0, "magic": false, "bleed": true},
@@ -58,7 +59,7 @@ func _build_armor() -> void:
 		"adventurer_pauldron": _piece("Adventurer pauldron", "lower", "mail", "Adventurer", 0, 2, {}),
 		"adventurer_robe": _piece("Adventurer robe", "upper", "robe", "Adventurer", 0, 1, {"int": 1}),
 		"adventurer_sash": _piece("Adventurer sash", "lower", "robe", "Adventurer", 0, 1, {"wil": 1}),
-		"shield": _piece("Shield", "third", "shield", "Squire", 0, 0, {"stub": "Shield stats are unset."}),
+		"shield": _piece("Squire shield", "third", "shield", "Squire", 1, 2, {}),
 	}
 
 
@@ -66,6 +67,7 @@ func _build_spells() -> void:
 	# Basic school powers other than Blind and Cauldron are unset. Stub power 3 / hit 70 is labeled in combat.
 	spells = {
 		"heal": {"name": "Heal", "kind": "heal", "range": 1, "power": 0, "hit": 100},
+		"magic_spear": {"name": "Magic spear", "kind": "magic", "school": "", "range": 2, "power": 1, "hit": 70},
 		"water_splash": {"name": "Water Splash", "kind": "magic", "school": "Water", "range": 2, "power": 3, "hit": 70, "stub": true},
 		"flicker": {"name": "Flicker", "kind": "magic", "school": "Fire", "range": 2, "power": 3, "hit": 70, "stub": true},
 		"gentle_gale": {"name": "Gentle Gale", "kind": "magic", "school": "Wind", "range": 2, "power": 3, "hit": 70, "stub": true},
@@ -108,8 +110,8 @@ func character_template(id: String) -> Dictionary:
 			"id": "resa", "name": "Resa", "class": "sorcerer", "level": 1,
 			"stats": [17, 1, 5, 4, 6, 1, 5, 4],
 			"growth": [75, 15, 85, 50, 90, 35, 65, 80],
-			"move": 4, "weapon": "squire_spellbook", "gear": ["squire_robe", "", ""],
-			"known_spells": ["heal"], "school": "",
+			"move": 4, "weapon": "magic_spear", "gear": ["squire_robe", "", ""],
+			"known_spells": ["heal", "magic_spear"], "school": "",
 		},
 		"hectarra": {
 			"id": "hectarra", "name": "Hectarra", "class": "tank", "level": 1,
@@ -465,7 +467,37 @@ func _apply_essence(unit: Dictionary, eid: String) -> void:
 
 
 func weapon_of(unit: Dictionary) -> Dictionary:
-	return weapons[unit["weapon"]]
+	var wid := str(unit.get("weapon", ""))
+	if wid != "" and weapons.has(wid):
+		return weapons[wid]
+	var magic: bool = str(unit.get("class", "")) in ["sorcerer", "magic_tank"]
+	return {"name": "None", "kind": "none", "grade": "", "power": 0, "hit": 50, "min_range": 1, "max_range": 1, "crit": 0, "magic": magic}
+
+
+func weapon_classes(weapon_id: String) -> Array:
+	if not weapons.has(weapon_id):
+		return []
+	match str(weapons[weapon_id].get("kind", "")):
+		"sword", "axe":
+			return ["fighter"]
+		"lance":
+			return ["fighter", "jockey"]
+		"mace":
+			return ["fighter", "tank", "magic_tank"]
+		"bow":
+			return ["archer"]
+		"dagger":
+			return ["rogue"]
+		"spellbook":
+			return ["sorcerer"]
+		"spear":
+			return ["sorcerer"]
+		_:
+			return []
+
+
+func can_equip_weapon(unit: Dictionary, weapon_id: String) -> bool:
+	return str(unit.get("class", "")) in weapon_classes(weapon_id)
 
 
 func hit_bonus(unit: Dictionary) -> int:
@@ -514,6 +546,34 @@ func crit_bonus(unit: Dictionary) -> int:
 	if "death" in unit.get("essence_equipped", []):
 		bonus += 10
 	return bonus
+
+
+func gear_classes(piece_id: String) -> Array:
+	if piece_id == "shield":
+		return ["tank"]
+	if not armor.has(piece_id):
+		return []
+	match str(armor[piece_id].get("set", "")):
+		"vest":
+			return ["fighter", "archer", "rogue"]
+		"mail":
+			return ["tank", "magic_tank", "jockey"]
+		"robe":
+			return ["sorcerer"]
+		"shield":
+			return ["tank"]
+		_:
+			return []
+
+
+func class_label(class_id: String) -> String:
+	if class_id == "magic_tank":
+		return "magic tank"
+	return class_id
+
+
+func can_equip_piece(unit: Dictionary, piece_id: String) -> bool:
+	return str(unit.get("class", "")) in gear_classes(piece_id)
 
 
 func damage_reduction(unit: Dictionary) -> int:
