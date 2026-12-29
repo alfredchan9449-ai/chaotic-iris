@@ -36,6 +36,8 @@ var awaiting := ""
 var reward_kind := ""
 var move_undo: Dictionary = {}
 var combat_seq: Dictionary = {}
+var combat_busy := false
+var combat_view
 var level_busy := false
 
 var ui_root: VBoxContainer
@@ -408,6 +410,9 @@ func _build_ui() -> void:
 	shop_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	shop_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	shop_stack.add_child(shop_body)
+	combat_view = load("res://scripts/combat_view.gd").new()
+	combat_view.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	add_child(combat_view)
 
 
 func _rest_mono() -> Font:
@@ -551,6 +556,7 @@ func _show_title() -> void:
 	_hide_action_popup()
 	_hide_reward_panel()
 	_hide_rest_overlays()
+	_hide_combat_view()
 	title_box.visible = true
 	title_status.visible = false
 	title_status.text = ""
@@ -883,8 +889,8 @@ func _on_hover(pos: Vector2i) -> void:
 	var ch := str(deploy_map["grid"][pos.y]).substr(pos.x, 1)
 	var text := "%s  tile %s" % [name, ch]
 	if mode == "battle":
-		if not combat_seq.is_empty():
-			hover_label.text = str(combat_seq.get("summary", text))
+		if combat_busy or not combat_seq.is_empty():
+			hover_label.text = ""
 			_hide_hover_exp()
 			return
 		var actor := _unit_by_id(selected_id) if selected_id != "" else {}
@@ -969,6 +975,8 @@ func _setup_battle() -> void:
 	awaiting = ""
 	move_undo = {}
 	combat_seq = {}
+	combat_busy = false
+	_hide_combat_view()
 	var units: Array = []
 	for tile in battle["deploy"]:
 		var cid: String = battle["deploy"][tile]
@@ -1014,7 +1022,7 @@ func _setup_battle() -> void:
 
 func _refresh_battle_buttons() -> void:
 	_clear_buttons()
-	if level_busy:
+	if level_busy or combat_busy:
 		return
 	if not combat_seq.is_empty():
 		_btn("Continue", _continue_combat)
@@ -1104,7 +1112,7 @@ func _in_bounds(pos: Vector2i) -> bool:
 func _on_right_click(_pos: Vector2i) -> void:
 	if mode != "battle" or battle.get("phase", "") != "player":
 		return
-	if level_busy or not combat_seq.is_empty():
+	if level_busy or combat_busy or not combat_seq.is_empty():
 		return
 	if not move_undo.is_empty():
 		_cancel_movement()
@@ -1126,7 +1134,7 @@ func _on_right_click(_pos: Vector2i) -> void:
 func _battle_click(pos: Vector2i) -> void:
 	if battle.get("phase", "") != "player":
 		return
-	if level_busy or not combat_seq.is_empty():
+	if level_busy or combat_busy or not combat_seq.is_empty():
 		return
 	var clicked := _unit_at(pos)
 	if awaiting == "heal":
@@ -1145,7 +1153,7 @@ func _battle_click(pos: Vector2i) -> void:
 	if awaiting == "attack":
 		if board.attackable.has(pos) and not clicked.is_empty() and clicked["side"] == "enemy":
 			_hide_action_popup()
-			_player_attack(actor, clicked)
+			await _player_attack(actor, clicked)
 			return
 		return
 	if not clicked.is_empty() and clicked["side"] == "player" and not clicked.get("acted", false) and move_undo.is_empty():
@@ -1367,7 +1375,7 @@ func _begin_item_menu() -> void:
 
 
 func _defend_unit() -> void:
-	if selected_id == "" or level_busy or not combat_seq.is_empty():
+	if selected_id == "" or level_busy or combat_busy or not combat_seq.is_empty():
 		return
 	var actor := _unit_by_id(selected_id)
 	actor["defending"] = true
@@ -1647,6 +1655,54 @@ func _counter_spell(unit: Dictionary) -> Dictionary:
 	return {}
 
 
+func _hide_combat_view() -> void:
+	if combat_view:
+		combat_view.hide_view()
+
+
+func _combat_pair(attacker: Dictionary, defender: Dictionary) -> Array:
+	if attacker.get("side", "") == "player":
+		return [attacker, defender]
+	return [defender, attacker]
+
+
+func _play_attack_visual(attacker: Dictionary, defender: Dictionary, result: Dictionary, spell: Dictionary, attacker_hp_before: int, defender_hp_before: int) -> void:
+	var pair := _combat_pair(attacker, defender)
+	var player: Dictionary = pair[0]
+	var enemy: Dictionary = pair[1]
+	var player_hp := attacker_hp_before if attacker.get("side", "") == "player" else defender_hp_before
+	var enemy_hp := defender_hp_before if defender.get("side", "") == "enemy" else attacker_hp_before
+	var player_opts := _attack_opts(player, enemy, attacker.get("side", "") != "player", spell if attacker.get("side", "") == "player" else {})
+	var enemy_opts := _attack_opts(enemy, player, attacker.get("side", "") != "enemy", spell if attacker.get("side", "") == "enemy" else {})
+	if enemy.get("class", "") == "sorcerer" and attacker.get("side", "") != "enemy":
+		enemy_opts["spell"] = Catalog.spells["flicker"]
+	if player.get("class", "") == "sorcerer" and attacker.get("side", "") != "player":
+		player_opts["spell"] = Catalog.spells["flicker"]
+	var player_side := Combat.forecast_side(player, enemy, player_opts)
+	var enemy_side := Combat.forecast_side(enemy, player, enemy_opts)
+	combat_view.skip_anim = _headless()
+	combat_view.show_fighters(player, enemy, player_side, enemy_side, player_hp, enemy_hp)
+	body_label.text = ""
+	hover_label.text = ""
+	_hide_hover_exp()
+	_refresh_battle_buttons()
+	if not _headless():
+		await get_tree().create_timer(0.4).timeout
+	await combat_view.play_crash(attacker.get("side", "") == "player")
+	_play_hit_sound(attacker, spell, result)
+	combat_view.show_outcome(bool(result.get("hit", false)), defender.get("side", "") == "player")
+	if not _headless():
+		await get_tree().create_timer(0.28).timeout
+	var player_hp_after := int(player["hp"])
+	var enemy_hp_after := int(enemy["hp"])
+	var hp_changed := player_hp_after != player_hp or enemy_hp_after != enemy_hp
+	await combat_view.set_hp_values(player_hp_after, enemy_hp_after, hp_changed)
+	if hp_changed and not _headless():
+		await get_tree().create_timer(0.22).timeout
+	combat_view.set_blocking(false)
+	board.queue_redraw()
+
+
 func _begin_combat_seq(actor: Dictionary, target: Dictionary, result: Dictionary, spell: Dictionary, player_initiated: bool) -> void:
 	combat_seq = {
 		"actor_id": actor["id"],
@@ -1657,7 +1713,7 @@ func _begin_combat_seq(actor: Dictionary, target: Dictionary, result: Dictionary
 		"player_initiated": player_initiated,
 	}
 	body_label.text = ""
-	hover_label.text = result["summary"]
+	hover_label.text = ""
 	_hide_hover_exp()
 	board.queue_redraw()
 	_refresh_battle_buttons()
@@ -1668,37 +1724,40 @@ func _player_attack(actor: Dictionary, target: Dictionary, spell: Dictionary = {
 	_hide_action_popup()
 	if spell.is_empty() and "magic_spear" in actor.get("known_spells", []) and str(actor.get("school", "")) == "":
 		spell = Catalog.spells["magic_spear"]
+	combat_busy = true
+	var actor_hp := int(actor["hp"])
+	var target_hp := int(target["hp"])
 	var opts := _attack_opts(actor, target, false, spell)
 	var result := Combat.resolve_attack(actor, target, opts)
-	_play_hit_sound(actor, spell, result)
-	_log(result["log"])
-	body_label.text = ""
-	hover_label.text = result["summary"]
+	await _play_attack_visual(actor, target, result, spell, actor_hp, target_hp)
 	await _grant_combat_exp(actor, target, result)
 	_begin_combat_seq(actor, target, result, spell, true)
+	combat_busy = false
+	_refresh_battle_buttons()
 
 
 func _continue_combat() -> void:
-	if level_busy or combat_seq.is_empty():
+	if level_busy or combat_busy or combat_seq.is_empty():
 		return
 	var actor := _unit_by_id(combat_seq["actor_id"])
 	var target := _unit_by_id(combat_seq["target_id"])
 	if combat_seq["stage"] == "initiator":
 		if target.get("alive", false) and actor.get("alive", true) and _enemy_can_counter(target, actor):
 			var spell := _counter_spell(target)
+			combat_busy = true
+			var target_hp := int(target["hp"])
+			var actor_hp := int(actor["hp"])
 			var ret := Combat.resolve_attack(target, actor, _attack_opts(target, actor, true, spell))
-			_play_hit_sound(target, spell, ret)
-			_log(ret["log"])
-			body_label.text = ""
-			hover_label.text = ret["summary"]
+			await _play_attack_visual(target, actor, ret, spell, target_hp, actor_hp)
 			if target.get("side", "") == "player":
 				await _grant_combat_exp(target, actor, ret)
 			combat_seq["stage"] = "counter"
 			combat_seq["summary"] = ret["summary"]
 			body_label.text = ""
-			hover_label.text = ret["summary"]
+			hover_label.text = ""
 			_hide_hover_exp()
 			board.queue_redraw()
+			combat_busy = false
 			_refresh_battle_buttons()
 			return
 	_finish_combat_seq()
@@ -1711,6 +1770,8 @@ func _finish_combat_seq() -> void:
 	var target := _unit_by_id(combat_seq["target_id"])
 	var player_initiated: bool = combat_seq.get("player_initiated", true)
 	combat_seq = {}
+	combat_busy = false
+	_hide_combat_view()
 	if not actor.is_empty():
 		var bleed := Combat.apply_end_action_bleed(actor)
 		if bleed != "":
@@ -1743,7 +1804,7 @@ func _is_behind(attacker: Dictionary, defender: Dictionary) -> bool:
 
 
 func _wait_unit() -> void:
-	if selected_id == "" or level_busy or not combat_seq.is_empty():
+	if selected_id == "" or level_busy or combat_busy or not combat_seq.is_empty():
 		return
 	move_undo = {}
 	var actor := _unit_by_id(selected_id)
@@ -1828,7 +1889,7 @@ func _try_spell(pos: Vector2i, target: Dictionary) -> void:
 		selected_id = ""
 		_clear_battle_log()
 		return
-	_player_attack(actor, target, spell)
+	await _player_attack(actor, target, spell)
 
 
 func _use_potion() -> void:
@@ -1849,7 +1910,7 @@ func _use_potion() -> void:
 
 
 func _end_player_turn() -> void:
-	if battle.get("phase", "") != "player" or level_busy or not combat_seq.is_empty():
+	if battle.get("phase", "") != "player" or level_busy or combat_busy or not combat_seq.is_empty():
 		return
 	move_undo = {}
 	_hide_action_popup()
@@ -1859,7 +1920,7 @@ func _end_player_turn() -> void:
 
 
 func _run_enemy_phase() -> void:
-	if not combat_seq.is_empty():
+	if combat_busy or not combat_seq.is_empty():
 		return
 	for enemy in battle["units"]:
 		if enemy["side"] != "enemy" or not enemy.get("alive", true):
@@ -1867,7 +1928,7 @@ func _run_enemy_phase() -> void:
 		if enemy.get("acted_this_phase", false):
 			continue
 		enemy["acted_this_phase"] = true
-		var started := _enemy_act(enemy)
+		var started := await _enemy_act(enemy)
 		if started:
 			return
 		if _players_alive() == 0:
@@ -1916,10 +1977,14 @@ func _nearest_player_in_range(enemy: Dictionary) -> Dictionary:
 
 func _enemy_attack(enemy: Dictionary, target: Dictionary) -> bool:
 	var spell := _counter_spell(enemy)
+	combat_busy = true
+	var enemy_hp := int(enemy["hp"])
+	var target_hp := int(target["hp"])
 	var result := Combat.resolve_attack(enemy, target, _attack_opts(enemy, target, false, spell))
-	_play_hit_sound(enemy, spell, result)
-	_log(result["log"])
+	await _play_attack_visual(enemy, target, result, spell, enemy_hp, target_hp)
 	_begin_combat_seq(enemy, target, result, spell, false)
+	combat_busy = false
+	_refresh_battle_buttons()
 	return true
 
 
@@ -1931,7 +1996,7 @@ func _enemy_act(enemy: Dictionary) -> bool:
 			if wait_bleed != "":
 				_log(wait_bleed)
 			return false
-		return _enemy_attack(enemy, waiting_target)
+		return await _enemy_attack(enemy, waiting_target)
 	var target := _nearest_player(enemy)
 	if target.is_empty():
 		return false
@@ -1941,7 +2006,7 @@ func _enemy_act(enemy: Dictionary) -> bool:
 		if target.is_empty():
 			return false
 	if _enemy_in_weapon_range(enemy, target):
-		return _enemy_attack(enemy, target)
+		return await _enemy_attack(enemy, target)
 	var bleed := Combat.apply_end_action_bleed(enemy)
 	if bleed != "":
 		_log(bleed)
@@ -2092,7 +2157,7 @@ func _pending_left() -> bool:
 
 
 func _check_end() -> void:
-	if mode != "battle" or level_busy or not combat_seq.is_empty():
+	if mode != "battle" or level_busy or combat_busy or not combat_seq.is_empty():
 		return
 	if _players_alive() == 0:
 		_lose_fight()
@@ -2203,6 +2268,8 @@ func _show_level_up(unit: Dictionary) -> void:
 	_clear_buttons()
 	_hide_hover_exp()
 	side_box.visible = false
+	if combat_view:
+		combat_view.visible = false
 	level_panel.visible = true
 	var boosted := {}
 	level_label.text = "%s reached level %d.\n\n%s" % [unit["name"], unit["level"], _basic_stat_text(unit, boosted)]
@@ -2229,6 +2296,8 @@ func _show_level_up(unit: Dictionary) -> void:
 	level_panel.visible = false
 	if mode == "battle":
 		side_box.visible = true
+		if combat_view and combat_view.phase != "idle":
+			combat_view.visible = true
 	level_busy = false
 
 
@@ -2274,6 +2343,7 @@ func _sync_all_players() -> void:
 
 
 func _win_fight() -> void:
+	_hide_combat_view()
 	_sync_all_players()
 	await _show_fight_exp()
 	_stop_chapter_music()
@@ -3150,6 +3220,7 @@ func _leave_rest() -> void:
 
 func _lose_fight() -> void:
 	_stop_chapter_music()
+	_hide_combat_view()
 	mode = "lose"
 	board.visible = false
 	side_box.visible = false

@@ -1,0 +1,339 @@
+extends Control
+
+## Two-window attack view. Names sit in the center with room left for later art.
+## The attacker frame crashes toward the other frame, then returns.
+
+signal phase_changed(phase: String)
+
+const FONT_BOLD := "res://fonts/Cinzel-Bold.ttf"
+const FONT_SEMIBOLD := "res://fonts/Cinzel-SemiBold.ttf"
+const FRAME_SIZE := Vector2(300, 430)
+const REST_GAP := 200.0
+const IMPACT_GAP := 16.0
+
+var phase := "idle"
+var skip_anim := false
+
+var dim: ColorRect
+var row: Control
+var player_frame: PanelContainer
+var enemy_frame: PanelContainer
+var player_name: Label
+var enemy_name: Label
+var player_level_label: Label
+var enemy_level_label: Label
+var player_hp_label: Label
+var enemy_hp_label: Label
+var player_hp_bar: ProgressBar
+var enemy_hp_bar: ProgressBar
+var player_weapon_label: Label
+var enemy_weapon_label: Label
+var player_attack_label: Label
+var enemy_attack_label: Label
+var player_hit_label: Label
+var enemy_hit_label: Label
+var player_crit_label: Label
+var enemy_crit_label: Label
+var player_outcome: Label
+var enemy_outcome: Label
+var player_shown_hp := 0
+var enemy_shown_hp := 0
+var player_max_hp := 1
+var enemy_max_hp := 1
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	z_index = 18
+	visible = false
+	_build()
+
+
+func _build() -> void:
+	dim = ColorRect.new()
+	dim.color = Color(0.04, 0.05, 0.07, 0.72)
+	dim.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(dim)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(center)
+	row = Control.new()
+	row.custom_minimum_size = Vector2(FRAME_SIZE.x * 2.0 + REST_GAP, FRAME_SIZE.y)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	center.add_child(row)
+	player_frame = _make_frame(Color(0.16, 0.28, 0.46), Color(0.45, 0.72, 1.0))
+	enemy_frame = _make_frame(Color(0.38, 0.16, 0.16), Color(0.95, 0.42, 0.36))
+	row.add_child(player_frame)
+	row.add_child(enemy_frame)
+	_reset_frames()
+	var player_bits := _fill_frame(player_frame)
+	var enemy_bits := _fill_frame(enemy_frame)
+	player_name = player_bits["name"]
+	player_level_label = player_bits["level"]
+	player_hp_label = player_bits["hp_label"]
+	player_hp_bar = player_bits["hp_bar"]
+	player_weapon_label = player_bits["weapon"]
+	player_attack_label = player_bits["attack"]
+	player_hit_label = player_bits["hit"]
+	player_crit_label = player_bits["crit"]
+	player_outcome = player_bits["outcome"]
+	enemy_name = enemy_bits["name"]
+	enemy_level_label = enemy_bits["level"]
+	enemy_hp_label = enemy_bits["hp_label"]
+	enemy_hp_bar = enemy_bits["hp_bar"]
+	enemy_weapon_label = enemy_bits["weapon"]
+	enemy_attack_label = enemy_bits["attack"]
+	enemy_hit_label = enemy_bits["hit"]
+	enemy_crit_label = enemy_bits["crit"]
+	enemy_outcome = enemy_bits["outcome"]
+
+
+func _make_frame(bg: Color, border: Color) -> PanelContainer:
+	var frame := PanelContainer.new()
+	frame.custom_minimum_size = FRAME_SIZE
+	frame.size = FRAME_SIZE
+	frame.mouse_filter = Control.MOUSE_FILTER_STOP
+	var style := StyleBoxFlat.new()
+	style.bg_color = bg
+	style.border_color = border
+	style.set_border_width_all(3)
+	style.set_content_margin_all(14)
+	frame.add_theme_stylebox_override("panel", style)
+	return frame
+
+
+func _fill_frame(frame: PanelContainer) -> Dictionary:
+	var stack := VBoxContainer.new()
+	stack.alignment = BoxContainer.ALIGNMENT_CENTER
+	stack.add_theme_constant_override("separation", 4)
+	frame.add_child(stack)
+	var art := ColorRect.new()
+	art.color = Color(0.08, 0.09, 0.12, 0.55)
+	art.custom_minimum_size = Vector2(0, 96)
+	art.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	stack.add_child(art)
+	var name_label := Label.new()
+	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	name_label.add_theme_font_size_override("font_size", 26)
+	_apply_font(name_label, FONT_BOLD)
+	stack.add_child(name_label)
+	var level_label := Label.new()
+	level_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	level_label.add_theme_font_size_override("font_size", 15)
+	_apply_font(level_label, FONT_SEMIBOLD)
+	stack.add_child(level_label)
+	var hp_label := Label.new()
+	hp_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hp_label.add_theme_font_size_override("font_size", 16)
+	_apply_font(hp_label, FONT_SEMIBOLD)
+	stack.add_child(hp_label)
+	var hp_bar := ProgressBar.new()
+	hp_bar.min_value = 0
+	hp_bar.max_value = 1
+	hp_bar.value = 1
+	hp_bar.show_percentage = false
+	hp_bar.custom_minimum_size = Vector2(220, 18)
+	hp_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_style_hp_bar(hp_bar)
+	stack.add_child(hp_bar)
+	var weapon := _stat_label()
+	stack.add_child(weapon)
+	var attack := _stat_label()
+	stack.add_child(attack)
+	var hit := _stat_label()
+	stack.add_child(hit)
+	var crit := _stat_label()
+	stack.add_child(crit)
+	var outcome := Label.new()
+	outcome.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	outcome.add_theme_font_size_override("font_size", 22)
+	outcome.custom_minimum_size = Vector2(0, 28)
+	_apply_font(outcome, FONT_BOLD)
+	stack.add_child(outcome)
+	return {
+		"name": name_label,
+		"level": level_label,
+		"hp_label": hp_label,
+		"hp_bar": hp_bar,
+		"weapon": weapon,
+		"attack": attack,
+		"hit": hit,
+		"crit": crit,
+		"outcome": outcome,
+	}
+
+
+func _stat_label() -> Label:
+	var label := Label.new()
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", 15)
+	_apply_font(label, FONT_SEMIBOLD)
+	return label
+
+
+func _style_hp_bar(bar: ProgressBar) -> void:
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color(0.12, 0.13, 0.16)
+	bg.set_corner_radius_all(3)
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = Color(0.32, 0.82, 0.42)
+	fill.set_corner_radius_all(3)
+	bar.add_theme_stylebox_override("background", bg)
+	bar.add_theme_stylebox_override("fill", fill)
+
+
+func _apply_font(control: Control, path: String) -> void:
+	if control == null or not ResourceLoader.exists(path):
+		return
+	var font = load(path)
+	if font is Font:
+		control.add_theme_font_override("font", font)
+
+
+func _set_phase(next: String) -> void:
+	phase = next
+	phase_changed.emit(phase)
+
+
+func set_blocking(blocking: bool) -> void:
+	var filter := Control.MOUSE_FILTER_STOP if blocking else Control.MOUSE_FILTER_IGNORE
+	mouse_filter = filter
+	if dim:
+		dim.mouse_filter = filter
+	if player_frame:
+		player_frame.mouse_filter = filter
+	if enemy_frame:
+		enemy_frame.mouse_filter = filter
+
+
+func hide_view() -> void:
+	visible = false
+	set_blocking(true)
+	_reset_frames()
+	_set_phase("idle")
+
+
+func show_fighters(player: Dictionary, enemy: Dictionary, player_side: Dictionary, enemy_side: Dictionary, player_hp: int, enemy_hp: int) -> void:
+	player_name.text = str(player.get("name", ""))
+	enemy_name.text = str(enemy.get("name", ""))
+	player_level_label.text = "Lv %d" % int(player.get("level", 1))
+	enemy_level_label.text = "Lv %d" % int(enemy.get("level", 1))
+	_fill_side_stats(true, player, player_side)
+	_fill_side_stats(false, enemy, enemy_side)
+	player_max_hp = maxi(1, int(player.get("max_hp", 1)))
+	enemy_max_hp = maxi(1, int(enemy.get("max_hp", 1)))
+	_set_hp(true, player_hp)
+	_set_hp(false, enemy_hp)
+	player_outcome.text = ""
+	enemy_outcome.text = ""
+	_reset_frames()
+	set_blocking(true)
+	visible = true
+	_set_phase("windows")
+
+
+func _fill_side_stats(is_player: bool, unit: Dictionary, side: Dictionary) -> void:
+	var weapon_label := player_weapon_label if is_player else enemy_weapon_label
+	var attack_label := player_attack_label if is_player else enemy_attack_label
+	var hit_label := player_hit_label if is_player else enemy_hit_label
+	var crit_label := player_crit_label if is_player else enemy_crit_label
+	weapon_label.text = str(Catalog.weapon_of(unit).get("name", ""))
+	attack_label.text = "Attack %s" % str(side.get("attack_text", side.get("attack", "")))
+	# forecast_side.hit is Combat.hit_chance: raw hit minus the target's Avoid.
+	hit_label.text = "Hit %d%%" % int(side.get("hit", 0))
+	crit_label.text = "Crit %d%%" % int(side.get("crit", 0))
+
+
+func play_crash(attacker_is_player: bool) -> void:
+	_set_phase("crash")
+	var frame := player_frame if attacker_is_player else enemy_frame
+	var other := enemy_frame if attacker_is_player else player_frame
+	var home := _home_of(attacker_is_player)
+	var travel := REST_GAP - IMPACT_GAP
+	var impact := home + (Vector2(travel, 0) if attacker_is_player else Vector2(-travel, 0))
+	frame.position = home
+	frame.z_index = 2
+	other.z_index = 1
+	if skip_anim:
+		frame.position = home
+		return
+	var lunge := create_tween()
+	lunge.tween_property(frame, "position", impact, 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	await lunge.finished
+	frame.position = impact
+	_set_phase("crash_hold")
+	await get_tree().create_timer(0.28).timeout
+	var back := create_tween()
+	back.tween_property(frame, "position", home, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	await back.finished
+	frame.position = home
+	frame.z_index = 1
+
+
+func show_outcome(hit: bool, target_is_player: bool) -> void:
+	_set_phase("outcome")
+	var text := "Hit" if hit else "Miss"
+	if target_is_player:
+		player_outcome.text = text
+		enemy_outcome.text = ""
+	else:
+		enemy_outcome.text = text
+		player_outcome.text = ""
+
+
+func set_hp_values(player_hp: int, enemy_hp: int, animate: bool) -> void:
+	var player_target := clampi(player_hp, 0, player_max_hp)
+	var enemy_target := clampi(enemy_hp, 0, enemy_max_hp)
+	if animate and not skip_anim and (player_target != player_shown_hp or enemy_target != enemy_shown_hp):
+		_set_phase("hp")
+		var steps := maxi(absi(player_target - player_shown_hp), absi(enemy_target - enemy_shown_hp))
+		for _i in steps:
+			_set_hp(true, _step_toward(player_shown_hp, player_target))
+			_set_hp(false, _step_toward(enemy_shown_hp, enemy_target))
+			await get_tree().process_frame
+			await get_tree().create_timer(0.07).timeout
+	_set_hp(true, player_target)
+	_set_hp(false, enemy_target)
+	if animate:
+		await get_tree().process_frame
+		_set_phase("hp_settled")
+
+
+func _step_toward(current: int, target: int) -> int:
+	if current < target:
+		return current + 1
+	if current > target:
+		return current - 1
+	return current
+
+
+func _set_hp(is_player: bool, hp: int) -> void:
+	var max_hp := player_max_hp if is_player else enemy_max_hp
+	var shown := clampi(hp, 0, max_hp)
+	var bar := player_hp_bar if is_player else enemy_hp_bar
+	var label := player_hp_label if is_player else enemy_hp_label
+	bar.max_value = max_hp
+	bar.value = shown
+	# Rewrite the label so a same-width number change still redraws.
+	label.text = ""
+	label.text = "HP %d/%d" % [shown, max_hp]
+	label.queue_redraw()
+	if is_player:
+		player_shown_hp = shown
+	else:
+		enemy_shown_hp = shown
+
+
+func _home_of(is_player: bool) -> Vector2:
+	return Vector2.ZERO if is_player else Vector2(FRAME_SIZE.x + REST_GAP, 0)
+
+
+func _reset_frames() -> void:
+	if player_frame:
+		player_frame.position = _home_of(true)
+	if enemy_frame:
+		enemy_frame.position = _home_of(false)
