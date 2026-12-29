@@ -48,6 +48,16 @@ var rest_menu: VBoxContainer
 const REST_BUTTON_SIZE := Vector2(188, 44)
 var chapter_music: AudioStreamPlayer
 const CHAPTER1_MUSIC := "res://audio/chapter-1.wav"
+var last_sfx := ""
+var sfx_plays: Array = []
+const SFX := {
+	"sword": "res://audio/sword-hit.mp3",
+	"axe": "res://audio/axe-hit.wav",
+	"lance": "res://audio/lance-hit.wav",
+	"mace": "res://audio/mace-hit.wav",
+	"water": "res://audio/water-magic-hit.wav",
+	"stat_boost": "res://audio/stat-boost.mp3",
+}
 var board
 var hover_label: Label
 var hover_exp_label: Label
@@ -116,6 +126,38 @@ func _play_chapter1_music() -> void:
 func _stop_chapter_music() -> void:
 	if chapter_music and chapter_music.playing:
 		chapter_music.stop()
+
+
+func _play_sfx(path: String) -> void:
+	if path == "" or not ResourceLoader.exists(path):
+		return
+	var stream = load(path)
+	if stream == null:
+		return
+	var player := AudioStreamPlayer.new()
+	player.stream = stream
+	add_child(player)
+	last_sfx = path
+	sfx_plays.append(path)
+	player.finished.connect(player.queue_free)
+	player.play()
+
+
+func _hit_sound_path(attacker: Dictionary, spell: Dictionary) -> String:
+	if not spell.is_empty() and str(spell.get("kind", "")) == "magic":
+		if str(spell.get("school", "")) == "Water":
+			return str(SFX["water"])
+		return ""
+	var kind := str(Catalog.weapon_of(attacker).get("kind", ""))
+	if SFX.has(kind):
+		return str(SFX[kind])
+	return ""
+
+
+func _play_hit_sound(attacker: Dictionary, spell: Dictionary, result: Dictionary) -> void:
+	if not result.get("hit", false):
+		return
+	_play_sfx(_hit_sound_path(attacker, spell))
 
 
 func _build_ui() -> void:
@@ -1510,6 +1552,7 @@ func _player_attack(actor: Dictionary, target: Dictionary, spell: Dictionary = {
 		spell = Catalog.spells["magic_spear"]
 	var opts := _attack_opts(actor, target, false, spell)
 	var result := Combat.resolve_attack(actor, target, opts)
+	_play_hit_sound(actor, spell, result)
 	_log(result["log"])
 	body_label.text = ""
 	hover_label.text = result["summary"]
@@ -1526,6 +1569,7 @@ func _continue_combat() -> void:
 		if target.get("alive", false) and actor.get("alive", true) and _enemy_can_counter(target, actor):
 			var spell := _counter_spell(target)
 			var ret := Combat.resolve_attack(target, actor, _attack_opts(target, actor, true, spell))
+			_play_hit_sound(target, spell, ret)
 			_log(ret["log"])
 			body_label.text = ""
 			hover_label.text = ret["summary"]
@@ -1755,6 +1799,7 @@ func _nearest_player_in_range(enemy: Dictionary) -> Dictionary:
 func _enemy_attack(enemy: Dictionary, target: Dictionary) -> bool:
 	var spell := _counter_spell(enemy)
 	var result := Combat.resolve_attack(enemy, target, _attack_opts(enemy, target, false, spell))
+	_play_hit_sound(enemy, spell, result)
 	_log(result["log"])
 	_begin_combat_seq(enemy, target, result, spell, false)
 	return true
@@ -2056,6 +2101,7 @@ func _show_level_up(unit: Dictionary) -> void:
 		level_label.text = "%s reached level %d.\n\n%s" % [
 			unit["name"], unit["level"], _basic_stat_text(unit, boosted)
 		]
+		_play_sfx(str(SFX["stat_boost"]))
 		if not _headless():
 			await get_tree().create_timer(0.45).timeout
 	_log("%s reached level %d." % [unit["name"], unit["level"]])
