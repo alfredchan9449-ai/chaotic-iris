@@ -131,7 +131,7 @@ func _setup_chapter_music() -> void:
 		chapter_music.stream = stream
 
 
-func _play_chapter1_music() -> void:
+func _play_chapter_music() -> void:
 	if chapter_music == null or chapter_music.stream == null:
 		return
 	if chapter_music.stream is AudioStreamWAV:
@@ -685,6 +685,7 @@ func _hide_reward_panel() -> void:
 
 
 func _show_story(key: String, next: Callable) -> void:
+	_stop_chapter_music()
 	mode = "story"
 	_show_play_ui()
 	_hide_reward_panel()
@@ -697,6 +698,7 @@ func _show_story(key: String, next: Callable) -> void:
 
 
 func _ask_companion() -> void:
+	_stop_chapter_music()
 	mode = "choice"
 	_show_play_ui()
 	title_label.text = "Would you"
@@ -748,10 +750,7 @@ func _begin_chapter() -> void:
 	_ensure_joins()
 	deploy_map = Maps.chapter(chapter)
 	mode = "deploy"
-	if chapter == 1:
-		_play_chapter1_music()
-	else:
-		_stop_chapter_music()
+	_play_chapter_music()
 	board.visible = true
 	side_box.visible = true
 	exp_box.visible = false
@@ -2277,8 +2276,7 @@ func _sync_all_players() -> void:
 func _win_fight() -> void:
 	_sync_all_players()
 	await _show_fight_exp()
-	if chapter == 1:
-		_stop_chapter_music()
+	_stop_chapter_music()
 	_show_rewards()
 
 
@@ -2514,6 +2512,7 @@ func _clear_container(box: Node) -> void:
 
 
 func _open_rest() -> void:
+	_stop_chapter_music()
 	mode = "rest"
 	_show_play_ui()
 	_ensure_joins()
