@@ -8,15 +8,14 @@ signal phase_changed(phase: String)
 const FONT_BOLD := "res://fonts/Cinzel-Bold.ttf"
 const FONT_SEMIBOLD := "res://fonts/Cinzel-SemiBold.ttf"
 const FRAME_SIZE := Vector2(280, 340)
-const CRASH_SHIFT := 58.0
+const REST_GAP := 200.0
+const IMPACT_GAP := 16.0
 
 var phase := "idle"
 var skip_anim := false
 
 var dim: ColorRect
-var row: HBoxContainer
-var player_slot: Control
-var enemy_slot: Control
+var row: Control
 var player_frame: PanelContainer
 var enemy_frame: PanelContainer
 var player_name: Label
@@ -55,18 +54,14 @@ func _build() -> void:
 	center.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(center)
-	row = HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 72)
+	row = Control.new()
+	row.custom_minimum_size = Vector2(FRAME_SIZE.x * 2.0 + REST_GAP, FRAME_SIZE.y)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	center.add_child(row)
-	player_slot = _make_slot()
-	enemy_slot = _make_slot()
-	row.add_child(player_slot)
-	row.add_child(enemy_slot)
 	player_frame = _make_frame(Color(0.16, 0.28, 0.46), Color(0.45, 0.72, 1.0))
 	enemy_frame = _make_frame(Color(0.38, 0.16, 0.16), Color(0.95, 0.42, 0.36))
-	player_slot.add_child(player_frame)
-	enemy_slot.add_child(enemy_frame)
+	row.add_child(player_frame)
+	row.add_child(enemy_frame)
 	_reset_frames()
 	var player_bits := _fill_frame(player_frame)
 	var enemy_bits := _fill_frame(enemy_frame)
@@ -82,13 +77,6 @@ func _build() -> void:
 	enemy_attack_label = enemy_bits["attack"]
 	enemy_avoid_label = enemy_bits["avoid"]
 	enemy_outcome = enemy_bits["outcome"]
-
-
-func _make_slot() -> Control:
-	var slot := Control.new()
-	slot.custom_minimum_size = FRAME_SIZE + Vector2(CRASH_SHIFT, 0)
-	slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return slot
 
 
 func _make_frame(bg: Color, border: Color) -> PanelContainer:
@@ -212,8 +200,8 @@ func show_fighters(player: Dictionary, enemy: Dictionary, player_attack: String,
 	enemy_avoid_label.text = "Avoid %d" % Combat.avoid_rate(enemy)
 	player_max_hp = maxi(1, int(player.get("max_hp", 1)))
 	enemy_max_hp = maxi(1, int(enemy.get("max_hp", 1)))
-	_set_hp(true, player_hp, false)
-	_set_hp(false, enemy_hp, false)
+	_set_hp(true, player_hp)
+	_set_hp(false, enemy_hp)
 	player_outcome.text = ""
 	enemy_outcome.text = ""
 	_reset_frames()
@@ -225,18 +213,27 @@ func show_fighters(player: Dictionary, enemy: Dictionary, player_attack: String,
 func play_crash(attacker_is_player: bool) -> void:
 	_set_phase("crash")
 	var frame := player_frame if attacker_is_player else enemy_frame
+	var other := enemy_frame if attacker_is_player else player_frame
 	var home := _home_of(attacker_is_player)
-	var shift := Vector2(CRASH_SHIFT, 0) if attacker_is_player else Vector2(-CRASH_SHIFT, 0)
+	var travel := REST_GAP - IMPACT_GAP
+	var impact := home + (Vector2(travel, 0) if attacker_is_player else Vector2(-travel, 0))
 	frame.position = home
+	frame.z_index = 2
+	other.z_index = 1
 	if skip_anim:
 		frame.position = home
 		return
-	var tween := create_tween()
-	tween.tween_property(frame, "position", home + shift, 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tween.tween_interval(0.1)
-	tween.tween_property(frame, "position", home, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	await tween.finished
+	var lunge := create_tween()
+	lunge.tween_property(frame, "position", impact, 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	await lunge.finished
+	frame.position = impact
+	_set_phase("crash_hold")
+	await get_tree().create_timer(0.28).timeout
+	var back := create_tween()
+	back.tween_property(frame, "position", home, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	await back.finished
 	frame.position = home
+	frame.z_index = 1
 
 
 func show_outcome(hit: bool, target_is_player: bool) -> void:
@@ -251,41 +248,42 @@ func show_outcome(hit: bool, target_is_player: bool) -> void:
 
 
 func set_hp_values(player_hp: int, enemy_hp: int, animate: bool) -> void:
-	if animate:
+	var player_target := clampi(player_hp, 0, player_max_hp)
+	var enemy_target := clampi(enemy_hp, 0, enemy_max_hp)
+	if animate and not skip_anim and (player_target != player_shown_hp or enemy_target != enemy_shown_hp):
 		_set_phase("hp")
-	var player_changed := player_hp != player_shown_hp
-	var enemy_changed := enemy_hp != enemy_shown_hp
-	if not animate or skip_anim or (not player_changed and not enemy_changed):
-		_set_hp(true, player_hp, false)
-		_set_hp(false, enemy_hp, false)
-		return
-	var tween := create_tween()
-	tween.set_parallel(true)
-	if player_changed:
-		tween.tween_method(_tween_player_hp, float(player_shown_hp), float(player_hp), 0.4)
-	if enemy_changed:
-		tween.tween_method(_tween_enemy_hp, float(enemy_shown_hp), float(enemy_hp), 0.4)
-	await tween.finished
-	_set_hp(true, player_hp, false)
-	_set_hp(false, enemy_hp, false)
+		var steps := maxi(absi(player_target - player_shown_hp), absi(enemy_target - enemy_shown_hp))
+		for _i in steps:
+			_set_hp(true, _step_toward(player_shown_hp, player_target))
+			_set_hp(false, _step_toward(enemy_shown_hp, enemy_target))
+			await get_tree().process_frame
+			await get_tree().create_timer(0.07).timeout
+	_set_hp(true, player_target)
+	_set_hp(false, enemy_target)
+	if animate:
+		await get_tree().process_frame
+		_set_phase("hp_settled")
 
 
-func _tween_player_hp(value: float) -> void:
-	_set_hp(true, int(round(value)), false)
+func _step_toward(current: int, target: int) -> int:
+	if current < target:
+		return current + 1
+	if current > target:
+		return current - 1
+	return current
 
 
-func _tween_enemy_hp(value: float) -> void:
-	_set_hp(false, int(round(value)), false)
-
-
-func _set_hp(is_player: bool, hp: int, _unused: bool) -> void:
+func _set_hp(is_player: bool, hp: int) -> void:
 	var max_hp := player_max_hp if is_player else enemy_max_hp
 	var shown := clampi(hp, 0, max_hp)
 	var bar := player_hp_bar if is_player else enemy_hp_bar
 	var label := player_hp_label if is_player else enemy_hp_label
 	bar.max_value = max_hp
 	bar.value = shown
+	# Rewrite the label so a same-width number change still redraws.
+	label.text = ""
 	label.text = "HP %d/%d" % [shown, max_hp]
+	label.queue_redraw()
 	if is_player:
 		player_shown_hp = shown
 	else:
@@ -293,7 +291,7 @@ func _set_hp(is_player: bool, hp: int, _unused: bool) -> void:
 
 
 func _home_of(is_player: bool) -> Vector2:
-	return Vector2.ZERO if is_player else Vector2(CRASH_SHIFT, 0)
+	return Vector2.ZERO if is_player else Vector2(FRAME_SIZE.x + REST_GAP, 0)
 
 
 func _reset_frames() -> void:
