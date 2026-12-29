@@ -45,7 +45,9 @@ var log_label: Label
 var side_box: VBoxContainer
 var button_box: HBoxContainer
 var rest_menu: VBoxContainer
-const REST_BUTTON_SIZE := Vector2(188, 44)
+const REST_BUTTON_SIZE := Vector2(214, 44)
+const UI_FONT_BOLD := "res://fonts/Cinzel-Bold.ttf"
+const UI_FONT_SEMIBOLD := "res://fonts/Cinzel-SemiBold.ttf"
 var chapter_music: AudioStreamPlayer
 const CHAPTER1_MUSIC := "res://audio/chapter-1.wav"
 var last_sfx := ""
@@ -189,6 +191,7 @@ func _build_ui() -> void:
 	add_child(ui_root)
 	title_label = Label.new()
 	title_label.add_theme_font_size_override("font_size", 22)
+	_apply_ui_font(title_label, UI_FONT_SEMIBOLD)
 	ui_root.add_child(title_label)
 	body_label = Label.new()
 	body_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -258,7 +261,7 @@ func _build_ui() -> void:
 	rest_menu.set_anchors_preset(PRESET_CENTER_LEFT)
 	rest_menu.offset_left = 16
 	rest_menu.offset_top = -196
-	rest_menu.offset_right = 220
+	rest_menu.offset_right = 238
 	rest_menu.offset_bottom = 196
 	rest_menu.alignment = BoxContainer.ALIGNMENT_CENTER
 	rest_menu.add_theme_constant_override("separation", 8)
@@ -277,6 +280,7 @@ func _build_ui() -> void:
 	game_title.text = "Chaotic Iris"
 	game_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	game_title.add_theme_font_size_override("font_size", 48)
+	_apply_ui_font(game_title, UI_FONT_BOLD)
 	title_box.add_child(game_title)
 	var start_btn := Button.new()
 	start_btn.text = "Start game"
@@ -300,7 +304,7 @@ func _build_ui() -> void:
 	action_popup = PanelContainer.new()
 	action_popup.visible = false
 	action_popup.z_index = 15
-	action_popup.custom_minimum_size = Vector2(168, 0)
+	action_popup.custom_minimum_size = Vector2(196, 0)
 	action_popup.mouse_filter = Control.MOUSE_FILTER_STOP
 	var popup_style := StyleBoxFlat.new()
 	popup_style.bg_color = Color(0.12, 0.13, 0.18, 0.97)
@@ -485,6 +489,14 @@ func _item_row_button(text: String) -> Button:
 	button.add_theme_color_override("font_color", Color(0.92, 0.93, 0.96))
 	button.add_theme_color_override("font_hover_color", Color(1, 0.95, 0.7))
 	return button
+
+
+func _apply_ui_font(control: Control, path: String) -> void:
+	if control == null or not ResourceLoader.exists(path):
+		return
+	var font = load(path)
+	if font is Font:
+		control.add_theme_font_override("font", font)
 
 
 func _frame_style(bg: Color, border: Color) -> StyleBoxFlat:

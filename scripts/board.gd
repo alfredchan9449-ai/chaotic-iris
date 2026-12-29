@@ -13,6 +13,13 @@ var hover: Vector2i = Vector2i(-1, -1)
 var tile_size: int = 36
 var origin: Vector2 = Vector2(8, 8)
 var slot_marks: Dictionary = {}
+var map_font: Font
+const MAP_FONT_PATH := "res://fonts/Cinzel-SemiBold.ttf"
+
+
+func _ready() -> void:
+	if ResourceLoader.exists(MAP_FONT_PATH):
+		map_font = load(MAP_FONT_PATH)
 
 
 func setup(data: Dictionary) -> void:
@@ -68,10 +75,10 @@ func _draw() -> void:
 			if hover == Vector2i(x, y):
 				draw_rect(rect, Color(1, 1, 1, 0.12))
 			if ch in ["T", "V", "J", "D"]:
-				draw_string(ThemeDB.fallback_font, rect.position + Vector2(4, 14), ch, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1, 0.95, 0.6))
+				draw_string(_map_font(), rect.position + Vector2(4, 14), ch, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1, 0.95, 0.6))
 			if slot_marks.has(Vector2i(x, y)):
 				draw_rect(rect, Color(0.95, 0.85, 0.25, 0.28))
-				draw_string(ThemeDB.fallback_font, rect.position + Vector2(4, tile_size - 10), str(slot_marks[Vector2i(x, y)]), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1, 0.95, 0.4))
+				draw_string(_map_font(), rect.position + Vector2(4, tile_size - 10), str(slot_marks[Vector2i(x, y)]), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1, 0.95, 0.4))
 	for unit in units:
 		if not unit.get("alive", true):
 			continue
@@ -83,7 +90,7 @@ func _draw() -> void:
 			col = Color(0.85, 0.2, 0.55)
 			var frame := Rect2(origin + Vector2(p.x * tile_size, p.y * tile_size), Vector2(tile_size - 1, tile_size - 1))
 			draw_rect(frame, Color(0.95, 0.78, 0.18), false, 3.0)
-			draw_string(ThemeDB.fallback_font, frame.position + Vector2(2, 11), "BOSS", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(1.0, 0.86, 0.28))
+			draw_string(_map_font(), frame.position + Vector2(2, 11), "BOSS", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(1.0, 0.86, 0.28))
 		if spent:
 			var tile_rect := Rect2(origin + Vector2(p.x * tile_size, p.y * tile_size), Vector2(tile_size - 1, tile_size - 1))
 			draw_rect(tile_rect, Color(0.12, 0.13, 0.16, 0.45))
@@ -91,11 +98,19 @@ func _draw() -> void:
 		draw_circle(center, tile_size * 0.32, col)
 		var label := str(unit["name"]).substr(0, 1) if unit["side"] == "player" else str(unit.get("code", "?"))
 		var label_col := Color(0.78, 0.8, 0.84) if spent else Color.WHITE
-		draw_string(ThemeDB.fallback_font, center + Vector2(-6, 4), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, label_col)
+		var font := _map_font()
+		var label_size := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12)
+		draw_string(font, center + Vector2(-label_size.x * 0.5, 4), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, label_col)
 		var hp_w := tile_size - 8
 		var ratio := float(unit["hp"]) / float(maxi(1, unit["max_hp"]))
 		draw_rect(Rect2(origin + Vector2(p.x * tile_size + 4, p.y * tile_size + tile_size - 7), Vector2(hp_w, 4)), Color(0.1, 0.1, 0.1))
 		draw_rect(Rect2(origin + Vector2(p.x * tile_size + 4, p.y * tile_size + tile_size - 7), Vector2(hp_w * ratio, 4)), Color(0.3, 0.85, 0.4))
+
+
+func _map_font() -> Font:
+	if map_font:
+		return map_font
+	return ThemeDB.fallback_font
 
 
 func _tile_color(ch: String) -> Color:
