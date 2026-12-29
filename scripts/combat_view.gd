@@ -40,6 +40,7 @@ var player_shown_hp := 0
 var enemy_shown_hp := 0
 var player_max_hp := 1
 var enemy_max_hp := 1
+var dodge_tween: Tween
 
 
 func _ready() -> void:
@@ -213,6 +214,7 @@ func set_blocking(blocking: bool) -> void:
 func hide_view() -> void:
 	visible = false
 	set_blocking(true)
+	_clear_outcomes()
 	_reset_frames()
 	_set_phase("idle")
 
@@ -228,8 +230,7 @@ func show_fighters(player: Dictionary, enemy: Dictionary, player_side: Dictionar
 	enemy_max_hp = maxi(1, int(enemy.get("max_hp", 1)))
 	_set_hp(true, player_hp)
 	_set_hp(false, enemy_hp)
-	player_outcome.text = ""
-	enemy_outcome.text = ""
+	_clear_outcomes()
 	_reset_frames()
 	set_blocking(true)
 	visible = true
@@ -276,13 +277,35 @@ func play_crash(attacker_is_player: bool) -> void:
 
 func show_outcome(hit: bool, target_is_player: bool) -> void:
 	_set_phase("outcome")
-	var text := "Hit" if hit else "Miss"
-	if target_is_player:
-		player_outcome.text = text
-		enemy_outcome.text = ""
-	else:
-		enemy_outcome.text = text
-		player_outcome.text = ""
+	_clear_outcomes()
+	var label := player_outcome if target_is_player else enemy_outcome
+	if hit:
+		label.text = "Hit"
+		label.add_theme_font_size_override("font_size", 22)
+		label.add_theme_color_override("font_color", Color(0.95, 0.96, 0.98))
+		return
+	label.text = "Dodged"
+	label.add_theme_font_size_override("font_size", 28)
+	label.add_theme_color_override("font_color", Color(1.0, 0.92, 0.42))
+	label.modulate = Color(1, 1, 1, 1)
+	if skip_anim:
+		return
+	dodge_tween = create_tween()
+	dodge_tween.tween_interval(0.55)
+	dodge_tween.tween_property(label, "modulate:a", 0.0, 0.7).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+
+
+func _clear_outcomes() -> void:
+	if dodge_tween and dodge_tween.is_valid():
+		dodge_tween.kill()
+	dodge_tween = null
+	for label in [player_outcome, enemy_outcome]:
+		if label == null:
+			continue
+		label.text = ""
+		label.modulate = Color.WHITE
+		label.add_theme_font_size_override("font_size", 22)
+		label.add_theme_color_override("font_color", Color(0.95, 0.96, 0.98))
 
 
 func set_hp_values(player_hp: int, enemy_hp: int, animate: bool) -> void:
