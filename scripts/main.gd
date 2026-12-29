@@ -213,6 +213,12 @@ func _log(text: String) -> void:
 	call_deferred("_scroll_log_to_end")
 
 
+func _clear_battle_log() -> void:
+	log_lines = []
+	if log_label:
+		log_label.text = ""
+
+
 func _scroll_log_to_end() -> void:
 	var scroll := log_label.get_parent()
 	if scroll is ScrollContainer:
@@ -993,6 +999,7 @@ func _defend_unit() -> void:
 	board.attackable = {}
 	board.queue_redraw()
 	_refresh_battle_buttons()
+	_clear_battle_log()
 	_check_end()
 
 
@@ -1264,14 +1271,7 @@ func _begin_combat_seq(actor: Dictionary, target: Dictionary, result: Dictionary
 		"summary": result["summary"],
 		"player_initiated": player_initiated,
 	}
-	var can_counter: bool = target.get("alive", false) and actor.get("alive", true) and _enemy_can_counter(target, actor)
-	if can_counter:
-		if player_initiated:
-			body_label.text = result["summary"] + "\nContinue to see the enemy attack."
-		else:
-			body_label.text = result["summary"] + "\nContinue to see the counterattack."
-	else:
-		body_label.text = result["summary"] + "\nNo counterattack. Continue to finish."
+	body_label.text = ""
 	hover_label.text = result["summary"]
 	_hide_hover_exp()
 	board.queue_redraw()
@@ -1284,7 +1284,7 @@ func _player_attack(actor: Dictionary, target: Dictionary, spell: Dictionary = {
 	var opts := _attack_opts(actor, target, false, spell)
 	var result := Combat.resolve_attack(actor, target, opts)
 	_log(result["log"])
-	body_label.text = result["summary"]
+	body_label.text = ""
 	hover_label.text = result["summary"]
 	await _grant_combat_exp(actor, target, result)
 	_begin_combat_seq(actor, target, result, spell, true)
@@ -1300,13 +1300,13 @@ func _continue_combat() -> void:
 			var spell := _counter_spell(target)
 			var ret := Combat.resolve_attack(target, actor, _attack_opts(target, actor, true, spell))
 			_log(ret["log"])
-			body_label.text = ret["summary"]
+			body_label.text = ""
 			hover_label.text = ret["summary"]
 			if target.get("side", "") == "player":
 				await _grant_combat_exp(target, actor, ret)
 			combat_seq["stage"] = "counter"
 			combat_seq["summary"] = ret["summary"]
-			body_label.text = ret["summary"] + "\nContinue to finish the attack."
+			body_label.text = ""
 			hover_label.text = ret["summary"]
 			_hide_hover_exp()
 			board.queue_redraw()
@@ -1337,6 +1337,7 @@ func _finish_combat_seq() -> void:
 		_show_unit_panel(target if target.get("alive", false) else actor)
 	board.queue_redraw()
 	awaiting = ""
+	_clear_battle_log()
 	if battle.get("phase", "") == "enemy":
 		_refresh_battle_buttons()
 		_run_enemy_phase()
@@ -1365,6 +1366,7 @@ func _wait_unit() -> void:
 	board.reachable = {}
 	board.attackable = {}
 	board.queue_redraw()
+	_clear_battle_log()
 	_check_end()
 
 
@@ -1398,6 +1400,7 @@ func _try_heal(target: Dictionary) -> void:
 	awaiting = ""
 	board.queue_redraw()
 	_refresh_battle_buttons()
+	_clear_battle_log()
 	_check_end()
 
 
@@ -1434,6 +1437,7 @@ func _try_spell(pos: Vector2i, target: Dictionary) -> void:
 		actor["shield"] = int(spell["power"])
 		actor["acted"] = true
 		selected_id = ""
+		_clear_battle_log()
 		return
 	_player_attack(actor, target, spell)
 
@@ -1452,6 +1456,7 @@ func _use_potion() -> void:
 	_hide_action_popup()
 	board.queue_redraw()
 	_refresh_battle_buttons()
+	_clear_battle_log()
 
 
 func _end_player_turn() -> void:
@@ -1459,6 +1464,7 @@ func _end_player_turn() -> void:
 		return
 	move_undo = {}
 	_hide_action_popup()
+	_clear_battle_log()
 	battle["phase"] = "enemy"
 	_run_enemy_phase()
 
@@ -1478,6 +1484,7 @@ func _run_enemy_phase() -> void:
 		if _players_alive() == 0:
 			_lose_fight()
 			return
+		_clear_battle_log()
 	for enemy in battle["units"]:
 		enemy["acted_this_phase"] = false
 	battle["turn"] = int(battle["turn"]) + 1
@@ -1489,7 +1496,7 @@ func _run_enemy_phase() -> void:
 			unit["moved"] = false
 			unit["defending"] = false
 	title_label.text = deploy_map["title"] + "  Turn %d" % battle["turn"]
-	_log("Turn %d." % battle["turn"])
+	_clear_battle_log()
 	board.queue_redraw()
 	_check_end()
 
