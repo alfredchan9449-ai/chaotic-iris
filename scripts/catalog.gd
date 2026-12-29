@@ -591,3 +591,64 @@ func damage_reduction(unit: Dictionary) -> int:
 	elif mail_pieces >= 2 and mail_grade in ["Well-made", "Craftman's"]:
 		dr += 1
 	return dr
+
+
+func set_piece_count(gear: Array, set_name: String) -> int:
+	var n := 0
+	for slot in gear:
+		if str(slot) != "" and armor.has(slot) and str(armor[slot]["set"]) == set_name:
+			n += 1
+	return n
+
+
+func set_bonus_text(set_name: String) -> Dictionary:
+	match set_name:
+		"vest":
+			return {"two": "TAL +1, DEF +1", "three": "AGI +1"}
+		"mail":
+			return {"two": "Received crit damage −15%", "three": "HP +2, WIL +1"}
+		"robe":
+			return {"two": "Hit +5", "three": "Hit +5, INS +1"}
+		_:
+			return {"two": "", "three": ""}
+
+
+func weapon_extra_text(weapon: Dictionary) -> String:
+	var parts: PackedStringArray = []
+	var crit := int(weapon.get("crit", 0))
+	if crit != 0:
+		parts.append("Crit %+d" % crit)
+	if bool(weapon.get("bleed", false)):
+		parts.append("Bleed")
+	if bool(weapon.get("fading_echo", false)):
+		parts.append("Fading echo")
+	if bool(weapon.get("magic", false)):
+		parts.append("Magic")
+	var min_range := int(weapon.get("min_range", 1))
+	var max_range := int(weapon.get("max_range", 1))
+	if min_range != 1 or max_range != 1:
+		if min_range == max_range:
+			parts.append("Range %d" % min_range)
+		else:
+			parts.append("Range %d-%d" % [min_range, max_range])
+	return ", ".join(parts)
+
+
+func gear_stat_lines(piece_id: String) -> PackedStringArray:
+	var lines: PackedStringArray = []
+	if not armor.has(piece_id):
+		return lines
+	var piece: Dictionary = armor[piece_id]
+	lines.append(str(piece["name"]))
+	lines.append("Damage reduction %d" % int(piece.get("dr", 0)))
+	lines.append("HP %+d" % int(piece.get("hp", 0)))
+	for key in ["str", "tal", "agi", "int", "def", "wil", "ins"]:
+		if piece.has(key):
+			lines.append("%s %+d" % [str(key).to_upper(), int(piece[key])])
+	if piece.has("hit"):
+		lines.append("Hit %+d" % int(piece["hit"]))
+	if piece.has("avoid"):
+		lines.append("Avoid %+d" % int(piece["avoid"]))
+	if piece.has("crit_dmg"):
+		lines.append("Received crit damage %+d" % int(piece["crit_dmg"]))
+	return lines
