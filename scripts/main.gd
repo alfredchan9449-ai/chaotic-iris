@@ -45,8 +45,6 @@ var log_label: Label
 var side_box: VBoxContainer
 var button_box: HBoxContainer
 var rest_menu: VBoxContainer
-var rest_menu_row_a: HBoxContainer
-var rest_menu_row_b: HBoxContainer
 const REST_BUTTON_SIZE := Vector2(188, 44)
 var board
 var hover_label: Label
@@ -171,17 +169,15 @@ func _build_ui() -> void:
 	ui_root.add_child(button_box)
 	rest_menu = VBoxContainer.new()
 	rest_menu.visible = false
+	rest_menu.set_anchors_preset(PRESET_CENTER_LEFT)
+	rest_menu.offset_left = 16
+	rest_menu.offset_top = -196
+	rest_menu.offset_right = 220
+	rest_menu.offset_bottom = 196
 	rest_menu.alignment = BoxContainer.ALIGNMENT_CENTER
 	rest_menu.add_theme_constant_override("separation", 8)
-	ui_root.add_child(rest_menu)
-	rest_menu_row_a = HBoxContainer.new()
-	rest_menu_row_a.alignment = BoxContainer.ALIGNMENT_CENTER
-	rest_menu_row_a.add_theme_constant_override("separation", 8)
-	rest_menu.add_child(rest_menu_row_a)
-	rest_menu_row_b = HBoxContainer.new()
-	rest_menu_row_b.alignment = BoxContainer.ALIGNMENT_CENTER
-	rest_menu_row_b.add_theme_constant_override("separation", 8)
-	rest_menu.add_child(rest_menu_row_b)
+	rest_menu.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(rest_menu)
 	title_box = VBoxContainer.new()
 	title_box.visible = false
 	title_box.set_anchors_preset(PRESET_CENTER)
@@ -2301,15 +2297,11 @@ func _framed_rest_button(text: String, cb: Callable, gray: bool) -> Button:
 
 
 func _clear_rest_menu() -> void:
-	_clear_container(rest_menu_row_a)
-	_clear_container(rest_menu_row_b)
+	_clear_container(rest_menu)
 
 
 func _add_rest_button(button: Button) -> void:
-	var row: HBoxContainer = rest_menu_row_a
-	if rest_menu_row_a.get_child_count() >= 4:
-		row = rest_menu_row_b
-	row.add_child(button)
+	rest_menu.add_child(button)
 
 
 func _clear_container(box: Node) -> void:
