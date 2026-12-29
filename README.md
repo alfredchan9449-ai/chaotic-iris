@@ -27,7 +27,8 @@ A playable 2D Godot 4 tactics demo of episode 1. Placeholder tiles and letter ma
    - **Defend** is a stay-still action. Damage received −1.
    - **End Turn** starts the enemy phase.
 6. EXP applies during the fight. When a character reaches 100 EXP, they level up immediately. A small window shows HP, STR, TAL, AGI, INT, DEF, WIL, and INS, then each boosted stat gains +1 on the right, one stat at a time. After a fight, each character's EXP bar still fills as a recap.
-7. After a chapter, use the rest station, then continue. Recruitment is a player choice after chapter 3 and costs 1000 gael. The game saves at chapter start, fight start, and rest.
+7. After chapter 1, the three class prizes sit in the center of the reward screen: Squire pants on the left, Squire pauldron in the middle, and Squire sash on the right. If Hectarra joined, Squire shield is also offered. Hover a prize to see its class and the current party members who can equip it. Squire shield gives damage received −1 and Max HP +2.
+8. After a chapter, use the rest station, then continue. Recruitment is a player choice after chapter 3 and costs 1000 gael. The game saves at chapter start, fight start, and rest.
 
 Tiles: `.` open, `*` tall obstacle (blocks move and sight), `#` short barricade (blocks move, shots pass). Treasures stay fixed.
 
@@ -49,6 +50,5 @@ The notes do not lock every combat formula. This demo uses temporary stubs so th
 - Starting gael and gael rewards before chapter 6
 - Basic school spell power other than Blind and Cauldron
 - Chapter 1 enemy levels
-- Shield stats
 
 Do not treat those stubs as locked design.

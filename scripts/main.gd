@@ -56,6 +56,10 @@ var title_box: VBoxContainer
 var title_status: Label
 var action_popup: PanelContainer
 var action_popup_box: VBoxContainer
+var reward_panel: CenterContainer
+var reward_row: HBoxContainer
+var reward_shield_row: HBoxContainer
+var reward_hover: Label
 const SAVE_PATH := "user://chaotic_iris_save.json"
 
 
@@ -191,6 +195,27 @@ func _build_ui() -> void:
 	add_child(action_popup)
 	action_popup_box = VBoxContainer.new()
 	action_popup.add_child(action_popup_box)
+	reward_panel = CenterContainer.new()
+	reward_panel.visible = false
+	reward_panel.set_anchors_preset(PRESET_FULL_RECT)
+	reward_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(reward_panel)
+	var reward_stack := VBoxContainer.new()
+	reward_stack.alignment = BoxContainer.ALIGNMENT_CENTER
+	reward_stack.add_theme_constant_override("separation", 18)
+	reward_panel.add_child(reward_stack)
+	reward_row = HBoxContainer.new()
+	reward_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	reward_row.add_theme_constant_override("separation", 48)
+	reward_stack.add_child(reward_row)
+	reward_shield_row = HBoxContainer.new()
+	reward_shield_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	reward_stack.add_child(reward_shield_row)
+	reward_hover = Label.new()
+	reward_hover.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	reward_hover.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	reward_hover.custom_minimum_size = Vector2(520, 72)
+	reward_stack.add_child(reward_hover)
 
 
 func _clear_buttons() -> void:
@@ -233,6 +258,7 @@ func _show_title() -> void:
 	exp_box.visible = false
 	level_panel.visible = false
 	_hide_action_popup()
+	_hide_reward_panel()
 	title_box.visible = true
 	title_status.visible = false
 	title_status.text = ""
@@ -251,6 +277,7 @@ func _show_play_ui() -> void:
 	body_label.visible = true
 	button_box.visible = true
 	_hide_action_popup()
+	_hide_reward_panel()
 
 
 func _save_game() -> void:
@@ -349,9 +376,25 @@ func _new_game() -> void:
 	_show_story("intro", _ask_companion)
 
 
+func _hide_reward_panel() -> void:
+	if reward_panel:
+		reward_panel.visible = false
+	if reward_row:
+		for child in reward_row.get_children():
+			reward_row.remove_child(child)
+			child.queue_free()
+	if reward_shield_row:
+		for child in reward_shield_row.get_children():
+			reward_shield_row.remove_child(child)
+			child.queue_free()
+	if reward_hover:
+		reward_hover.text = ""
+
+
 func _show_story(key: String, next: Callable) -> void:
 	mode = "story"
 	_show_play_ui()
+	_hide_reward_panel()
 	board.visible = false
 	side_box.visible = false
 	title_label.text = "Story"
@@ -1869,6 +1912,89 @@ func _win_fight() -> void:
 	_show_rewards()
 
 
+func _class_equip_text(piece_id: String) -> String:
+	var labels: PackedStringArray = []
+	for class_id in Catalog.gear_classes(piece_id):
+		labels.append(Catalog.class_label(str(class_id)))
+	if labels.is_empty():
+		return "Equipable for its class"
+	if labels.size() == 1:
+		return "Equipable for %s class" % labels[0]
+	if labels.size() == 2:
+		return "Equipable for %s and %s class" % [labels[0], labels[1]]
+	return "Equipable for %s, and %s class" % [", ".join(labels.slice(0, labels.size() - 1)), labels[labels.size() - 1]]
+
+
+func _reward_class_line(piece_id: String) -> String:
+	# Chapter 1 prizes are the lower-half piece for one class, plus the shield.
+	match piece_id:
+		"squire_pants":
+			return "Equipable for fighter class"
+		"squire_pauldron", "shield":
+			return "Equipable for tank class"
+		"squire_sash":
+			return "Equipable for sorcerer class"
+		_:
+			return _class_equip_text(piece_id)
+
+
+func _party_equip_names(piece_id: String) -> PackedStringArray:
+	var names: PackedStringArray = []
+	for cid in _roster_ids_for_chapter():
+		if not roster.has(cid):
+			continue
+		var data: Dictionary = roster[cid]
+		if Catalog.can_equip_piece(data, piece_id):
+			names.append(str(data["name"]))
+	return names
+
+
+func _reward_hover_text(piece_id: String) -> String:
+	var lines: PackedStringArray = [_reward_class_line(piece_id)]
+	var names := _party_equip_names(piece_id)
+	if names.is_empty():
+		lines.append("No current party member can equip it.")
+	else:
+		for member_name in names:
+			lines.append(member_name)
+	return "\n".join(lines)
+
+
+func _show_reward_hover(piece_id: String) -> void:
+	if reward_hover:
+		reward_hover.text = _reward_hover_text(piece_id)
+
+
+func _reward_choice(piece_id: String, row: HBoxContainer) -> void:
+	var piece: Dictionary = Catalog.armor[piece_id]
+	var button := Button.new()
+	button.text = str(piece["name"])
+	button.custom_minimum_size = Vector2(180, 56)
+	button.pressed.connect(_take_reward_gear.bind(piece_id))
+	button.mouse_entered.connect(_show_reward_hover.bind(piece_id))
+	row.add_child(button)
+
+
+func _show_chapter1_rewards() -> void:
+	body_label.text = ""
+	button_box.visible = false
+	_clear_buttons()
+	for child in reward_row.get_children():
+		reward_row.remove_child(child)
+		child.queue_free()
+	for child in reward_shield_row.get_children():
+		reward_shield_row.remove_child(child)
+		child.queue_free()
+	reward_hover.text = ""
+	_reward_choice("squire_pants", reward_row)
+	_reward_choice("squire_pauldron", reward_row)
+	_reward_choice("squire_sash", reward_row)
+	reward_shield_row.visible = companion == "hectarra"
+	if companion == "hectarra":
+		_reward_choice("shield", reward_shield_row)
+	reward_panel.visible = true
+
+
 func _show_rewards() -> void:
 	mode = "reward"
 	board.visible = false
@@ -1876,17 +2002,14 @@ func _show_rewards() -> void:
 	_hide_hover_exp()
 	exp_box.visible = false
 	level_panel.visible = false
+	_hide_reward_panel()
+	button_box.visible = true
 	title_label.text = "Chapter %d cleared" % chapter
 	body_label.text = "The fight is over. Choose the recorded reward if one is listed."
 	_clear_buttons()
 	match chapter:
 		1:
-			body_label.text = "After the boss, choose one prize: the pants or the lower-half piece for one class, or a shield. Hectarra can equip the shield if Hectarra was chosen."
-			_btn("Squire pants", func(): _take_reward_gear("squire_pants"))
-			_btn("Squire pauldron", func(): _take_reward_gear("squire_pauldron"))
-			_btn("Squire sash", func(): _take_reward_gear("squire_sash"))
-			if companion == "hectarra":
-				_btn("Shield (stats unset)", func(): _take_reward_gear("shield"))
+			_show_chapter1_rewards()
 		2:
 			body_label.text = "After the boss, choose one third-piece gear for any class."
 			_btn("Squire gloves", func(): _take_reward_gear("squire_gloves"))
@@ -1922,6 +2045,8 @@ func _show_rewards() -> void:
 func _take_reward_gear(piece: String) -> void:
 	inventory.append(piece)
 	_log("Received %s." % piece)
+	_hide_reward_panel()
+	button_box.visible = true
 	_after_reward()
 
 

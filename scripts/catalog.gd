@@ -58,7 +58,7 @@ func _build_armor() -> void:
 		"adventurer_pauldron": _piece("Adventurer pauldron", "lower", "mail", "Adventurer", 0, 2, {}),
 		"adventurer_robe": _piece("Adventurer robe", "upper", "robe", "Adventurer", 0, 1, {"int": 1}),
 		"adventurer_sash": _piece("Adventurer sash", "lower", "robe", "Adventurer", 0, 1, {"wil": 1}),
-		"shield": _piece("Shield", "third", "shield", "Squire", 0, 0, {"stub": "Shield stats are unset."}),
+		"shield": _piece("Squire shield", "third", "shield", "Squire", 1, 2, {}),
 	}
 
 
@@ -514,6 +514,34 @@ func crit_bonus(unit: Dictionary) -> int:
 	if "death" in unit.get("essence_equipped", []):
 		bonus += 10
 	return bonus
+
+
+func gear_classes(piece_id: String) -> Array:
+	if piece_id == "shield":
+		return ["tank"]
+	if not armor.has(piece_id):
+		return []
+	match str(armor[piece_id].get("set", "")):
+		"vest":
+			return ["fighter", "archer", "rogue"]
+		"mail":
+			return ["tank", "magic_tank", "jockey"]
+		"robe":
+			return ["sorcerer"]
+		"shield":
+			return ["tank"]
+		_:
+			return []
+
+
+func class_label(class_id: String) -> String:
+	if class_id == "magic_tank":
+		return "magic tank"
+	return class_id
+
+
+func can_equip_piece(unit: Dictionary, piece_id: String) -> bool:
+	return str(unit.get("class", "")) in gear_classes(piece_id)
 
 
 func damage_reduction(unit: Dictionary) -> int:
