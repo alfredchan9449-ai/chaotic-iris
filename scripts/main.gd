@@ -46,6 +46,8 @@ var side_box: VBoxContainer
 var button_box: HBoxContainer
 var rest_menu: VBoxContainer
 const REST_BUTTON_SIZE := Vector2(188, 44)
+var chapter_music: AudioStreamPlayer
+const CHAPTER1_MUSIC := "res://audio/chapter-1.wav"
 var board
 var hover_label: Label
 var hover_exp_label: Label
@@ -86,7 +88,34 @@ func _ready() -> void:
 	randomize()
 	set_anchors_preset(PRESET_FULL_RECT)
 	_build_ui()
+	_setup_chapter_music()
 	_show_title()
+
+
+func _setup_chapter_music() -> void:
+	chapter_music = AudioStreamPlayer.new()
+	chapter_music.name = "ChapterMusic"
+	add_child(chapter_music)
+	if ResourceLoader.exists(CHAPTER1_MUSIC):
+		var stream = load(CHAPTER1_MUSIC)
+		if stream is AudioStreamWAV:
+			stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+			stream.loop_begin = 0
+		chapter_music.stream = stream
+
+
+func _play_chapter1_music() -> void:
+	if chapter_music == null or chapter_music.stream == null:
+		return
+	if chapter_music.stream is AudioStreamWAV:
+		chapter_music.stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	if not chapter_music.playing:
+		chapter_music.play()
+
+
+func _stop_chapter_music() -> void:
+	if chapter_music and chapter_music.playing:
+		chapter_music.stop()
 
 
 func _build_ui() -> void:
@@ -358,6 +387,7 @@ func _scroll_log_to_end() -> void:
 
 
 func _show_title() -> void:
+	_stop_chapter_music()
 	mode = "title"
 	ui_root.visible = false
 	board.visible = false
@@ -564,6 +594,10 @@ func _begin_chapter() -> void:
 	_ensure_joins()
 	deploy_map = Maps.chapter(chapter)
 	mode = "deploy"
+	if chapter == 1:
+		_play_chapter1_music()
+	else:
+		_stop_chapter_music()
 	board.visible = true
 	side_box.visible = true
 	exp_box.visible = false
@@ -2078,6 +2112,8 @@ func _sync_all_players() -> void:
 func _win_fight() -> void:
 	_sync_all_players()
 	await _show_fight_exp()
+	if chapter == 1:
+		_stop_chapter_music()
 	_show_rewards()
 
 
@@ -2768,6 +2804,7 @@ func _leave_rest() -> void:
 
 
 func _lose_fight() -> void:
+	_stop_chapter_music()
 	mode = "lose"
 	board.visible = false
 	side_box.visible = false
