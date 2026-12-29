@@ -44,6 +44,10 @@ var body_label: Label
 var log_label: Label
 var side_box: VBoxContainer
 var button_box: HBoxContainer
+var rest_menu: VBoxContainer
+var rest_menu_row_a: HBoxContainer
+var rest_menu_row_b: HBoxContainer
+const REST_BUTTON_SIZE := Vector2(188, 44)
 var board
 var hover_label: Label
 var hover_exp_label: Label
@@ -165,6 +169,19 @@ func _build_ui() -> void:
 	level_panel.add_child(level_label)
 	button_box = HBoxContainer.new()
 	ui_root.add_child(button_box)
+	rest_menu = VBoxContainer.new()
+	rest_menu.visible = false
+	rest_menu.alignment = BoxContainer.ALIGNMENT_CENTER
+	rest_menu.add_theme_constant_override("separation", 8)
+	ui_root.add_child(rest_menu)
+	rest_menu_row_a = HBoxContainer.new()
+	rest_menu_row_a.alignment = BoxContainer.ALIGNMENT_CENTER
+	rest_menu_row_a.add_theme_constant_override("separation", 8)
+	rest_menu.add_child(rest_menu_row_a)
+	rest_menu_row_b = HBoxContainer.new()
+	rest_menu_row_b.alignment = BoxContainer.ALIGNMENT_CENTER
+	rest_menu_row_b.add_theme_constant_override("separation", 8)
+	rest_menu.add_child(rest_menu_row_b)
 	title_box = VBoxContainer.new()
 	title_box.visible = false
 	title_box.set_anchors_preset(PRESET_CENTER)
@@ -2239,6 +2256,8 @@ func _hide_rest_overlays() -> void:
 		rest_center.visible = false
 	if shop_center:
 		shop_center.visible = false
+	if rest_menu:
+		rest_menu.visible = false
 	inventory_pick = ""
 	inventory_mode = ""
 	school_pick = ""
@@ -2252,21 +2271,45 @@ func _refresh_wallet() -> void:
 
 
 func _gray_button(text: String, cb: Callable = Callable(), clickable: bool = false) -> Button:
-	var button := Button.new()
-	button.text = text
-	button.custom_minimum_size = Vector2(160, 40)
-	var style := _frame_style(Color(0.28, 0.29, 0.32), Color(0.62, 0.64, 0.7))
-	button.add_theme_stylebox_override("normal", style)
-	button.add_theme_stylebox_override("hover", style)
-	button.add_theme_stylebox_override("pressed", style)
-	button.add_theme_stylebox_override("disabled", style)
-	button.add_theme_color_override("font_color", Color(0.78, 0.8, 0.84))
-	button.add_theme_color_override("font_disabled_color", Color(0.7, 0.72, 0.76))
+	var button := _framed_rest_button(text, Callable(), true)
 	if clickable and cb.is_valid():
 		button.pressed.connect(cb)
 	else:
 		button.disabled = true
 	return button
+
+
+func _framed_rest_button(text: String, cb: Callable, gray: bool) -> Button:
+	var button := Button.new()
+	button.text = text
+	button.custom_minimum_size = REST_BUTTON_SIZE
+	button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var bg := Color(0.28, 0.29, 0.32) if gray else Color(0.16, 0.18, 0.24)
+	var border := Color(0.62, 0.64, 0.7) if gray else Color(0.78, 0.8, 0.86)
+	var style := _frame_style(bg, border)
+	var hover := _frame_style(Color(0.2, 0.22, 0.3) if not gray else bg, border)
+	button.add_theme_stylebox_override("normal", style)
+	button.add_theme_stylebox_override("hover", hover)
+	button.add_theme_stylebox_override("pressed", hover)
+	button.add_theme_stylebox_override("disabled", style)
+	button.add_theme_color_override("font_color", Color(0.92, 0.93, 0.96) if not gray else Color(0.78, 0.8, 0.84))
+	button.add_theme_color_override("font_disabled_color", Color(0.7, 0.72, 0.76))
+	if not gray and cb.is_valid():
+		button.pressed.connect(cb)
+	return button
+
+
+func _clear_rest_menu() -> void:
+	_clear_container(rest_menu_row_a)
+	_clear_container(rest_menu_row_b)
+
+
+func _add_rest_button(button: Button) -> void:
+	var row: HBoxContainer = rest_menu_row_a
+	if rest_menu_row_a.get_child_count() >= 4:
+		row = rest_menu_row_b
+	row.add_child(button)
 
 
 func _clear_container(box: Node) -> void:
@@ -2293,24 +2336,27 @@ func _open_rest() -> void:
 	_hide_hover_exp()
 	_refresh_wallet()
 	_clear_buttons()
-	_btn("Party", _show_party)
+	button_box.visible = false
+	_clear_rest_menu()
+	rest_menu.visible = true
+	_add_rest_button(_framed_rest_button("Party", _show_party, false))
 	if chapter == 3 and not recruited:
-		_btn("Recruit Loreina (1000)", func(): _try_recruit("loreina"))
-		_btn("Recruit Rossven (1000)", func(): _try_recruit("rossven"))
-		_btn("Recruit Ignar (1000)", func(): _try_recruit("ignar"))
-		_btn("Recruit no one", func(): _skip_recruit())
+		_add_rest_button(_framed_rest_button("Recruit Loreina", func(): _try_recruit("loreina"), false))
+		_add_rest_button(_framed_rest_button("Recruit Rossven", func(): _try_recruit("rossven"), false))
+		_add_rest_button(_framed_rest_button("Recruit Ignar", func(): _try_recruit("ignar"), false))
+		_add_rest_button(_framed_rest_button("Recruit no one", func(): _skip_recruit(), false))
 	else:
-		button_box.add_child(_gray_button("Recruitment"))
+		_add_rest_button(_gray_button("Recruitment"))
 	if chapter >= 3:
-		_btn("Shop", _open_shop)
+		_add_rest_button(_framed_rest_button("Shop", _open_shop, false))
 	else:
-		button_box.add_child(_gray_button("Shop"))
+		_add_rest_button(_gray_button("Shop"))
 	if pending_elixir:
-		_btn("Use Elixir of Power", _use_elixir)
-	_btn("Equip inventory", _equip_menu)
-	_btn("School / promotion", _growth_menu)
-	button_box.add_child(_gray_button("Essence"))
-	_btn("Next chapter", _leave_rest)
+		_add_rest_button(_framed_rest_button("Use Elixir of Power", _use_elixir, false))
+	_add_rest_button(_framed_rest_button("Equip inventory", _equip_menu, false))
+	_add_rest_button(_framed_rest_button("School / promotion", _growth_menu, false))
+	_add_rest_button(_gray_button("Essence"))
+	_add_rest_button(_framed_rest_button("Next chapter", _leave_rest, false))
 	_save_game()
 
 
@@ -2358,6 +2404,7 @@ func _open_shop() -> void:
 	board.visible = false
 	side_box.visible = false
 	rest_center.visible = false
+	rest_menu.visible = false
 	_refresh_wallet()
 	shop_center.visible = true
 	_clear_container(shop_stack)
@@ -2388,6 +2435,8 @@ func _use_elixir() -> void:
 	pending_elixir = false
 	title_label.text = "Elixir of Power"
 	body_label.text = "Consume it to give one character STR +1 or INT +1."
+	rest_menu.visible = false
+	button_box.visible = true
 	_clear_buttons()
 	for cid in roster:
 		_btn("%s STR +1" % roster[cid]["name"], _apply_elixir.bind(cid, 1))
@@ -2434,6 +2483,8 @@ func _equip_menu() -> void:
 	board.visible = false
 	side_box.visible = false
 	shop_center.visible = false
+	rest_menu.visible = false
+	button_box.visible = true
 	_refresh_wallet()
 	rest_center.visible = true
 	inventory_pick = ""
@@ -2601,6 +2652,8 @@ func _growth_menu() -> void:
 	board.visible = false
 	side_box.visible = false
 	shop_center.visible = false
+	rest_menu.visible = false
+	button_box.visible = true
 	_refresh_wallet()
 	rest_center.visible = true
 	school_pick = ""
