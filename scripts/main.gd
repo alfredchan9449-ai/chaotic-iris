@@ -60,6 +60,23 @@ var reward_panel: CenterContainer
 var reward_row: HBoxContainer
 var reward_shield_row: HBoxContainer
 var reward_hover: Label
+var wallet_panel: PanelContainer
+var wallet_label: Label
+var rest_center: CenterContainer
+var rest_frame: PanelContainer
+var rest_stack: VBoxContainer
+var rest_party_row: HBoxContainer
+var rest_action_row: HBoxContainer
+var rest_list: VBoxContainer
+var rest_hover: Label
+var rest_exp_bar: ProgressBar
+var shop_center: CenterContainer
+var shop_frame: PanelContainer
+var shop_stack: VBoxContainer
+var shop_body: Label
+var inventory_pick := ""
+var inventory_mode := ""
+var school_pick := ""
 const SAVE_PATH := "user://chaotic_iris_save.json"
 
 
@@ -216,6 +233,83 @@ func _build_ui() -> void:
 	reward_hover.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	reward_hover.custom_minimum_size = Vector2(520, 72)
 	reward_stack.add_child(reward_hover)
+	wallet_panel = PanelContainer.new()
+	wallet_panel.visible = false
+	wallet_panel.set_anchors_preset(PRESET_TOP_RIGHT)
+	wallet_panel.offset_left = -228
+	wallet_panel.offset_top = 10
+	wallet_panel.offset_right = -14
+	wallet_panel.offset_bottom = 86
+	wallet_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	wallet_panel.add_theme_stylebox_override("panel", _frame_style(Color(0.12, 0.13, 0.18, 0.97), Color(0.78, 0.8, 0.86)))
+	add_child(wallet_panel)
+	wallet_label = Label.new()
+	wallet_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	wallet_label.add_theme_font_size_override("font_size", 18)
+	wallet_panel.add_child(wallet_label)
+	rest_center = CenterContainer.new()
+	rest_center.visible = false
+	rest_center.set_anchors_preset(PRESET_FULL_RECT)
+	rest_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(rest_center)
+	rest_frame = PanelContainer.new()
+	rest_frame.custom_minimum_size = Vector2(520, 520)
+	rest_frame.mouse_filter = Control.MOUSE_FILTER_STOP
+	rest_frame.add_theme_stylebox_override("panel", _frame_style(Color(0.11, 0.12, 0.16, 0.97), Color(0.78, 0.8, 0.86)))
+	rest_center.add_child(rest_frame)
+	rest_stack = VBoxContainer.new()
+	rest_stack.alignment = BoxContainer.ALIGNMENT_CENTER
+	rest_stack.add_theme_constant_override("separation", 12)
+	rest_frame.add_child(rest_stack)
+	rest_party_row = HBoxContainer.new()
+	rest_party_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	rest_party_row.add_theme_constant_override("separation", 12)
+	rest_stack.add_child(rest_party_row)
+	rest_action_row = HBoxContainer.new()
+	rest_action_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	rest_action_row.add_theme_constant_override("separation", 12)
+	rest_stack.add_child(rest_action_row)
+	rest_list = VBoxContainer.new()
+	rest_list.alignment = BoxContainer.ALIGNMENT_CENTER
+	rest_stack.add_child(rest_list)
+	rest_hover = Label.new()
+	rest_hover.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rest_hover.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	rest_hover.custom_minimum_size = Vector2(460, 120)
+	rest_stack.add_child(rest_hover)
+	rest_exp_bar = ProgressBar.new()
+	rest_exp_bar.min_value = 0
+	rest_exp_bar.max_value = 100
+	rest_exp_bar.custom_minimum_size = Vector2(280, 16)
+	rest_exp_bar.visible = false
+	rest_stack.add_child(rest_exp_bar)
+	shop_center = CenterContainer.new()
+	shop_center.visible = false
+	shop_center.set_anchors_preset(PRESET_FULL_RECT)
+	shop_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(shop_center)
+	shop_frame = PanelContainer.new()
+	shop_frame.custom_minimum_size = Vector2(420, 280)
+	shop_frame.mouse_filter = Control.MOUSE_FILTER_STOP
+	shop_frame.add_theme_stylebox_override("panel", _frame_style(Color(0.11, 0.12, 0.16, 0.97), Color(0.78, 0.8, 0.86)))
+	shop_center.add_child(shop_frame)
+	shop_stack = VBoxContainer.new()
+	shop_stack.alignment = BoxContainer.ALIGNMENT_CENTER
+	shop_stack.add_theme_constant_override("separation", 12)
+	shop_frame.add_child(shop_stack)
+	shop_body = Label.new()
+	shop_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	shop_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	shop_stack.add_child(shop_body)
+
+
+func _frame_style(bg: Color, border: Color) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = bg
+	style.border_color = border
+	style.set_border_width_all(2)
+	style.set_content_margin_all(12)
+	return style
 
 
 func _clear_buttons() -> void:
@@ -259,6 +353,7 @@ func _show_title() -> void:
 	level_panel.visible = false
 	_hide_action_popup()
 	_hide_reward_panel()
+	_hide_rest_overlays()
 	title_box.visible = true
 	title_status.visible = false
 	title_status.text = ""
@@ -278,6 +373,7 @@ func _show_play_ui() -> void:
 	button_box.visible = true
 	_hide_action_popup()
 	_hide_reward_panel()
+	_hide_rest_overlays()
 
 
 func _save_game() -> void:
@@ -469,9 +565,32 @@ func _begin_chapter() -> void:
 	title_label.text = deploy_map["title"]
 	body_label.text = ""
 	deploy_pick = ""
+	_clear_battle_log()
+	battle["deploy"] = {}
+	_preset_chapter_deploy()
 	_refresh_deploy_buttons()
 	_draw_deploy_markers()
 	_save_game()
+
+
+func _preset_chapter_deploy() -> void:
+	if chapter != 2:
+		return
+	battle["deploy"] = {}
+	battle["deploy"]["G2"] = "bryon"
+	var movable: Array = ["D1", "F1", "H1", "J1"]
+	var i := 0
+	for cid in _roster_ids_for_chapter():
+		if cid == "bryon":
+			continue
+		if i >= movable.size():
+			break
+		battle["deploy"][movable[i]] = cid
+		i += 1
+
+
+func _chapter2_movable_slots() -> Array:
+	return ["D1", "F1", "H1", "J1"]
 
 
 func _refresh_deploy_buttons() -> void:
@@ -488,7 +607,6 @@ func _refresh_deploy_buttons() -> void:
 
 func _select_deploy(cid: String) -> void:
 	if chapter == 2 and cid == "bryon":
-		_log("Bryon always starts on G2.")
 		return
 	deploy_pick = cid
 	body_label.text = ""
@@ -507,22 +625,24 @@ func _auto_place() -> void:
 	if chapter == 2:
 		ids.erase("bryon")
 		battle["deploy"]["G2"] = "bryon"
+		var movable: Array = _chapter2_movable_slots()
+		var i := 0
+		for cid in ids:
+			if i >= movable.size():
+				break
+			battle["deploy"][movable[i]] = cid
+			i += 1
+		_draw_deploy_markers()
+		_refresh_deploy_buttons()
+		return
 	var slots: Array = deploy_map["slots"].values()
 	slots.sort()
 	var i := 0
 	var limit: int = int(deploy_map["party_size"])
-	if chapter == 2:
-		limit = 4
 	for cid in ids:
-		if i >= slots.size() or battle["deploy"].size() >= limit + (1 if chapter == 2 else 0):
+		if i >= slots.size() or battle["deploy"].size() >= limit:
 			break
-		var tile: String = slots[i]
-		if chapter == 2 and tile == "G2":
-			i += 1
-			if i >= slots.size():
-				break
-			tile = slots[i]
-		battle["deploy"][tile] = cid
+		battle["deploy"][slots[i]] = cid
 		i += 1
 	_draw_deploy_markers()
 	_refresh_deploy_buttons()
@@ -534,7 +654,14 @@ func _draw_deploy_markers() -> void:
 		var cid: String = battle["deploy"][slot_tile]
 		var u := Catalog.make_unit_from_character(roster[cid])
 		u["pos"] = Maps.parse_coord(slot_tile, deploy_map["height"])
+		u["cid"] = cid
 		units.append(u)
+	for spec in deploy_map.get("enemies", []):
+		if int(spec.get("spawn", 1)) != 1:
+			continue
+		var e := Catalog.make_enemy(chapter, spec)
+		e["pos"] = Maps.parse_coord(spec["tile"], deploy_map["height"])
+		units.append(e)
 	board.units = units
 	board.queue_redraw()
 
@@ -574,7 +701,10 @@ func _on_hover(pos: Vector2i) -> void:
 		var placed := _board_unit_at(pos)
 		if not placed.is_empty():
 			hover_label.text = text + "\n" + _character_hover_text(placed)
-			_show_hover_exp(placed)
+			if placed.get("side", "") == "player":
+				_show_hover_exp(placed)
+			else:
+				_hide_hover_exp()
 			return
 	_hide_hover_exp()
 	hover_label.text = text
@@ -588,15 +718,20 @@ func _deploy_click(pos: Vector2i) -> void:
 	if tile not in slots.values():
 		_log("That tile is not a start slot.")
 		return
-	if chapter == 2 and tile == "G2":
-		_log("G2 is reserved for Bryon.")
+	if chapter == 2 and (tile == "G2" or deploy_pick == "bryon"):
+		return
+	if chapter == 2 and tile not in _chapter2_movable_slots():
 		return
 	if not battle.has("deploy"):
 		battle["deploy"] = {}
+	var occupant := str(battle["deploy"].get(tile, ""))
+	var from_tile := _slot_of(deploy_pick)
 	for existing in battle["deploy"].keys():
 		if battle["deploy"][existing] == deploy_pick:
 			battle["deploy"].erase(existing)
 	battle["deploy"][tile] = deploy_pick
+	if occupant != "" and occupant != deploy_pick and occupant != "bryon" and from_tile != "":
+		battle["deploy"][from_tile] = occupant
 	var max_party: int = int(deploy_map["party_size"])
 	if battle["deploy"].size() > max_party:
 		battle["deploy"].erase(tile)
@@ -1324,6 +1459,8 @@ func _begin_combat_seq(actor: Dictionary, target: Dictionary, result: Dictionary
 func _player_attack(actor: Dictionary, target: Dictionary, spell: Dictionary = {}) -> void:
 	move_undo = {}
 	_hide_action_popup()
+	if spell.is_empty() and "magic_spear" in actor.get("known_spells", []) and str(actor.get("school", "")) == "":
+		spell = Catalog.spells["magic_spear"]
 	var opts := _attack_opts(actor, target, false, spell)
 	var result := Combat.resolve_attack(actor, target, opts)
 	_log(result["log"])
@@ -1875,12 +2012,29 @@ func _show_level_up(unit: Dictionary) -> void:
 		if not _headless():
 			await get_tree().create_timer(0.45).timeout
 	_log("%s reached level %d." % [unit["name"], unit["level"]])
+	_grant_school_point(unit)
 	if not _headless():
 		await get_tree().create_timer(0.4).timeout
 	level_panel.visible = false
 	if mode == "battle":
 		side_box.visible = true
 	level_busy = false
+
+
+func _grant_school_point(unit: Dictionary) -> void:
+	if str(unit.get("class", "")) != "sorcerer":
+		return
+	if int(unit.get("level", 1)) < 3:
+		return
+	if str(unit.get("school", "")) != "":
+		return
+	if bool(unit.get("school_point_granted", false)):
+		return
+	unit["school_points"] = int(unit.get("school_points", 0)) + 1
+	unit["school_point_granted"] = true
+	if unit.has("cid") and roster.has(unit["cid"]):
+		roster[unit["cid"]]["school_points"] = unit["school_points"]
+		roster[unit["cid"]]["school_point_granted"] = true
 
 
 func _sync_roster_unit(unit: Dictionary) -> void:
@@ -1895,6 +2049,8 @@ func _sync_roster_unit(unit: Dictionary) -> void:
 	data["gear"] = unit["gear"]
 	data["known_spells"] = unit.get("known_spells", [])
 	data["school"] = unit.get("school", "")
+	data["school_points"] = int(unit.get("school_points", data.get("school_points", 0)))
+	data["school_point_granted"] = bool(unit.get("school_point_granted", data.get("school_point_granted", false)))
 	data["promotions"] = unit.get("promotions", 0)
 	data["essence_owned"] = unit.get("essence_owned", [])
 	data["essence_equipped"] = unit.get("essence_equipped", [])
@@ -2076,6 +2232,51 @@ func _after_reward() -> void:
 		_show_story("ending", _show_title)
 
 
+func _hide_rest_overlays() -> void:
+	if wallet_panel:
+		wallet_panel.visible = false
+	if rest_center:
+		rest_center.visible = false
+	if shop_center:
+		shop_center.visible = false
+	inventory_pick = ""
+	inventory_mode = ""
+	school_pick = ""
+
+
+func _refresh_wallet() -> void:
+	if wallet_label:
+		wallet_label.text = "GAEL %d\nPotions %d" % [gael, potions]
+	if wallet_panel:
+		wallet_panel.visible = true
+
+
+func _gray_button(text: String, cb: Callable = Callable(), clickable: bool = false) -> Button:
+	var button := Button.new()
+	button.text = text
+	button.custom_minimum_size = Vector2(160, 40)
+	var style := _frame_style(Color(0.28, 0.29, 0.32), Color(0.62, 0.64, 0.7))
+	button.add_theme_stylebox_override("normal", style)
+	button.add_theme_stylebox_override("hover", style)
+	button.add_theme_stylebox_override("pressed", style)
+	button.add_theme_stylebox_override("disabled", style)
+	button.add_theme_color_override("font_color", Color(0.78, 0.8, 0.84))
+	button.add_theme_color_override("font_disabled_color", Color(0.7, 0.72, 0.76))
+	if clickable and cb.is_valid():
+		button.pressed.connect(cb)
+	else:
+		button.disabled = true
+	return button
+
+
+func _clear_container(box: Node) -> void:
+	if box == null:
+		return
+	for child in box.get_children():
+		box.remove_child(child)
+		child.queue_free()
+
+
 func _open_rest() -> void:
 	mode = "rest"
 	_show_play_ui()
@@ -2083,16 +2284,14 @@ func _open_rest() -> void:
 	if chapter == 4 and not roster.has("norton"):
 		roster["norton"] = Catalog.character_template("norton")
 	for cid in roster:
-		var data: Dictionary = roster[cid]
-		# STUB: rest recovery is unset. This demo restores HP to max.
-		pass
+		_grant_school_point(roster[cid])
 	title_label.text = "Rest station"
-	var recruit_state := "Recruitment is grayed out."
-	if chapter == 3 and not recruited:
-		recruit_state = "Recruitment is on. Falcon is meeting friends at the tavern. Choose one of three recruits, each for 1000 gael."
-	body_label.text = "Rest after chapter %d. Gael: %d. Potions: %d.\n%s\nShop: %s\nEssence unlocks at the rest station after the requirement is met. First promotion is level 6.\nSTUB: rest restores HP, because recovery is unset." % [
-		chapter, gael, potions, recruit_state, "open" if chapter >= 3 else "closed until Falcon joins after chapter 3"
-	]
+	body_label.text = ""
+	_clear_battle_log()
+	board.visible = false
+	side_box.visible = false
+	_hide_hover_exp()
+	_refresh_wallet()
 	_clear_buttons()
 	_btn("Party", _show_party)
 	if chapter == 3 and not recruited:
@@ -2101,30 +2300,34 @@ func _open_rest() -> void:
 		_btn("Recruit Ignar (1000)", func(): _try_recruit("ignar"))
 		_btn("Recruit no one", func(): _skip_recruit())
 	else:
-		var gray := Button.new()
-		gray.text = "Recruitment"
-		gray.disabled = true
-		button_box.add_child(gray)
+		button_box.add_child(_gray_button("Recruitment"))
 	if chapter >= 3:
 		_btn("Shop", _open_shop)
+	else:
+		button_box.add_child(_gray_button("Shop"))
 	if pending_elixir:
 		_btn("Use Elixir of Power", _use_elixir)
 	_btn("Equip inventory", _equip_menu)
 	_btn("School / promotion", _growth_menu)
-	_btn("Essence", _essence_menu)
+	button_box.add_child(_gray_button("Essence"))
 	_btn("Next chapter", _leave_rest)
 	_save_game()
 
 
 func _show_party() -> void:
-	var lines: Array = []
+	body_label.text = ""
+	rest_center.visible = true
+	_clear_container(rest_party_row)
+	_clear_container(rest_action_row)
+	_clear_container(rest_list)
+	rest_hover.text = ""
+	rest_exp_bar.visible = false
 	for cid in roster:
-		var d: Dictionary = roster[cid]
-		var s: Array = d["stats"]
-		lines.append("%s Lv%d HP %d STR %d TAL %d AGI %d INT %d DEF %d WIL %d INS %d EXP %d" % [
-			d["name"], d["level"], s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7], d.get("exp", 0)
-		])
-	body_label.text = "\n".join(lines)
+		rest_party_row.add_child(_profile_frame(cid, false, _show_rest_stats.bind(cid)))
+	var back := Button.new()
+	back.text = "Back"
+	back.pressed.connect(_open_rest)
+	rest_action_row.add_child(back)
 
 
 func _try_recruit(id: String) -> void:
@@ -2147,13 +2350,29 @@ func _skip_recruit() -> void:
 
 
 func _open_shop() -> void:
+	if chapter < 3:
+		return
 	mode = "shop"
 	title_label.text = "Falcon's shop"
-	body_label.text = "Squire grade is available after chapter 3. Potion restores 10 HP and costs 100 gael. Other shop prices are unset.\nGael: %d" % gael
+	body_label.text = ""
+	board.visible = false
+	side_box.visible = false
+	rest_center.visible = false
+	_refresh_wallet()
+	shop_center.visible = true
+	_clear_container(shop_stack)
+	shop_stack.add_child(shop_body)
+	shop_body.text = "Squire grade is available after chapter 3. Potion restores 10 HP and costs 100 GAEL. Other shop prices are unset."
+	var buy := Button.new()
+	buy.text = "Buy potion (100 GAEL)"
+	buy.pressed.connect(_buy_potion)
+	shop_stack.add_child(buy)
+	var unset := Button.new()
+	unset.text = "Squire gear prices unset"
+	unset.pressed.connect(func(): _log("Squire shop prices are unset."))
+	shop_stack.add_child(unset)
+	shop_stack.add_child(_gray_button("Close", _open_rest, true))
 	_clear_buttons()
-	_btn("Buy potion (100 gael)", _buy_potion)
-	_btn("Squire gear prices unset", func(): _log("Squire shop prices are unset."))
-	_btn("Back to rest", _open_rest)
 
 
 func _buy_potion() -> void:
@@ -2182,53 +2401,257 @@ func _apply_elixir(cid: String, idx: int) -> void:
 	_open_rest()
 
 
+func _profile_frame(cid: String, gray: bool, on_press: Callable) -> PanelContainer:
+	var frame := PanelContainer.new()
+	frame.custom_minimum_size = Vector2(96, 96)
+	var border := Color(0.45, 0.47, 0.52) if gray else Color(0.78, 0.8, 0.86)
+	var bg := Color(0.16, 0.17, 0.2) if gray else Color(0.14, 0.16, 0.22)
+	frame.add_theme_stylebox_override("panel", _frame_style(bg, border))
+	var button := Button.new()
+	button.text = str(roster[cid]["name"])
+	button.custom_minimum_size = Vector2(88, 88)
+	button.disabled = gray
+	if not gray:
+		button.pressed.connect(on_press)
+	button.mouse_entered.connect(_show_rest_stats.bind(cid))
+	frame.add_child(button)
+	return frame
+
+
+func _show_rest_stats(cid: String) -> void:
+	if not roster.has(cid):
+		return
+	var unit := Catalog.make_unit_from_character(roster[cid])
+	rest_hover.text = _character_hover_text(unit)
+	rest_exp_bar.visible = true
+	rest_exp_bar.value = mini(100, int(roster[cid].get("exp", 0)))
+
+
 func _equip_menu() -> void:
+	mode = "inventory"
 	title_label.text = "Inventory"
-	body_label.text = "Inventory: %s\nGear order is upper, lower, accessory or helmet. Click a piece to give it to the first matching class member with an empty slot. Equip rules beyond that are a stub." % str(inventory)
+	body_label.text = ""
+	board.visible = false
+	side_box.visible = false
+	shop_center.visible = false
+	_refresh_wallet()
+	rest_center.visible = true
+	inventory_pick = ""
+	inventory_mode = ""
+	_draw_inventory_panel()
 	_clear_buttons()
-	for item in inventory:
-		_btn(str(item), _equip_item.bind(item))
 	_btn("Back", _open_rest)
+
+
+func _draw_inventory_panel() -> void:
+	_clear_container(rest_party_row)
+	_clear_container(rest_action_row)
+	_clear_container(rest_list)
+	rest_hover.text = ""
+	rest_exp_bar.visible = false
+	for cid in _roster_ids_for_chapter():
+		if not roster.has(cid):
+			continue
+		rest_party_row.add_child(_profile_frame(cid, false, _pick_inventory_character.bind(cid)))
+	if inventory_pick != "":
+		_show_rest_stats(inventory_pick)
+		var equip_btn := Button.new()
+		equip_btn.text = "Equip"
+		equip_btn.pressed.connect(_show_equip_list)
+		rest_action_row.add_child(equip_btn)
+		var unequip_btn := Button.new()
+		unequip_btn.text = "Unequip"
+		unequip_btn.pressed.connect(_show_unequip_list)
+		rest_action_row.add_child(unequip_btn)
+	if inventory_mode == "equip":
+		_fill_equip_list()
+	elif inventory_mode == "unequip":
+		_fill_unequip_list()
+
+
+func _pick_inventory_character(cid: String) -> void:
+	inventory_pick = cid
+	inventory_mode = ""
+	_draw_inventory_panel()
+
+
+func _show_equip_list() -> void:
+	if inventory_pick == "":
+		return
+	inventory_mode = "equip"
+	_draw_inventory_panel()
+
+
+func _show_unequip_list() -> void:
+	if inventory_pick == "":
+		return
+	inventory_mode = "unequip"
+	_draw_inventory_panel()
+
+
+func _item_label(item_id: String) -> String:
+	if Catalog.weapons.has(item_id):
+		return str(Catalog.weapons[item_id]["name"])
+	if Catalog.armor.has(item_id):
+		return str(Catalog.armor[item_id]["name"])
+	return item_id
+
+
+func _fill_equip_list() -> void:
+	var unit := Catalog.make_unit_from_character(roster[inventory_pick])
+	var shown := false
+	for item in inventory:
+		var item_id := str(item)
+		var can := false
+		if Catalog.weapons.has(item_id):
+			can = Catalog.can_equip_weapon(unit, item_id)
+		elif Catalog.armor.has(item_id):
+			can = Catalog.can_equip_piece(unit, item_id)
+		if not can:
+			continue
+		shown = true
+		var button := Button.new()
+		button.text = _item_label(item_id)
+		button.pressed.connect(_equip_item.bind(item_id))
+		rest_list.add_child(button)
+	if not shown:
+		var empty := Label.new()
+		empty.text = "No vacant gear or weapons."
+		empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		rest_list.add_child(empty)
+
+
+func _fill_unequip_list() -> void:
+	var data: Dictionary = roster[inventory_pick]
+	var worn: Array = []
+	if str(data.get("weapon", "")) != "":
+		worn.append(str(data["weapon"]))
+	for piece in data.get("gear", []):
+		if str(piece) != "":
+			worn.append(str(piece))
+	if worn.is_empty():
+		var empty := Label.new()
+		empty.text = "No gear is worn."
+		empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		rest_list.add_child(empty)
+		return
+	for item_id in worn:
+		var button := Button.new()
+		button.text = _item_label(item_id)
+		button.pressed.connect(_unequip_item.bind(item_id))
+		rest_list.add_child(button)
 
 
 func _equip_item(item: String) -> void:
+	if inventory_pick == "" or not roster.has(inventory_pick):
+		return
+	var data: Dictionary = roster[inventory_pick]
+	var unit := Catalog.make_unit_from_character(data)
 	if Catalog.weapons.has(item):
-		for cid in roster:
-			roster[cid]["weapon"] = item
-			inventory.erase(item)
-			_log("%s equipped %s. STUB: weapon assignment UI is simplified." % [roster[cid]["name"], item])
-			_equip_menu()
+		if not Catalog.can_equip_weapon(unit, item):
 			return
-	if Catalog.armor.has(item):
+		var old := str(data.get("weapon", ""))
+		data["weapon"] = item
+		inventory.erase(item)
+		if old != "":
+			inventory.append(old)
+		_log("%s equipped %s." % [data["name"], _item_label(item)])
+	elif Catalog.armor.has(item):
+		if not Catalog.can_equip_piece(unit, item):
+			return
 		var slot: String = Catalog.armor[item]["slot"]
 		var idx := 0 if slot == "upper" else (1 if slot == "lower" else 2)
-		for cid in roster:
-			var gear: Array = roster[cid]["gear"]
-			if gear[idx] == "":
-				gear[idx] = item
-				inventory.erase(item)
-				_log("%s equipped %s." % [roster[cid]["name"], item])
-				_equip_menu()
-				return
-		_log("No empty matching slot. STUB equip rules.")
-	_equip_menu()
+		var gear: Array = data["gear"]
+		var old_piece := str(gear[idx])
+		gear[idx] = item
+		inventory.erase(item)
+		if old_piece != "":
+			inventory.append(old_piece)
+		_log("%s equipped %s." % [data["name"], _item_label(item)])
+	inventory_mode = "equip"
+	_draw_inventory_panel()
+	_save_game()
+
+
+func _unequip_item(item: String) -> void:
+	if inventory_pick == "" or not roster.has(inventory_pick):
+		return
+	var data: Dictionary = roster[inventory_pick]
+	if str(data.get("weapon", "")) == item:
+		data["weapon"] = ""
+		inventory.append(item)
+		_log("%s unequipped %s." % [data["name"], _item_label(item)])
+	else:
+		var gear: Array = data["gear"]
+		for i in gear.size():
+			if str(gear[i]) == item:
+				gear[i] = ""
+				inventory.append(item)
+				_log("%s unequipped %s." % [data["name"], _item_label(item)])
+				break
+	inventory_mode = "unequip"
+	_draw_inventory_panel()
+	_save_game()
 
 
 func _growth_menu() -> void:
+	mode = "school"
 	title_label.text = "School and promotion"
-	body_label.text = "Resa chooses one school at level 3. First promotion unlocks at level 6. Light promotes at 10. Second promotion is level 20."
+	body_label.text = "Sorcerer can choose a school at level 3."
+	board.visible = false
+	side_box.visible = false
+	shop_center.visible = false
+	_refresh_wallet()
+	rest_center.visible = true
+	school_pick = ""
+	_draw_school_panel()
 	_clear_buttons()
-	if roster.has("resa") and int(roster["resa"]["level"]) >= 3 and roster["resa"].get("school", "") == "":
-		for school in ["Water", "Fire", "Wind", "Earth", "Light", "Dark"]:
-			_btn("Resa: " + school, _choose_school.bind(school))
-	for cid in roster:
-		if int(roster[cid]["level"]) >= 6 and int(roster[cid].get("promotions", 0)) == 0:
-			_btn("Promote " + roster[cid]["name"], _promote.bind(cid))
 	_btn("Back", _open_rest)
 
 
-func _choose_school(school: String) -> void:
-	roster["resa"]["school"] = school
+func _draw_school_panel() -> void:
+	_clear_container(rest_party_row)
+	_clear_container(rest_action_row)
+	_clear_container(rest_list)
+	rest_hover.text = ""
+	rest_exp_bar.visible = false
+	for cid in roster:
+		var sorcerer: bool = str(roster[cid].get("class", "")) == "sorcerer"
+		rest_party_row.add_child(_profile_frame(cid, not sorcerer, _pick_school_character.bind(cid)))
+	if school_pick != "":
+		_show_rest_stats(school_pick)
+		var data: Dictionary = roster[school_pick]
+		if int(data.get("level", 1)) >= 3 and str(data.get("school", "")) == "" and int(data.get("school_points", 0)) > 0:
+			for school in ["Water", "Fire", "Wind", "Earth", "Light", "Dark"]:
+				var button := Button.new()
+				button.text = school
+				button.pressed.connect(_choose_school.bind(school_pick, school))
+				rest_list.add_child(button)
+		if int(data.get("level", 1)) >= 6 and int(data.get("promotions", 0)) == 0:
+			var promote := Button.new()
+			promote.text = "Promote " + str(data["name"])
+			promote.pressed.connect(_promote.bind(school_pick))
+			rest_list.add_child(promote)
+
+
+func _pick_school_character(cid: String) -> void:
+	if str(roster[cid].get("class", "")) != "sorcerer":
+		return
+	school_pick = cid
+	_grant_school_point(roster[cid])
+	_draw_school_panel()
+
+
+func _choose_school(cid: String, school: String) -> void:
+	if not roster.has(cid):
+		return
+	var data: Dictionary = roster[cid]
+	if int(data.get("level", 1)) < 3 or str(data.get("school", "")) != "":
+		return
+	if int(data.get("school_points", 0)) <= 0:
+		return
+	data["school"] = school
+	data["school_points"] = int(data["school_points"]) - 1
 	var school_spells := {
 		"Water": "water_splash",
 		"Fire": "flicker",
@@ -2238,12 +2661,14 @@ func _choose_school(school: String) -> void:
 		"Dark": "cauldron",
 	}
 	var spell: String = school_spells[school]
-	if spell not in roster["resa"]["known_spells"]:
-		roster["resa"]["known_spells"].append(spell)
-	if school == "Light" and "light_coat" not in roster["resa"]["known_spells"]:
-		roster["resa"]["known_spells"].append("light_coat")
-	_log("Resa chose %s. Basic school spell power other than Blind and Cauldron is a stub." % school)
-	_growth_menu()
+	if spell not in data["known_spells"]:
+		data["known_spells"].append(spell)
+	if school == "Light" and "light_coat" not in data["known_spells"]:
+		data["known_spells"].append("light_coat")
+	_log("%s chose %s." % [data["name"], school])
+	school_pick = cid
+	_draw_school_panel()
+	_save_game()
 
 
 func _promote(cid: String) -> void:
@@ -2268,16 +2693,12 @@ func _promote(cid: String) -> void:
 	if d["name"] in ["Bryon", "Rossven"]:
 		d["stats"][0] = int(d["stats"][0]) + 3
 	_log("%s promoted. STUB: the demo applies the first listed promotion route for that class. Full route choice is not built as a separate menu." % d["name"])
-	_growth_menu()
+	school_pick = cid
+	_draw_school_panel()
 
 
 func _essence_menu() -> void:
-	title_label.text = "Essence"
-	body_label.text = "After fulfilling a requirement, unlock an Essence here for gael. Criteria tracking in this demo is partial and labeled STUB. Equip after first promotion."
-	_clear_buttons()
-	for ess in Catalog.essence:
-		_btn("%s (%d)" % [ess["name"], ess["cost"]], _unlock_essence.bind(ess))
-	_btn("Back", _open_rest)
+	return
 
 
 func _unlock_essence(ess: Dictionary) -> void:

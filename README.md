@@ -13,9 +13,9 @@ A playable 2D Godot 4 tactics demo of episode 1. Placeholder tiles and letter ma
 1. The title screen shows **Chaotic Iris**, then **Start game**, **Load game**, and **Exit game**. Load game restores the last save. If there is no save, it says **No save yet.** Exit game quits.
 2. Start a new game and read the intro.
 3. After the intro, the choice reads **Would you**. **Stay in the dark** brings Feil. **Rush in and fight** brings Hectarra. The one not chosen never appears.
-4. Place the party: click a name, then a numbered start slot. **Auto-place** is available.
+4. Place the party: click a name, then a numbered start slot. **Auto-place** is available. Starting enemies stay visible on their tiles while the party is placed. Chapter 2 starts with the party already on D1, F1, H1, and J1. Bryon starts on G2, and that tile does not move.
 5. In battle:
-   - Click a blue unit, then a blue tile to move.
+   - Click a blue unit, then a blue tile to move. A character who has moved or finished their action is grayed out and cannot move again that turn.
    - After the move, click that unit or a nearby enemy. A popup opens beside the unit, to the right when there is room, otherwise to the left. The popup lists **Attack**, **Use skill**, **Use item**, **Defend**, and **Cancel movement**. Cancel movement undoes the move.
    - Hover a character before choosing Attack to see HP, STR, TAL, AGI, INT, DEF, WIL, INS, level, weapon, gear, raw attack, hit rate, crit rate, avoid, and an EXP bar. Raw attack is the character's own attack with gear and other bonuses, before any target defense. Magic damage dealers show magical raw attack.
    - The boss uses a gold frame and a short **BOSS** label.
@@ -28,7 +28,7 @@ A playable 2D Godot 4 tactics demo of episode 1. Placeholder tiles and letter ma
    - **End Turn** starts the enemy phase.
 6. EXP applies during the fight. When a character reaches 100 EXP, they level up immediately. A small window shows HP, STR, TAL, AGI, INT, DEF, WIL, and INS, then each boosted stat gains +1 on the right, one stat at a time. After a fight, each character's EXP bar still fills as a recap.
 7. After chapter 1, the three class prizes sit in the center of the reward screen: Squire pants on the left, Squire pauldron in the middle, and Squire sash on the right. If Hectarra joined, Squire shield is also offered. Hover a prize to see its class and the current party members who can equip it. Squire shield gives damage received −1 and Max HP +2.
-8. After a chapter, use the rest station, then continue. Recruitment is a player choice after chapter 3 and costs 1000 gael. The game saves at chapter start, fight start, and rest.
+8. After a chapter, use the rest station, then continue. The rest station shows GAEL and potions in a framed panel at the top right. The shop stays closed until after chapter 3. Essence stays grayed out. Equip inventory opens a center panel: click a character, then Equip or Unequip. School and promotion shows the party in a center panel. Non-sorcerers are grayed out. The panel reads **Sorcerer can choose a school at level 3.** Resa starts at level 1 with no school and uses Magic spear, power 1. Recruitment is a player choice after chapter 3 and costs 1000 gael. The game saves at chapter start, fight start, and rest.
 
 Tiles: `.` open, `*` tall obstacle (blocks move and sight), `#` short barricade (blocks move, shots pass). Treasures stay fixed.
 

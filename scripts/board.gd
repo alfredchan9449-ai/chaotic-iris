@@ -77,15 +77,21 @@ func _draw() -> void:
 			continue
 		var p: Vector2i = unit["pos"]
 		var center := origin + Vector2(p.x * tile_size + tile_size * 0.5, p.y * tile_size + tile_size * 0.5)
+		var spent: bool = unit["side"] == "player" and (unit.get("acted", false) or unit.get("moved", false))
 		var col := Color(0.35, 0.7, 1.0) if unit["side"] == "player" else Color(0.9, 0.35, 0.3)
 		if unit.get("boss", false):
 			col = Color(0.85, 0.2, 0.55)
 			var frame := Rect2(origin + Vector2(p.x * tile_size, p.y * tile_size), Vector2(tile_size - 1, tile_size - 1))
 			draw_rect(frame, Color(0.95, 0.78, 0.18), false, 3.0)
 			draw_string(ThemeDB.fallback_font, frame.position + Vector2(2, 11), "BOSS", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(1.0, 0.86, 0.28))
+		if spent:
+			var tile_rect := Rect2(origin + Vector2(p.x * tile_size, p.y * tile_size), Vector2(tile_size - 1, tile_size - 1))
+			draw_rect(tile_rect, Color(0.12, 0.13, 0.16, 0.45))
+			col = Color(0.48, 0.5, 0.54)
 		draw_circle(center, tile_size * 0.32, col)
 		var label := str(unit["name"]).substr(0, 1) if unit["side"] == "player" else str(unit.get("code", "?"))
-		draw_string(ThemeDB.fallback_font, center + Vector2(-6, 4), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color.WHITE)
+		var label_col := Color(0.78, 0.8, 0.84) if spent else Color.WHITE
+		draw_string(ThemeDB.fallback_font, center + Vector2(-6, 4), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, label_col)
 		var hp_w := tile_size - 8
 		var ratio := float(unit["hp"]) / float(maxi(1, unit["max_hp"]))
 		draw_rect(Rect2(origin + Vector2(p.x * tile_size + 4, p.y * tile_size + tile_size - 7), Vector2(hp_w, 4)), Color(0.1, 0.1, 0.1))
