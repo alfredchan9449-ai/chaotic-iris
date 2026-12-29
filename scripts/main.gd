@@ -36,6 +36,7 @@ var awaiting := ""
 var reward_kind := ""
 var move_undo: Dictionary = {}
 var combat_seq: Dictionary = {}
+var level_busy := false
 
 var ui_root: VBoxContainer
 var title_label: Label
@@ -51,6 +52,11 @@ var exp_box: VBoxContainer
 var level_panel: PanelContainer
 var level_label: Label
 var exp_skip := false
+var title_box: VBoxContainer
+var title_status: Label
+var action_popup: PanelContainer
+var action_popup_box: VBoxContainer
+const SAVE_PATH := "user://chaotic_iris_save.json"
 
 
 func _ready() -> void:
@@ -119,16 +125,72 @@ func _build_ui() -> void:
 	level_panel = PanelContainer.new()
 	level_panel.visible = false
 	level_panel.set_anchors_preset(PRESET_CENTER)
-	level_panel.offset_left = -180
-	level_panel.offset_top = -160
-	level_panel.offset_right = 180
-	level_panel.offset_bottom = 160
+	level_panel.offset_left = -280
+	level_panel.offset_top = -210
+	level_panel.offset_right = 280
+	level_panel.offset_bottom = 210
+	level_panel.z_index = 20
+	level_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	var level_style := StyleBoxFlat.new()
+	level_style.bg_color = Color(0.11, 0.12, 0.16, 0.97)
+	level_style.border_color = Color(0.78, 0.8, 0.86)
+	level_style.set_border_width_all(2)
+	level_style.set_content_margin_all(18)
+	level_panel.add_theme_stylebox_override("panel", level_style)
 	add_child(level_panel)
 	level_label = Label.new()
-	level_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	level_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	level_label.add_theme_font_size_override("font_size", 18)
 	level_panel.add_child(level_label)
 	button_box = HBoxContainer.new()
 	ui_root.add_child(button_box)
+	title_box = VBoxContainer.new()
+	title_box.visible = false
+	title_box.set_anchors_preset(PRESET_CENTER)
+	title_box.offset_left = -180
+	title_box.offset_top = -140
+	title_box.offset_right = 180
+	title_box.offset_bottom = 140
+	title_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	add_child(title_box)
+	var game_title := Label.new()
+	game_title.text = "Chaotic Iris"
+	game_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	game_title.add_theme_font_size_override("font_size", 48)
+	title_box.add_child(game_title)
+	var start_btn := Button.new()
+	start_btn.text = "Start game"
+	start_btn.custom_minimum_size = Vector2(220, 36)
+	start_btn.pressed.connect(_new_game)
+	title_box.add_child(start_btn)
+	var load_btn := Button.new()
+	load_btn.text = "Load game"
+	load_btn.custom_minimum_size = Vector2(220, 36)
+	load_btn.pressed.connect(_load_game)
+	title_box.add_child(load_btn)
+	var exit_btn := Button.new()
+	exit_btn.text = "Exit game"
+	exit_btn.custom_minimum_size = Vector2(220, 36)
+	exit_btn.pressed.connect(func(): get_tree().quit())
+	title_box.add_child(exit_btn)
+	title_status = Label.new()
+	title_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title_status.visible = false
+	title_box.add_child(title_status)
+	action_popup = PanelContainer.new()
+	action_popup.visible = false
+	action_popup.z_index = 15
+	action_popup.custom_minimum_size = Vector2(168, 0)
+	action_popup.mouse_filter = Control.MOUSE_FILTER_STOP
+	var popup_style := StyleBoxFlat.new()
+	popup_style.bg_color = Color(0.12, 0.13, 0.18, 0.97)
+	popup_style.border_color = Color(0.78, 0.8, 0.86)
+	popup_style.set_border_width_all(2)
+	popup_style.set_content_margin_all(8)
+	action_popup.add_theme_stylebox_override("panel", popup_style)
+	add_child(action_popup)
+	action_popup_box = VBoxContainer.new()
+	action_popup.add_child(action_popup_box)
 
 
 func _clear_buttons() -> void:
@@ -159,21 +221,112 @@ func _scroll_log_to_end() -> void:
 
 func _show_title() -> void:
 	mode = "title"
+	ui_root.visible = false
 	board.visible = false
-	side_box.visible = true
+	side_box.visible = false
 	exp_box.visible = false
 	level_panel.visible = false
-	title_label.text = "Chaotic Iris — Episode 1 demo"
-	body_label.text = "A 2D turn-based tactics demo. Open this project in Godot 4 and press Play.\nCombat formulas that the notes leave unset are labeled STUB in the battle log."
+	_hide_action_popup()
+	title_box.visible = true
+	title_status.visible = false
+	title_status.text = ""
+	title_label.text = ""
+	body_label.text = ""
 	log_label.text = ""
-	hover_label.text = "Currency is gael. Stats are HP STR TAL AGI INT DEF WIL INS."
+	hover_label.text = ""
 	_hide_hover_exp()
 	_clear_buttons()
-	_btn("New game", _new_game)
-	_btn("Quit", func(): get_tree().quit())
+
+
+func _show_play_ui() -> void:
+	ui_root.visible = true
+	title_box.visible = false
+	title_label.visible = true
+	body_label.visible = true
+	button_box.visible = true
+	_hide_action_popup()
+
+
+func _save_game() -> void:
+	if roster.is_empty():
+		return
+	var data := {
+		"chapter": chapter,
+		"gael": gael,
+		"inventory": inventory.duplicate(),
+		"roster": roster.duplicate(true),
+		"joined": joined.duplicate(),
+		"companion": companion,
+		"recruit": recruit,
+		"recruited": recruited,
+		"potions": potions,
+		"pending_elixir": pending_elixir,
+		"pending_manual": pending_manual,
+		"iris_taken": iris_taken,
+	}
+	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	if file:
+		file.store_string(JSON.stringify(data))
+
+
+func _json_int_array(values: Array) -> Array:
+	var out: Array = []
+	for value in values:
+		out.append(int(value))
+	return out
+
+
+func _restore_roster(data: Dictionary) -> Dictionary:
+	var out: Dictionary = {}
+	for cid in data:
+		var entry: Dictionary = data[cid]
+		if entry.has("stats"):
+			entry["stats"] = _json_int_array(entry["stats"])
+		if entry.has("growth"):
+			entry["growth"] = _json_int_array(entry["growth"])
+		entry["level"] = int(entry.get("level", 1))
+		entry["exp"] = int(entry.get("exp", 0))
+		entry["move"] = int(entry.get("move", 4))
+		entry["promotions"] = int(entry.get("promotions", 0))
+		out[str(cid)] = entry
+	return out
+
+
+func _load_game() -> void:
+	if not FileAccess.file_exists(SAVE_PATH):
+		title_status.visible = true
+		title_status.text = "No save yet."
+		return
+	var file := FileAccess.open(SAVE_PATH, FileAccess.READ)
+	if file == null:
+		title_status.visible = true
+		title_status.text = "No save yet."
+		return
+	var parsed: Variant = JSON.parse_string(file.get_as_text())
+	if typeof(parsed) != TYPE_DICTIONARY:
+		title_status.visible = true
+		title_status.text = "No save yet."
+		return
+	var data: Dictionary = parsed
+	chapter = int(data.get("chapter", 1))
+	gael = int(data.get("gael", 0))
+	inventory = data.get("inventory", [])
+	roster = _restore_roster(data.get("roster", {}))
+	joined = data.get("joined", [])
+	companion = str(data.get("companion", ""))
+	recruit = str(data.get("recruit", ""))
+	recruited = bool(data.get("recruited", false))
+	potions = int(data.get("potions", 0))
+	pending_elixir = bool(data.get("pending_elixir", false))
+	pending_manual = bool(data.get("pending_manual", false))
+	iris_taken = bool(data.get("iris_taken", false))
+	log_lines = []
+	_show_play_ui()
+	_begin_chapter()
 
 
 func _new_game() -> void:
+	_show_play_ui()
 	chapter = 1
 	gael = 0
 	inventory = []
@@ -192,7 +345,9 @@ func _new_game() -> void:
 
 func _show_story(key: String, next: Callable) -> void:
 	mode = "story"
+	_show_play_ui()
 	board.visible = false
+	side_box.visible = false
 	title_label.text = "Story"
 	body_label.text = STORY[key]
 	_clear_buttons()
@@ -201,6 +356,7 @@ func _show_story(key: String, next: Callable) -> void:
 
 func _ask_companion() -> void:
 	mode = "choice"
+	_show_play_ui()
 	title_label.text = "Would you"
 	body_label.text = STORY["ch1_choice"]
 	_clear_buttons()
@@ -246,6 +402,7 @@ func _ensure_joins() -> void:
 
 
 func _begin_chapter() -> void:
+	_show_play_ui()
 	_ensure_joins()
 	deploy_map = Maps.chapter(chapter)
 	mode = "deploy"
@@ -261,15 +418,11 @@ func _begin_chapter() -> void:
 	for slot_id in deploy_map["slots"]:
 		board.slot_marks[Maps.parse_coord(deploy_map["slots"][slot_id], deploy_map["height"])] = slot_id
 	title_label.text = deploy_map["title"]
-	var note := str(deploy_map.get("note", ""))
-	body_label.text = "Place the party on numbered slots. Click a name, then a slot.\n" + note
-	if chapter == 3:
-		body_label.text += "\nChapter 3 places four members on any of the six slots."
-	if chapter >= 4:
-		body_label.text += "\nFrom chapter 4 the player chooses composition. Maximum party size is 5."
+	body_label.text = ""
 	deploy_pick = ""
 	_refresh_deploy_buttons()
 	_draw_deploy_markers()
+	_save_game()
 
 
 func _refresh_deploy_buttons() -> void:
@@ -289,7 +442,7 @@ func _select_deploy(cid: String) -> void:
 		_log("Bryon always starts on G2.")
 		return
 	deploy_pick = cid
-	body_label.text = "Place %s on a numbered slot." % roster[cid]["name"]
+	body_label.text = ""
 
 
 func _slot_of(cid: String) -> String:
@@ -345,6 +498,8 @@ func _on_tile(pos: Vector2i) -> void:
 
 
 func _on_hover(pos: Vector2i) -> void:
+	if level_busy:
+		return
 	if pos.x < 0 or deploy_map.is_empty():
 		_hide_hover_exp()
 		return
@@ -358,7 +513,7 @@ func _on_hover(pos: Vector2i) -> void:
 			return
 		var actor := _unit_by_id(selected_id) if selected_id != "" else {}
 		var hovered := _unit_at(pos)
-		if not actor.is_empty() and not hovered.is_empty() and hovered["side"] == "enemy" and board.attackable.has(pos):
+		if awaiting == "attack" and not actor.is_empty() and not hovered.is_empty() and hovered["side"] == "enemy" and board.attackable.has(pos):
 			hover_label.text = _attack_hover_text(actor, hovered)
 			_hide_hover_exp()
 			return
@@ -432,6 +587,8 @@ func _setup_battle() -> void:
 		u["exp"] = int(roster[cid].get("exp", 0))
 		u["level"] = int(roster[cid].get("level", u["level"]))
 		u["fight_exp"] = 0
+		u["fight_start_exp"] = int(u["exp"])
+		u["fight_start_level"] = int(u["level"])
 		units.append(u)
 	var pending: Array = []
 	for spec in deploy_map["enemies"]:
@@ -457,32 +614,20 @@ func _setup_battle() -> void:
 	board.reachable = {}
 	board.attackable = {}
 	title_label.text = deploy_map["title"] + "  Turn 1"
-	body_label.text = "Click a blue unit, then a blue tile to move. After moving, choose Attack, Use skill, Use item, or Defend. Right click cancels the movement."
-	_log("Fight start. " + Combat.STUB_NOTE)
-	if deploy_map.has("note"):
-		_log(str(deploy_map["note"]))
+	body_label.text = ""
+	_hide_action_popup()
 	_refresh_battle_buttons()
 	board.queue_redraw()
+	_save_game()
 
 
 func _refresh_battle_buttons() -> void:
 	_clear_buttons()
+	if level_busy:
+		return
 	if not combat_seq.is_empty():
 		_btn("Continue", _continue_combat)
 		return
-	if selected_id != "":
-		if awaiting == "skills":
-			_skill_menu_buttons()
-		elif awaiting == "items":
-			_btn("Potion (%d)" % potions, _use_potion)
-			_btn("Back", _show_action_window)
-		else:
-			_btn("Attack", _begin_attack)
-			_btn("Use skill", _begin_skill_menu)
-			_btn("Use item", _begin_item_menu)
-			_btn("Defend", _defend_unit)
-			if not move_undo.is_empty():
-				_btn("Cancel move", _cancel_movement)
 	_btn("End Turn", _end_player_turn)
 	_btn("Surrender fight", _lose_fight)
 
@@ -512,9 +657,12 @@ func _character_hover_text(unit: Dictionary) -> String:
 	var upper := _gear_piece_name(str(gear[0]) if gear.size() > 0 else "")
 	var lower := _gear_piece_name(str(gear[1]) if gear.size() > 1 else "")
 	var third := _gear_piece_name(str(gear[2]) if gear.size() > 2 else "")
-	return "%s  HP %d/%d\nSTR %d TAL %d AGI %d INT %d\nDEF %d WIL %d INS %d  Lv %d\nWeapon %s\nGear %s / %s / %s" % [
+	var magic := Combat.is_magic_attack(unit)
+	var attack_label := "Magic attack" if magic else "Attack"
+	return "%s  HP %d/%d\nSTR %d TAL %d AGI %d INT %d\nDEF %d WIL %d INS %d  Lv %d\nWeapon %s\nGear %s / %s / %s\n%s %d\nHit %d%%\nCrit %d%%\nAvoid %d" % [
 		unit["name"], unit["hp"], unit["max_hp"], unit["str"], unit["tal"], unit["agi"], unit["int"], unit["def"], unit["wil"], unit["ins"], unit["level"],
-		Catalog.weapon_of(unit)["name"], upper, lower, third
+		Catalog.weapon_of(unit)["name"], upper, lower, third,
+		attack_label, Combat.raw_attack(unit), Combat.own_hit_rate(unit), Combat.crit_chance(unit), Combat.avoid_rate(unit)
 	]
 
 
@@ -532,11 +680,10 @@ func _show_hover_exp(unit: Dictionary) -> void:
 		return
 	var stored := int(unit.get("exp", 0))
 	var pending := int(unit.get("fight_exp", 0))
-	var shown := stored + pending
 	hover_exp_label.visible = true
 	hover_exp_bar.visible = true
 	hover_exp_bar.max_value = 100
-	hover_exp_bar.value = mini(100, shown)
+	hover_exp_bar.value = mini(100, stored)
 	if pending > 0:
 		hover_exp_label.text = "EXP %d/100  +%d this fight" % [stored, pending]
 	else:
@@ -566,13 +713,15 @@ func _in_bounds(pos: Vector2i) -> bool:
 func _on_right_click(_pos: Vector2i) -> void:
 	if mode != "battle" or battle.get("phase", "") != "player":
 		return
-	if not combat_seq.is_empty():
+	if level_busy or not combat_seq.is_empty():
 		return
 	if not move_undo.is_empty():
 		_cancel_movement()
 		return
-	if awaiting in ["heal", "spell", "attack", "skills", "items"]:
-		_show_action_window()
+	if awaiting in ["heal", "spell", "attack", "skills", "items"] or action_popup.visible:
+		_hide_action_popup()
+		awaiting = ""
+		_refresh_battle_buttons()
 		return
 	if selected_id != "":
 		selected_id = ""
@@ -580,13 +729,13 @@ func _on_right_click(_pos: Vector2i) -> void:
 		board.reachable = {}
 		board.attackable = {}
 		board.queue_redraw()
-		body_label.text = "Click a blue unit, then a blue tile to move. After moving, choose Attack, Use skill, Use item, or Defend. Right click cancels the movement."
+		body_label.text = ""
 
 
 func _battle_click(pos: Vector2i) -> void:
 	if battle.get("phase", "") != "player":
 		return
-	if not combat_seq.is_empty():
+	if level_busy or not combat_seq.is_empty():
 		return
 	var clicked := _unit_at(pos)
 	if awaiting == "heal":
@@ -604,23 +753,25 @@ func _battle_click(pos: Vector2i) -> void:
 		return
 	if awaiting == "attack":
 		if board.attackable.has(pos) and not clicked.is_empty() and clicked["side"] == "enemy":
+			_hide_action_popup()
 			_player_attack(actor, clicked)
 			return
-		_log("Left click an attackable enemy, or right click to go back.")
 		return
 	if not clicked.is_empty() and clicked["side"] == "player" and not clicked.get("acted", false) and move_undo.is_empty():
 		_select_unit(clicked)
 		return
-	if board.attackable.has(pos) and not clicked.is_empty() and clicked["side"] == "enemy":
-		_player_attack(actor, clicked)
-		return
+	if not clicked.is_empty() and clicked["side"] == "enemy":
+		_recompute_ranges(actor)
+		if board.attackable.has(pos):
+			_open_action_popup(actor, clicked)
+			return
 	if board.reachable.has(pos) and clicked.is_empty() and not actor.get("moved", false):
 		_move_unit(actor, pos)
 		return
-	if clicked.is_empty() and pos == actor["pos"]:
-		_show_action_window()
+	if (clicked.is_empty() and pos == actor["pos"]) or (not clicked.is_empty() and clicked["id"] == actor["id"]):
+		_open_action_popup(actor)
 		return
-	_log("Move, then choose Attack, Use skill, Use item, or Defend. Right click cancels the movement.")
+	return
 
 
 func _show_unit_panel(unit: Dictionary) -> void:
@@ -637,10 +788,11 @@ func _select_unit(unit: Dictionary) -> void:
 	selected_id = unit["id"]
 	move_undo = {}
 	awaiting = ""
+	_hide_action_popup()
 	board.selected = unit["pos"]
 	_recompute_ranges(unit)
 	_show_unit_panel(unit)
-	_show_action_window()
+	_refresh_battle_buttons()
 	board.queue_redraw()
 
 
@@ -649,10 +801,117 @@ func _show_action_window() -> void:
 	var actor := _unit_by_id(selected_id)
 	if actor.is_empty():
 		return
-	body_label.text = "%s  HP %d/%d\nAttack, Use skill, Use item, or Defend. Right click cancels the movement." % [
-		actor["name"], actor["hp"], actor["max_hp"]
-	]
+	_open_action_popup(actor)
+
+
+func _clear_popup_buttons() -> void:
+	for child in action_popup_box.get_children():
+		child.queue_free()
+
+
+func _popup_btn(text: String, cb: Callable) -> void:
+	var button := Button.new()
+	button.text = text
+	button.pressed.connect(cb)
+	action_popup_box.add_child(button)
+
+
+func _hide_action_popup() -> void:
+	if action_popup:
+		action_popup.visible = false
+	if action_popup_box:
+		_clear_popup_buttons()
+
+
+func _open_action_popup(actor: Dictionary, anchor: Dictionary = {}) -> void:
+	if actor.is_empty():
+		return
+	awaiting = ""
+	_clear_popup_buttons()
+	_popup_btn("Attack", _begin_attack)
+	_popup_btn("Use skill", _begin_skill_menu)
+	_popup_btn("Use item", _begin_item_menu)
+	_popup_btn("Defend", _defend_unit)
+	if not move_undo.is_empty():
+		_popup_btn("Cancel movement", _cancel_movement)
+	action_popup.visible = true
+	_place_action_popup(actor, anchor)
 	_refresh_battle_buttons()
+
+
+func _popup_covers_unit(popup: Rect2, unit: Dictionary, origin: Vector2, tile: float) -> bool:
+	var p: Vector2i = unit["pos"]
+	var unit_rect := Rect2(origin + Vector2(float(p.x) * tile, float(p.y) * tile), Vector2(tile, tile))
+	return popup.intersects(unit_rect)
+
+
+func _unit_tile_rect(unit: Dictionary, origin: Vector2, tile: float) -> Rect2:
+	var p: Vector2i = unit["pos"]
+	return Rect2(origin + Vector2(float(p.x) * tile, float(p.y) * tile), Vector2(tile, tile))
+
+
+func _popup_fits_board_right(anchor: Dictionary, popup_size: Vector2, origin: Vector2, tile: float) -> bool:
+	var unit_right := origin.x + float(int(anchor["pos"].x) + 1) * tile
+	var board_right: float = origin.x + float(deploy_map.get("width", 11)) * tile
+	if side_box.visible and side_box.size.x > 8.0:
+		board_right = minf(board_right, side_box.global_position.x - 4.0)
+	return unit_right + 6.0 + popup_size.x <= board_right
+
+
+func _popup_place_for(anchor: Dictionary, popup_size: Vector2, origin: Vector2, tile: float, view: Vector2) -> Vector2:
+	var unit_rect := _unit_tile_rect(anchor, origin, tile)
+	var y := unit_rect.position.y
+	y = clampf(y, 8.0, maxf(8.0, view.y - popup_size.y - 8.0))
+	var right_x := unit_rect.end.x + 6.0
+	var left_x := unit_rect.position.x - popup_size.x - 6.0
+	if _popup_fits_board_right(anchor, popup_size, origin, tile):
+		return Vector2(right_x, y)
+	return Vector2(left_x, y)
+
+
+func _popup_covers_any_unit(popup: Rect2, origin: Vector2, tile: float) -> bool:
+	for unit in battle.get("units", []):
+		if not unit.get("alive", true):
+			continue
+		if popup.intersects(_unit_tile_rect(unit, origin, tile)):
+			return true
+	return false
+
+
+func _adjacent_enemy(actor: Dictionary) -> Dictionary:
+	var weapon: Dictionary = Catalog.weapon_of(actor)
+	for other in battle.get("units", []):
+		if other.get("side", "") != "enemy" or not other.get("alive", true):
+			continue
+		var dist := Combat.manhattan(actor["pos"], other["pos"])
+		if dist >= int(weapon["min_range"]) and dist <= int(weapon["max_range"]):
+			return other
+	return {}
+
+
+func _place_action_popup(actor: Dictionary, anchor: Dictionary = {}) -> void:
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if not action_popup.visible or actor.is_empty():
+		return
+	var tile: float = float(board.tile_size)
+	var origin: Vector2 = board.global_position + board.origin
+	var popup_size := action_popup.size
+	if popup_size.x < 8.0 or popup_size.y < 8.0:
+		popup_size = Vector2(168, 196)
+	var view := get_viewport_rect().size
+	var focus: Dictionary = anchor if not anchor.is_empty() else actor
+	var chosen := _popup_place_for(focus, popup_size, origin, tile, view)
+	var chosen_rect := Rect2(chosen, popup_size)
+	if _popup_covers_any_unit(chosen_rect, origin, tile):
+		var enemy := focus if focus.get("side", "") == "enemy" else _adjacent_enemy(actor)
+		if not enemy.is_empty():
+			var enemy_place := _popup_place_for(enemy, popup_size, origin, tile, view)
+			if not _popup_covers_any_unit(Rect2(enemy_place, popup_size), origin, tile):
+				chosen = enemy_place
+			elif _popup_fits_board_right(enemy, popup_size, origin, tile):
+				chosen = enemy_place
+	action_popup.global_position = chosen
 
 
 func _begin_attack() -> void:
@@ -661,11 +920,12 @@ func _begin_attack() -> void:
 	var actor := _unit_by_id(selected_id)
 	_recompute_ranges(actor)
 	if board.attackable.is_empty():
-		_log("No enemy is in range.")
 		_show_action_window()
 		return
 	awaiting = "attack"
-	body_label.text = "Hover an attackable enemy to see HP, Attack, Hit, and Crit. Left click the enemy to attack. Right click goes back."
+	body_label.text = ""
+	_hide_action_popup()
+	_hide_hover_exp()
 	_refresh_battle_buttons()
 
 
@@ -673,44 +933,50 @@ func _begin_skill_menu() -> void:
 	if selected_id == "":
 		return
 	awaiting = "skills"
-	body_label.text = "Choose a usable skill. Right click goes back."
+	body_label.text = ""
+	_clear_popup_buttons()
+	_skill_menu_buttons()
+	action_popup.visible = true
+	var actor := _unit_by_id(selected_id)
+	_place_action_popup(actor)
 	_refresh_battle_buttons()
 
 
 func _skill_menu_buttons() -> void:
 	var actor := _unit_by_id(selected_id)
 	var known: Array = actor.get("known_spells", [])
-	var any := false
 	if "heal" in known:
-		_btn("Heal", _begin_heal)
-		any = true
+		_popup_btn("Heal", _begin_heal)
 	for sid in known:
 		if sid == "heal":
 			continue
 		if Catalog.spells.has(sid):
-			_btn(str(Catalog.spells[sid]["name"]), _choose_skill.bind(sid))
-			any = true
-	if not any:
-		_log("%s has no usable skills." % actor["name"])
-	_btn("Back", _show_action_window)
+			_popup_btn(str(Catalog.spells[sid]["name"]), _choose_skill.bind(sid))
+	_popup_btn("Back", _show_action_window)
 
 
 func _choose_skill(sid: String) -> void:
 	var actor := _unit_by_id(selected_id)
 	actor["pending_spell"] = sid
 	awaiting = "spell"
-	_log("Click a target in range to use %s." % Catalog.spells[sid]["name"])
+	body_label.text = ""
+	_hide_action_popup()
 	_refresh_battle_buttons()
 
 
 func _begin_item_menu() -> void:
 	awaiting = "items"
-	body_label.text = "Use item. Potion restores 10 HP. Right click goes back."
+	body_label.text = ""
+	_clear_popup_buttons()
+	_popup_btn("Potion (%d)" % potions, _use_potion)
+	_popup_btn("Back", _show_action_window)
+	action_popup.visible = true
+	_place_action_popup(_unit_by_id(selected_id))
 	_refresh_battle_buttons()
 
 
 func _defend_unit() -> void:
-	if selected_id == "" or not combat_seq.is_empty():
+	if selected_id == "" or level_busy or not combat_seq.is_empty():
 		return
 	var actor := _unit_by_id(selected_id)
 	actor["defending"] = true
@@ -722,6 +988,7 @@ func _defend_unit() -> void:
 		_log(bleed)
 	selected_id = ""
 	awaiting = ""
+	_hide_action_popup()
 	board.reachable = {}
 	board.attackable = {}
 	board.queue_redraw()
@@ -831,11 +1098,10 @@ func _move_unit(unit: Dictionary, pos: Vector2i) -> void:
 	unit["facing"] = pos - from
 	unit["pos"] = pos
 	unit["moved"] = true
-	_log("%s moved to %s." % [unit["name"], Maps.tile_name(pos, deploy_map["height"])])
 	var bleed := Combat.apply_end_action_bleed(unit)
 	if bleed != "":
 		_log(bleed)
-	_try_open_tile(unit)
+	await _try_open_tile(unit)
 	_recompute_ranges(unit)
 	_show_action_window()
 	board.queue_redraw()
@@ -864,9 +1130,8 @@ func _cancel_movement() -> void:
 		log_lines = log_lines.slice(0, int(move_undo["log_size"]))
 		log_label.text = "\n".join(log_lines)
 	move_undo = {}
-	_log("%s movement cancelled." % restored["name"])
 	_select_unit(restored)
-	body_label.text = "Movement cancelled. Click a blue tile to move, then choose an action."
+	body_label.text = ""
 
 
 func _adjacent_count(unit: Dictionary, side: String) -> int:
@@ -919,7 +1184,7 @@ func _try_open_tile(unit: Dictionary) -> void:
 		if tile in battle["opened"]:
 			continue
 		battle["opened"].append(tile)
-		_grant_treasure(treasure, unit)
+		await _grant_treasure(treasure, unit)
 
 
 func _grant_treasure(treasure: Dictionary, unit: Dictionary) -> void:
@@ -944,8 +1209,7 @@ func _grant_treasure(treasure: Dictionary, unit: Dictionary) -> void:
 			inventory.append("fading_echo")
 		"martial_manual":
 			pending_manual = true
-			for note in Combat.grant_exp(unit, 100):
-				_log(note)
+			await _grant_exp_now(unit, 100)
 			_sync_roster_unit(unit)
 		"potion_chest":
 			potions += 5
@@ -955,18 +1219,34 @@ func _grant_treasure(treasure: Dictionary, unit: Dictionary) -> void:
 			_log("The Chaotic Iris is in hand.")
 
 
+func _grant_exp_now(unit: Dictionary, amount: int) -> void:
+	if unit.is_empty() or unit.get("side", "") != "player":
+		return
+	for note in Combat.grant_exp(unit, amount):
+		_log(note)
+	await _resolve_level_ups(unit)
+	_sync_roster_unit(unit)
+
+
+func _resolve_level_ups(unit: Dictionary) -> void:
+	while int(unit.get("exp", 0)) >= 100:
+		unit["exp"] = int(unit["exp"]) - 100
+		unit["level"] = int(unit["level"]) + 1
+		await _show_level_up(unit)
+		_sync_roster_unit(unit)
+		board.queue_redraw()
+
+
 func _grant_combat_exp(player: Dictionary, enemy: Dictionary, result: Dictionary) -> void:
 	if player.is_empty() or enemy.is_empty() or player.get("side", "") != "player":
 		return
 	if result.get("killed", false):
-		for note in Combat.grant_exp(player, Combat.exp_for_kill(player["level"], enemy["level"], chapter, enemy.get("boss", false))):
-			_log(note)
+		await _grant_exp_now(player, Combat.exp_for_kill(player["level"], enemy["level"], chapter, enemy.get("boss", false)))
 		if enemy.get("boss", false):
 			battle["boss_dead_turn"] = battle["turn"]
 		return
 	if result.get("hit", false):
-		for note in Combat.grant_exp(player, Combat.exp_for_hit(player["level"], enemy["level"], chapter)):
-			_log(note)
+		await _grant_exp_now(player, Combat.exp_for_hit(player["level"], enemy["level"], chapter))
 
 
 func _counter_spell(unit: Dictionary) -> Dictionary:
@@ -1000,15 +1280,18 @@ func _begin_combat_seq(actor: Dictionary, target: Dictionary, result: Dictionary
 
 func _player_attack(actor: Dictionary, target: Dictionary, spell: Dictionary = {}) -> void:
 	move_undo = {}
+	_hide_action_popup()
 	var opts := _attack_opts(actor, target, false, spell)
 	var result := Combat.resolve_attack(actor, target, opts)
 	_log(result["log"])
-	_grant_combat_exp(actor, target, result)
+	body_label.text = result["summary"]
+	hover_label.text = result["summary"]
+	await _grant_combat_exp(actor, target, result)
 	_begin_combat_seq(actor, target, result, spell, true)
 
 
 func _continue_combat() -> void:
-	if combat_seq.is_empty():
+	if level_busy or combat_seq.is_empty():
 		return
 	var actor := _unit_by_id(combat_seq["actor_id"])
 	var target := _unit_by_id(combat_seq["target_id"])
@@ -1017,10 +1300,10 @@ func _continue_combat() -> void:
 			var spell := _counter_spell(target)
 			var ret := Combat.resolve_attack(target, actor, _attack_opts(target, actor, true, spell))
 			_log(ret["log"])
+			body_label.text = ret["summary"]
+			hover_label.text = ret["summary"]
 			if target.get("side", "") == "player":
-				_grant_combat_exp(target, actor, ret)
-			if ret["killed"]:
-				_log("%s fell." % actor["name"])
+				await _grant_combat_exp(target, actor, ret)
 			combat_seq["stage"] = "counter"
 			combat_seq["summary"] = ret["summary"]
 			body_label.text = ret["summary"] + "\nContinue to finish the attack."
@@ -1070,7 +1353,7 @@ func _is_behind(attacker: Dictionary, defender: Dictionary) -> bool:
 
 
 func _wait_unit() -> void:
-	if selected_id == "" or not combat_seq.is_empty():
+	if selected_id == "" or level_busy or not combat_seq.is_empty():
 		return
 	move_undo = {}
 	var actor := _unit_by_id(selected_id)
@@ -1087,14 +1370,13 @@ func _wait_unit() -> void:
 
 func _begin_heal() -> void:
 	if selected_id == "":
-		_log("Select a sorcerer first.")
 		return
 	var actor := _unit_by_id(selected_id)
 	if "heal" not in actor.get("known_spells", []):
-		_log("%s does not know Heal." % actor["name"])
 		return
 	awaiting = "heal"
-	_log("Click an adjacent ally to heal.")
+	body_label.text = ""
+	_hide_action_popup()
 	_refresh_battle_buttons()
 
 
@@ -1102,17 +1384,14 @@ func _try_heal(target: Dictionary) -> void:
 	awaiting = ""
 	var actor := _unit_by_id(selected_id)
 	if target.is_empty() or target["side"] != "player":
-		_log("Heal needs an ally.")
 		return
 	if Combat.manhattan(actor["pos"], target["pos"]) > 1:
-		_log("Heal range is 1. That range is a stub; notes do not lock heal range.")
 		return
 	var amount := Combat.heal_amount(actor)
 	target["hp"] = mini(int(target["max_hp"]), int(target["hp"]) + amount)
-	_log("%s healed %s for %d." % [actor["name"], target["name"], amount])
+	_log("%s healed %s for %d. %s HP %d." % [actor["name"], target["name"], amount, target["name"], target["hp"]])
 	if actor["name"] == "Resa":
-		for note in Combat.grant_exp(actor, int(round(18 * 1.2))):
-			_log(note)
+		await _grant_exp_now(actor, int(round(18 * 1.2)))
 	actor["acted"] = true
 	move_undo = {}
 	selected_id = ""
@@ -1132,11 +1411,11 @@ func _begin_spell() -> void:
 		if sid != "heal":
 			attack_spells.append(sid)
 	if attack_spells.is_empty():
-		_log("%s has no attack spell yet. Resa chooses a school at level 3. Click an enemy to use the spellbook." % actor["name"])
+		body_label.text = ""
 		return
 	awaiting = "spell"
 	actor["pending_spell"] = attack_spells[0]
-	_log("Click an enemy in range to cast %s." % Catalog.spells[attack_spells[0]]["name"])
+	body_label.text = ""
 
 
 func _try_spell(pos: Vector2i, target: Dictionary) -> void:
@@ -1144,18 +1423,14 @@ func _try_spell(pos: Vector2i, target: Dictionary) -> void:
 	var actor := _unit_by_id(selected_id)
 	var sid: String = actor.get("pending_spell", "")
 	if sid == "" or target.is_empty() or target["side"] != "enemy":
-		_log("Spell needs an enemy.")
 		return
 	var spell: Dictionary = Catalog.spells[sid]
 	var dist := Combat.manhattan(actor["pos"], target["pos"])
 	if dist < 1 or dist > int(spell.get("range", 2)):
-		_log("Out of spell range.")
 		return
 	if not _has_los(actor["pos"], target["pos"]):
-		_log("A tall obstacle blocks sight.")
 		return
 	if spell.get("kind", "") == "shield":
-		_log("Light Coat is a buff. Click an ally in a later build. STUB: shield self.")
 		actor["shield"] = int(spell["power"])
 		actor["acted"] = true
 		selected_id = ""
@@ -1165,7 +1440,6 @@ func _try_spell(pos: Vector2i, target: Dictionary) -> void:
 
 func _use_potion() -> void:
 	if potions <= 0 or selected_id == "":
-		_log("Select a unit and have a potion.")
 		return
 	var actor := _unit_by_id(selected_id)
 	potions -= 1
@@ -1175,16 +1449,17 @@ func _use_potion() -> void:
 	move_undo = {}
 	selected_id = ""
 	awaiting = ""
+	_hide_action_popup()
 	board.queue_redraw()
 	_refresh_battle_buttons()
 
 
 func _end_player_turn() -> void:
-	if battle.get("phase", "") != "player" or not combat_seq.is_empty():
+	if battle.get("phase", "") != "player" or level_busy or not combat_seq.is_empty():
 		return
 	move_undo = {}
+	_hide_action_popup()
 	battle["phase"] = "enemy"
-	_log("Enemy phase. Regular enemies walk toward the nearest hero and attack if able. The boss does not move and waits for characters to come to him.")
 	_run_enemy_phase()
 
 
@@ -1214,7 +1489,7 @@ func _run_enemy_phase() -> void:
 			unit["moved"] = false
 			unit["defending"] = false
 	title_label.text = deploy_map["title"] + "  Turn %d" % battle["turn"]
-	_log("Turn %d. Player phase." % battle["turn"])
+	_log("Turn %d." % battle["turn"])
 	board.queue_redraw()
 	_check_end()
 
@@ -1255,7 +1530,6 @@ func _enemy_act(enemy: Dictionary) -> bool:
 	if enemy.get("boss", false):
 		var waiting_target := _nearest_player_in_range(enemy)
 		if waiting_target.is_empty():
-			_log("%s waits." % enemy["name"])
 			var wait_bleed := Combat.apply_end_action_bleed(enemy)
 			if wait_bleed != "":
 				_log(wait_bleed)
@@ -1350,7 +1624,7 @@ func _spawn_enemy(spec: Dictionary) -> void:
 	if not _unit_at(pos).is_empty():
 		pos = _nearest_open(pos)
 	if pos.x < 0:
-		_log("Spawn tile blocked for %s. STUB: spawn skipped only if no open tile exists." % spec["name"])
+		_log("%s could not spawn." % spec["name"])
 		return
 	var e := Catalog.make_enemy(chapter, spec)
 	e["pos"] = pos
@@ -1380,6 +1654,10 @@ func _join_taplen() -> void:
 	var u := Catalog.make_unit_from_character(roster["taplen"])
 	u["cid"] = "taplen"
 	u["fight_exp"] = 0
+	u["exp"] = int(roster["taplen"].get("exp", 0))
+	u["level"] = int(roster["taplen"].get("level", u["level"]))
+	u["fight_start_exp"] = int(u["exp"])
+	u["fight_start_level"] = int(u["level"])
 	var pos := Maps.parse_coord("D6", deploy_map["height"])
 	if not _unit_at(pos).is_empty():
 		pos = _nearest_open(pos)
@@ -1417,7 +1695,7 @@ func _pending_left() -> bool:
 
 
 func _check_end() -> void:
-	if mode != "battle" or not combat_seq.is_empty():
+	if mode != "battle" or level_busy or not combat_seq.is_empty():
 		return
 	if _players_alive() == 0:
 		_lose_fight()
@@ -1430,11 +1708,17 @@ func _headless() -> bool:
 	return DisplayServer.get_name() == "headless" or exp_skip
 
 
-func _basic_stat_text(unit: Dictionary) -> String:
+func _basic_stat_text(unit: Dictionary, boosted: Dictionary = {}) -> String:
 	var stats: Array = unit.get("base_stats", [unit["max_hp"], unit["str"], unit["tal"], unit["agi"], unit["int"], unit["def"], unit["wil"], unit["ins"]])
-	return "HP %d\nSTR %d\nTAL %d\nAGI %d\nINT %d\nDEF %d\nWIL %d\nINS %d" % [
-		stats[0], stats[1], stats[2], stats[3], stats[4], stats[5], stats[6], stats[7]
-	]
+	var lines: PackedStringArray = []
+	for i in Catalog.STAT_KEYS.size():
+		var key: String = Catalog.STAT_KEYS[i]
+		var line := "%s %d" % [key.to_upper(), int(stats[i])]
+		var gained := int(boosted.get(key, 0))
+		if gained > 0:
+			line += "    +%d" % gained
+		lines.append(line)
+	return "\n".join(lines)
 
 
 func _show_fight_exp() -> void:
@@ -1445,7 +1729,7 @@ func _show_fight_exp() -> void:
 	level_panel.visible = false
 	exp_box.visible = true
 	title_label.text = "Fight EXP"
-	body_label.text = "Each character's EXP bar fills by the EXP gained in this fight."
+	body_label.text = "Each character's EXP bar fills by the EXP gained in this fight. Level-ups already happened during the fight."
 	_clear_buttons()
 	for child in exp_box.get_children():
 		child.queue_free()
@@ -1468,11 +1752,13 @@ func _show_fight_exp() -> void:
 func _make_exp_row(unit: Dictionary) -> Dictionary:
 	var box := VBoxContainer.new()
 	var label := Label.new()
-	label.text = "%s  Lv %d  EXP %d/100  +%d" % [unit["name"], unit["level"], unit["exp"], int(unit.get("fight_exp", 0))]
+	label.text = "%s  Lv %d  EXP %d/100  +%d" % [
+		unit["name"], int(unit.get("fight_start_level", unit["level"])), int(unit.get("fight_start_exp", unit["exp"])), int(unit.get("fight_exp", 0))
+	]
 	var bar := ProgressBar.new()
 	bar.min_value = 0
 	bar.max_value = 100
-	bar.value = int(unit["exp"])
+	bar.value = int(unit.get("fight_start_exp", unit["exp"]))
 	bar.custom_minimum_size = Vector2(280, 18)
 	bar.show_percentage = false
 	box.add_child(label)
@@ -1481,36 +1767,48 @@ func _make_exp_row(unit: Dictionary) -> Dictionary:
 
 
 func _fill_exp_bar(unit: Dictionary, bar: ProgressBar, label: Label) -> void:
+	# EXP and level-ups already applied during the fight. This recap only replays the fill.
 	var gained := int(unit.get("fight_exp", 0))
+	var shown_level := int(unit.get("fight_start_level", unit["level"]))
+	var shown_exp := int(unit.get("fight_start_exp", unit["exp"]))
 	unit["fight_exp"] = 0
+	bar.value = shown_exp
+	label.text = "%s  Lv %d  EXP %d/100  +%d" % [unit["name"], shown_level, shown_exp, gained]
 	if gained <= 0:
 		label.text = "%s  Lv %d  EXP %d/100  +0" % [unit["name"], unit["level"], unit["exp"]]
+		bar.value = int(unit["exp"])
 		return
 	var left := gained
 	while left > 0:
-		var room := 100 - int(unit["exp"])
+		var room := 100 - shown_exp
 		var step := mini(left, room)
-		var target := int(unit["exp"]) + step
-		label.text = "%s  Lv %d  EXP %d/100  +%d" % [unit["name"], unit["level"], unit["exp"], gained]
+		var target := shown_exp + step
+		label.text = "%s  Lv %d  EXP %d/100  +%d" % [unit["name"], shown_level, shown_exp, gained]
 		if _headless():
 			bar.value = target
 		else:
 			var tween := create_tween()
 			tween.tween_property(bar, "value", float(target), 0.45)
 			await tween.finished
-		unit["exp"] = target
+		shown_exp = target
 		left -= step
-		if int(unit["exp"]) >= 100:
-			unit["exp"] = 0
+		if shown_exp >= 100:
+			shown_exp = 0
+			shown_level += 1
 			bar.value = 0
-			unit["level"] = int(unit["level"]) + 1
-			await _show_level_up(unit)
-		label.text = "%s  Lv %d  EXP %d/100  +%d" % [unit["name"], unit["level"], unit["exp"], gained]
+		label.text = "%s  Lv %d  EXP %d/100  +%d" % [unit["name"], shown_level, shown_exp, gained]
+	label.text = "%s  Lv %d  EXP %d/100  +%d" % [unit["name"], unit["level"], unit["exp"], gained]
+	bar.value = int(unit["exp"])
 
 
 func _show_level_up(unit: Dictionary) -> void:
+	level_busy = true
+	_clear_buttons()
+	_hide_hover_exp()
+	side_box.visible = false
 	level_panel.visible = true
-	level_label.text = "%s reached level %d.\n\n%s" % [unit["name"], unit["level"], _basic_stat_text(unit)]
+	var boosted := {}
+	level_label.text = "%s reached level %d.\n\n%s" % [unit["name"], unit["level"], _basic_stat_text(unit, boosted)]
 	if not _headless():
 		await get_tree().create_timer(0.7).timeout
 	var boosts: Array = Combat.roll_level_gains(unit)
@@ -1520,16 +1818,19 @@ func _show_level_up(unit: Dictionary) -> void:
 			await get_tree().create_timer(0.6).timeout
 	for key in boosts:
 		Combat.apply_stat_boost(unit, str(key))
-		level_label.text = "%s reached level %d.\n\n%s\n\n%s +1" % [
-			unit["name"], unit["level"], _basic_stat_text(unit), str(key).to_upper()
+		boosted[str(key)] = int(boosted.get(str(key), 0)) + 1
+		level_label.text = "%s reached level %d.\n\n%s" % [
+			unit["name"], unit["level"], _basic_stat_text(unit, boosted)
 		]
-		_log("%s %s +1." % [unit["name"], str(key).to_upper()])
 		if not _headless():
 			await get_tree().create_timer(0.45).timeout
-	_log("%s reached level %d. STUB level-up: each stat rolls against its growth rate." % [unit["name"], unit["level"]])
+	_log("%s reached level %d." % [unit["name"], unit["level"]])
 	if not _headless():
 		await get_tree().create_timer(0.4).timeout
 	level_panel.visible = false
+	if mode == "battle":
+		side_box.visible = true
+	level_busy = false
 
 
 func _sync_roster_unit(unit: Dictionary) -> void:
@@ -1645,6 +1946,7 @@ func _after_reward() -> void:
 
 func _open_rest() -> void:
 	mode = "rest"
+	_show_play_ui()
 	_ensure_joins()
 	if chapter == 4 and not roster.has("norton"):
 		roster["norton"] = Catalog.character_template("norton")
@@ -1679,6 +1981,7 @@ func _open_rest() -> void:
 	_btn("School / promotion", _growth_menu)
 	_btn("Essence", _essence_menu)
 	_btn("Next chapter", _leave_rest)
+	_save_game()
 
 
 func _show_party() -> void:

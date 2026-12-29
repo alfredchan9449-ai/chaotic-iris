@@ -10,14 +10,15 @@ A playable 2D Godot 4 tactics demo of episode 1. Placeholder tiles and letter ma
 
 ## How to play
 
-1. Start a new game and read the intro.
-2. After the intro, the choice reads **Would you**. **Stay in the dark** brings Feil. **Rush in and fight** brings Hectarra. The one not chosen never appears.
-3. Place the party: click a name, then a numbered start slot. **Auto-place** is available.
-4. In battle:
-   - Click a blue unit.
-   - Click a blue tile to move. The move stays cancellable with right click.
-   - After the move, a window shows **Attack**, **Use skill**, **Use item**, and **Defend**.
-   - Hover a character to see HP, STR, TAL, AGI, INT, DEF, WIL, INS, level, weapon, gear, and an EXP bar.
+1. The title screen shows **Chaotic Iris**, then **Start game**, **Load game**, and **Exit game**. Load game restores the last save. If there is no save, it says **No save yet.** Exit game quits.
+2. Start a new game and read the intro.
+3. After the intro, the choice reads **Would you**. **Stay in the dark** brings Feil. **Rush in and fight** brings Hectarra. The one not chosen never appears.
+4. Place the party: click a name, then a numbered start slot. **Auto-place** is available.
+5. In battle:
+   - Click a blue unit, then a blue tile to move.
+   - After the move, click that unit or a nearby enemy. A popup opens beside the unit, to the right when there is room, otherwise to the left. The popup lists **Attack**, **Use skill**, **Use item**, **Defend**, and **Cancel movement**. Cancel movement undoes the move.
+   - Hover a character before choosing Attack to see HP, STR, TAL, AGI, INT, DEF, WIL, INS, level, weapon, gear, raw attack, hit rate, crit rate, avoid, and an EXP bar. Raw attack is the character's own attack with gear and other bonuses, before any target defense. Magic damage dealers show magical raw attack.
+   - The boss uses a gold frame and a short **BOSS** label.
    - **Attack**: hover a red enemy. The panel shows only HP, Attack, Hit, and Crit for both the character and the enemy. A `*` next to Attack means a follow-up is possible. Left click the enemy to start the attack. The initiator attacks first. The result shows damage, crit, follow-up, or dodge, and the resulting HP. Click **Continue** to see the counterattack. After Karl attacks, the enemy retaliates. When an enemy initiates, the target retaliates after.
    - A hit that does not kill grants 18 EXP. A kill grants only 36 EXP, or 80 EXP for a boss. Hit EXP is not added on top of kill EXP.
    - The boss does not move. The boss waits for characters to come to him.
@@ -25,8 +26,8 @@ A playable 2D Godot 4 tactics demo of episode 1. Placeholder tiles and letter ma
    - **Use item** uses a potion, which restores 10 HP.
    - **Defend** is a stay-still action. Damage received −1.
    - **End Turn** starts the enemy phase.
-5. After a fight, each character's EXP bar fills by the EXP gained. On level up, a small window shows HP, STR, TAL, AGI, INT, DEF, WIL, and INS, then shows each stat that rises by 1.
-6. After a chapter, use the rest station, then continue. Recruitment is a player choice after chapter 3 and costs 1000 gael.
+6. EXP applies during the fight. When a character reaches 100 EXP, they level up immediately. A small window shows HP, STR, TAL, AGI, INT, DEF, WIL, and INS, then each boosted stat gains +1 on the right, one stat at a time. After a fight, each character's EXP bar still fills as a recap.
+7. After a chapter, use the rest station, then continue. Recruitment is a player choice after chapter 3 and costs 1000 gael. The game saves at chapter start, fight start, and rest.
 
 Tiles: `.` open, `*` tall obstacle (blocks move and sight), `#` short barricade (blocks move, shots pass). Treasures stay fixed.
 
@@ -38,11 +39,11 @@ Chapters 1 through 6 use the locked maps, start slots, enemy tables, spawn turns
 
 Attack uses the locked formula: physical is STR + weapon + gear + Essence bonus + other bonuses − enemy DEF − enemy damage-received reduction. Magical uses INT instead of STR and WIL instead of DEF. Gear STR, INT, DEF, and WIL already sit on the unit after pieces are applied.
 
-The notes do not lock every combat formula. This demo labels those gaps in the battle log and uses temporary stubs so the fights can be played:
+The notes do not lock every combat formula. This demo uses temporary stubs so the fights can be played. The battle log shows combat results, HP, Hit, Crit, damage, follow-up, EXP, and level-ups:
 
 - Hit chance, crit chance, and crit multiplier
 - Follow-up chance when Karl’s AGI rule does not apply
-- How a level-up spends the locked growth rates. The demo rolls each stat against that character's growth rate and shows each +1.
+- How a level-up spends the locked growth rates. The demo rolls each stat against that character's growth rate and shows each +1 on the right of that stat.
 - Enemy movement, facing, and enemy AI for regular enemies. The boss does not move.
 - Rest HP recovery
 - Starting gael and gael rewards before chapter 6
