@@ -830,13 +830,20 @@ func _deploy_click(pos: Vector2i) -> void:
 	_refresh_deploy_buttons()
 
 
+func _party_fully_placed() -> bool:
+	for cid in _roster_ids_for_chapter():
+		if _slot_of(cid) == "":
+			return false
+	return true
+
+
 func _start_fight() -> void:
 	if not battle.has("deploy"):
 		battle["deploy"] = {}
 	if chapter == 2:
 		battle["deploy"]["G2"] = "bryon"
-	var needed: int = int(deploy_map["party_size"])
-	if chapter < 4 and battle["deploy"].size() < needed:
+	# Chapter 2 has five start hexes and a party of four, so J1 can stay empty.
+	if chapter < 4 and not _party_fully_placed():
 		_log("Place every party member first, or use Auto-place.")
 		return
 	if chapter >= 4 and battle["deploy"].is_empty():
