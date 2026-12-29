@@ -1679,10 +1679,10 @@ func _play_attack_visual(attacker: Dictionary, defender: Dictionary, result: Dic
 		enemy_opts["spell"] = Catalog.spells["flicker"]
 	if player.get("class", "") == "sorcerer" and attacker.get("side", "") != "player":
 		player_opts["spell"] = Catalog.spells["flicker"]
-	var player_attack := str(Combat.forecast_side(player, enemy, player_opts)["attack_text"])
-	var enemy_attack := str(Combat.forecast_side(enemy, player, enemy_opts)["attack_text"])
+	var player_side := Combat.forecast_side(player, enemy, player_opts)
+	var enemy_side := Combat.forecast_side(enemy, player, enemy_opts)
 	combat_view.skip_anim = _headless()
-	combat_view.show_fighters(player, enemy, player_attack, enemy_attack, player_hp, enemy_hp)
+	combat_view.show_fighters(player, enemy, player_side, enemy_side, player_hp, enemy_hp)
 	body_label.text = ""
 	hover_label.text = ""
 	_hide_hover_exp()
