@@ -25,7 +25,14 @@ func _build_weapons() -> void:
 		"squire_mace": {"name": "Squire mace", "kind": "mace", "grade": "Squire", "power": 4, "hit": 85, "min_range": 1, "max_range": 1, "crit": -20, "magic": false},
 		"adventurer_mace": {"name": "Adventurer mace", "kind": "mace", "grade": "Adventurer", "power": 6, "hit": 85, "min_range": 1, "max_range": 1, "crit": -20, "magic": false},
 		"squire_bow": {"name": "Squire bow", "kind": "bow", "grade": "Squire", "power": 2, "hit": 75, "min_range": 1, "max_range": 2, "crit": 0, "magic": false},
+		"adventurer_bow": {"name": "Adventurer bow", "kind": "bow", "grade": "Adventurer", "power": 4, "hit": 75, "min_range": 1, "max_range": 2, "crit": 0, "magic": false},
+		"squire_longbow": {"name": "Squire longbow", "kind": "longbow", "grade": "Squire", "power": 2, "hit": 70, "min_range": 2, "max_range": 3, "crit": 0, "magic": false},
+		"adventurer_longbow": {"name": "Adventurer longbow", "kind": "longbow", "grade": "Adventurer", "power": 4, "hit": 70, "min_range": 2, "max_range": 3, "crit": 0, "magic": false},
+		"squire_crossbow": {"name": "Squire crossbow", "kind": "crossbow", "grade": "Squire", "power": 4, "hit": 80, "min_range": 1, "max_range": 2, "crit": 0, "magic": false},
+		"adventurer_crossbow": {"name": "Adventurer crossbow", "kind": "crossbow", "grade": "Adventurer", "power": 6, "hit": 80, "min_range": 1, "max_range": 2, "crit": 0, "magic": false},
+		"adventurer_axe": {"name": "Adventurer axe", "kind": "axe", "grade": "Adventurer", "power": 6, "hit": 65, "min_range": 1, "max_range": 1, "crit": 0, "magic": false},
 		"squire_spellbook": {"name": "Squire spellbook", "kind": "spellbook", "grade": "Squire", "power": 1, "hit": 70, "min_range": 1, "max_range": 2, "crit": 0, "magic": true},
+		"adventurer_shop_spellbook": {"name": "Adventurer spellbook", "kind": "spellbook", "grade": "Adventurer", "power": 1, "hit": 75, "min_range": 1, "max_range": 2, "crit": 0, "magic": true},
 		"magic_spear": {"name": "Magic spear", "kind": "spear", "grade": "Squire", "power": 1, "hit": 70, "min_range": 1, "max_range": 2, "crit": 0, "magic": true},
 		"adventurer_spellbook": {"name": "Fading echo", "kind": "spellbook", "grade": "Adventurer", "power": 1, "hit": 65, "min_range": 1, "max_range": 2, "crit": 0, "magic": true, "fading_echo": true},
 		"adventurer_dagger": {"name": "Adventurer dagger", "kind": "dagger", "grade": "Adventurer", "power": 2, "hit": 70, "min_range": 1, "max_range": 1, "crit": 0, "magic": false, "bleed": true},
@@ -59,6 +66,9 @@ func _build_armor() -> void:
 		"adventurer_pauldron": _piece("Adventurer pauldron", "lower", "mail", "Adventurer", 0, 2, {}),
 		"adventurer_robe": _piece("Adventurer robe", "upper", "robe", "Adventurer", 0, 1, {"int": 1}),
 		"adventurer_sash": _piece("Adventurer sash", "lower", "robe", "Adventurer", 0, 1, {"wil": 1}),
+		"adventurer_gloves": _piece("Adventurer gloves", "third", "vest", "Adventurer", 0, 0, {"tal": 1, "ins": 1}),
+		"adventurer_helmet": _piece("Adventurer helmet", "third", "mail", "Adventurer", 0, 0, {"tal": 1, "def": 1}),
+		"adventurer_brooch": _piece("Adventurer brooch", "third", "robe", "Adventurer", 0, 0, {"ins": 2}),
 		"shield": _piece("Squire shield", "third", "shield", "Squire", 1, 2, {}),
 	}
 
@@ -75,6 +85,7 @@ func _build_spells() -> void:
 		"light_coat": {"name": "Light Coat", "kind": "shield", "school": "Light", "range": 1, "power": 6, "hit": 100, "cooldown": 1},
 		"blind": {"name": "Blind", "kind": "magic", "school": "Light", "range": 2, "power": 3, "hit": 85, "cooldown": 1},
 		"cauldron": {"name": "Cauldron", "kind": "magic", "school": "Dark", "range": 2, "power": 5, "hit": 55, "cooldown": 1, "drain": true, "move_down": 1},
+		"aimed_shot": {"name": "Aimed shot", "kind": "physical", "school": "", "range": 0, "power": 0, "hit": 0, "power_bonus": 3, "hit_bonus": 10, "cooldown": 2, "follow_up": true, "use_weapon_range": true},
 	}
 
 
@@ -125,7 +136,7 @@ func character_template(id: String) -> Dictionary:
 			"stats": [16, 5, 8, 5, 3, 3, 2, 3],
 			"growth": [100, 55, 85, 60, 70, 45, 20, 40],
 			"move": 4, "weapon": "squire_bow", "gear": ["squire_vest", "", ""],
-			"known_spells": [], "school": "",
+			"known_spells": ["aimed_shot"], "school": "",
 		},
 		"bryon": {
 			"id": "bryon", "name": "Bryon", "class": "magic_tank", "level": 2,
@@ -164,7 +175,7 @@ func character_template(id: String) -> Dictionary:
 			"growth": [100, 65, 75, 70, 45, 45, 35, 60],
 			"move": 4, "weapon": "squire_bow",
 			"gear": ["squire_vest", "squire_pants", "squire_gloves"],
-			"known_spells": [], "school": "",
+			"known_spells": ["aimed_shot"], "school": "",
 		},
 		"norton": {
 			"id": "norton", "name": "Norton", "class": "sorcerer", "level": 4,
@@ -351,8 +362,11 @@ func make_unit_from_character(data: Dictionary) -> Dictionary:
 		"essence_owned": data.get("essence_owned", []).duplicate(),
 		"essence_equipped": data.get("essence_equipped", []).duplicate(),
 		"promotions": data.get("promotions", 0),
+		"skill_cooldowns": data.get("skill_cooldowns", {}).duplicate(),
 		"chapter_flags": {},
 	}
+	if unit["class"] == "archer" and "aimed_shot" not in unit["known_spells"]:
+		unit["known_spells"].append("aimed_shot")
 	_apply_inborn_and_gear(unit)
 	unit["hp"] = unit["max_hp"]
 	return unit
@@ -400,12 +414,15 @@ func make_enemy(chapter: int, spec: Dictionary) -> Dictionary:
 		"essence_owned": [],
 		"essence_equipped": [],
 		"promotions": 1 if promoted else 0,
+		"skill_cooldowns": {},
 		"chapter_flags": {},
 		"spawn": spec.get("spawn", 1),
 	}
 	if unit["class"] == "sorcerer":
 		unit["known_spells"] = ["flicker"]
 		unit["school"] = "Fire"
+	if unit["class"] == "archer":
+		unit["known_spells"] = ["aimed_shot"]
 	_apply_inborn_and_gear(unit)
 	unit["hp"] = unit["max_hp"]
 	return unit
@@ -484,7 +501,7 @@ func weapon_classes(weapon_id: String) -> Array:
 			return ["fighter", "jockey"]
 		"mace":
 			return ["fighter", "tank", "magic_tank"]
-		"bow":
+		"bow", "longbow", "crossbow":
 			return ["archer"]
 		"dagger":
 			return ["rogue"]
@@ -632,6 +649,99 @@ func weapon_extra_text(weapon: Dictionary) -> String:
 		else:
 			parts.append("Range %d-%d" % [min_range, max_range])
 	return ", ".join(parts)
+
+
+const STARTING_GAEL := 2000
+const POTION_PRICE := 300
+const BOSS_KILL_GAEL := 2000
+const POTION_HEAL := 10
+
+const SQUIRE_WEAPON_PRICES := {
+	"squire_sword": 1200,
+	"squire_axe": 1200,
+	"squire_lance": 1200,
+	"squire_mace": 1000,
+	"squire_bow": 800,
+	"squire_longbow": 1000,
+	"squire_crossbow": 1200,
+	"squire_dagger": 1500,
+	"squire_spellbook": 600,
+}
+
+const SQUIRE_GEAR_PRICES := {
+	"squire_vest": 800,
+	"squire_mail": 800,
+	"squire_robe": 800,
+	"squire_pants": 600,
+	"squire_pauldron": 600,
+	"squire_sash": 600,
+	"squire_gloves": 1000,
+	"squire_helmet": 1000,
+	"squire_brooch": 1000,
+}
+
+const ADVENTURER_WEAPON_IDS := {
+	"squire_sword": "adventurer_sword",
+	"squire_axe": "adventurer_axe",
+	"squire_lance": "adventurer_lance",
+	"squire_mace": "adventurer_mace",
+	"squire_bow": "adventurer_bow",
+	"squire_longbow": "adventurer_longbow",
+	"squire_crossbow": "adventurer_crossbow",
+	"squire_dagger": "adventurer_dagger",
+	"squire_spellbook": "adventurer_shop_spellbook",
+}
+
+const ADVENTURER_GEAR_IDS := {
+	"squire_vest": "adventurer_vest",
+	"squire_mail": "adventurer_mail",
+	"squire_robe": "adventurer_robe",
+	"squire_pants": "adventurer_pants",
+	"squire_pauldron": "adventurer_pauldron",
+	"squire_sash": "adventurer_sash",
+	"squire_gloves": "adventurer_gloves",
+	"squire_helmet": "adventurer_helmet",
+	"squire_brooch": "adventurer_brooch",
+}
+
+
+func round_price_to_10(amount: float) -> int:
+	return int(round(amount / 10.0) * 10.0)
+
+
+func adventurer_price(squire_price: int) -> int:
+	return round_price_to_10(float(squire_price) * 1.6)
+
+
+func item_price(item_id: String) -> int:
+	if item_id == "potion":
+		return POTION_PRICE
+	if SQUIRE_WEAPON_PRICES.has(item_id):
+		return int(SQUIRE_WEAPON_PRICES[item_id])
+	if SQUIRE_GEAR_PRICES.has(item_id):
+		return int(SQUIRE_GEAR_PRICES[item_id])
+	for squire_id in ADVENTURER_WEAPON_IDS:
+		if str(ADVENTURER_WEAPON_IDS[squire_id]) == item_id:
+			return adventurer_price(int(SQUIRE_WEAPON_PRICES[squire_id]))
+	for squire_id in ADVENTURER_GEAR_IDS:
+		if str(ADVENTURER_GEAR_IDS[squire_id]) == item_id:
+			return adventurer_price(int(SQUIRE_GEAR_PRICES[squire_id]))
+	return -1
+
+
+func shop_stock(chapter: int) -> Array:
+	var stock: Array = ["potion"]
+	if chapter >= 3:
+		for item_id in SQUIRE_WEAPON_PRICES:
+			stock.append(item_id)
+		for item_id in SQUIRE_GEAR_PRICES:
+			stock.append(item_id)
+	if chapter >= 6:
+		for squire_id in ADVENTURER_WEAPON_IDS:
+			stock.append(ADVENTURER_WEAPON_IDS[squire_id])
+		for squire_id in ADVENTURER_GEAR_IDS:
+			stock.append(ADVENTURER_GEAR_IDS[squire_id])
+	return stock
 
 
 func gear_stat_lines(piece_id: String) -> PackedStringArray:
