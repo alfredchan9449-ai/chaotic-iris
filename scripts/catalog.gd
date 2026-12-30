@@ -175,7 +175,9 @@ func character_template(id: String) -> Dictionary:
 			"known_spells": ["heal", "flicker"], "school": "Fire",
 		},
 	}
-	return all[id].duplicate(true)
+	var data: Dictionary = all[id].duplicate(true)
+	data["carried_potions"] = int(data.get("carried_potions", 0))
+	return data
 
 
 func enemy_line(chapter: int, type: String, promoted: bool = false) -> Array:
