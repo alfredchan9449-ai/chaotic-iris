@@ -77,6 +77,10 @@ var hover_exp_bar: ProgressBar
 var exp_box: VBoxContainer
 var level_panel: PanelContainer
 var level_label: Label
+var level_dim: ColorRect
+var level_continue: Button
+var level_awaiting_dismiss := false
+var level_dismissed := false
 var exp_skip := false
 var title_box: VBoxContainer
 var title_status: Label
@@ -256,13 +260,21 @@ func _build_ui() -> void:
 	exp_box = VBoxContainer.new()
 	exp_box.visible = false
 	ui_root.add_child(exp_box)
+	level_dim = ColorRect.new()
+	level_dim.visible = false
+	level_dim.color = Color(0.04, 0.05, 0.07, 0.55)
+	level_dim.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	level_dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	level_dim.z_index = 19
+	level_dim.gui_input.connect(_on_level_dim_gui_input)
+	add_child(level_dim)
 	level_panel = PanelContainer.new()
 	level_panel.visible = false
 	level_panel.set_anchors_preset(PRESET_CENTER)
 	level_panel.offset_left = -280
-	level_panel.offset_top = -210
+	level_panel.offset_top = -230
 	level_panel.offset_right = 280
-	level_panel.offset_bottom = 210
+	level_panel.offset_bottom = 230
 	level_panel.z_index = 20
 	level_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	var level_style := StyleBoxFlat.new()
@@ -272,10 +284,19 @@ func _build_ui() -> void:
 	level_style.set_content_margin_all(18)
 	level_panel.add_theme_stylebox_override("panel", level_style)
 	add_child(level_panel)
+	var level_stack := VBoxContainer.new()
+	level_stack.add_theme_constant_override("separation", 12)
+	level_panel.add_child(level_stack)
 	level_label = Label.new()
 	level_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	level_label.add_theme_font_size_override("font_size", 18)
-	level_panel.add_child(level_label)
+	level_stack.add_child(level_label)
+	level_continue = Button.new()
+	level_continue.text = "Continue"
+	level_continue.visible = false
+	level_continue.custom_minimum_size = Vector2(160, 36)
+	level_continue.pressed.connect(_dismiss_level_up)
+	level_stack.add_child(level_continue)
 	button_box = HBoxContainer.new()
 	button_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	button_box.custom_minimum_size = Vector2(0, 36)
@@ -670,7 +691,7 @@ func _show_title() -> void:
 	board.visible = false
 	side_box.visible = false
 	exp_box.visible = false
-	level_panel.visible = false
+	_hide_level_up()
 	_hide_action_popup()
 	_hide_reward_panel()
 	_hide_rest_overlays()
@@ -881,7 +902,7 @@ func _begin_chapter() -> void:
 	board.visible = true
 	_hide_map_hover()
 	exp_box.visible = false
-	level_panel.visible = false
+	_hide_level_up()
 	board.setup(deploy_map)
 	board.units = []
 	board.reachable = {}
@@ -1113,6 +1134,11 @@ func _on_hover(pos: Vector2i) -> void:
 		var hovered := _unit_at(pos)
 		if awaiting == "attack" and not actor.is_empty() and not hovered.is_empty() and hovered["side"] == "enemy" and board.attackable.has(pos):
 			hover_label.text = _attack_hover_text(actor, hovered)
+			_hide_hover_exp()
+			_sync_map_hover()
+			return
+		if awaiting == "spell" and not actor.is_empty() and not hovered.is_empty() and hovered["side"] == "enemy" and _skill_can_target(actor, hovered):
+			hover_label.text = _skill_hover_text(actor, hovered)
 			_hide_hover_exp()
 			_sync_map_hover()
 			return
@@ -1439,6 +1465,9 @@ func _battle_click(pos: Vector2i) -> void:
 			await _player_attack(actor, clicked)
 			return
 		return
+	if pos == actor["pos"] or (not clicked.is_empty() and clicked["id"] == actor["id"]):
+		_open_action_popup(actor)
+		return
 	if not clicked.is_empty() and clicked["side"] == "player" and not clicked.get("acted", false) and move_undo.is_empty():
 		_select_unit(clicked)
 		return
@@ -1449,9 +1478,6 @@ func _battle_click(pos: Vector2i) -> void:
 			return
 	if board.reachable.has(pos) and clicked.is_empty() and not actor.get("moved", false):
 		_move_unit(actor, pos)
-		return
-	if (clicked.is_empty() and pos == actor["pos"]) or (not clicked.is_empty() and clicked["id"] == actor["id"]):
-		_open_action_popup(actor)
 		return
 	return
 
@@ -1886,6 +1912,42 @@ func _attack_hover_text(actor: Dictionary, enemy: Dictionary) -> String:
 	return Combat.hover_forecast(actor, enemy, actor_opts, enemy_opts, _enemy_can_counter(enemy, actor))
 
 
+func _pending_skill(actor: Dictionary) -> Dictionary:
+	var sid: String = str(actor.get("pending_spell", ""))
+	if sid == "" or not Catalog.spells.has(sid):
+		return {}
+	return Catalog.spells[sid]
+
+
+func _skill_can_target(actor: Dictionary, target: Dictionary) -> bool:
+	if actor.is_empty() or target.is_empty() or target.get("side", "") != "enemy":
+		return false
+	var spell := _pending_skill(actor)
+	if spell.is_empty():
+		return false
+	var dist := Combat.manhattan(actor["pos"], target["pos"])
+	var min_range := 1
+	var max_range := int(spell.get("range", 2))
+	if bool(spell.get("use_weapon_range", false)):
+		var weapon: Dictionary = Catalog.weapon_of(actor)
+		min_range = int(weapon["min_range"])
+		max_range = int(weapon["max_range"])
+	if dist < min_range or dist > max_range:
+		return false
+	if max_range > 1 and not _has_los(actor["pos"], target["pos"]):
+		return false
+	return true
+
+
+func _skill_hover_text(actor: Dictionary, enemy: Dictionary) -> String:
+	var spell := _pending_skill(actor)
+	var actor_opts := _attack_opts(actor, enemy, false, spell)
+	var enemy_opts := _attack_opts(enemy, actor, true)
+	if enemy["class"] == "sorcerer":
+		enemy_opts["spell"] = Catalog.spells["flicker"]
+	return Combat.hover_forecast(actor, enemy, actor_opts, enemy_opts, _enemy_can_counter(enemy, actor))
+
+
 func _try_open_tile(unit: Dictionary) -> void:
 	if unit["side"] != "player":
 		return
@@ -1931,11 +1993,21 @@ func _grant_treasure(treasure: Dictionary, unit: Dictionary) -> void:
 			_log("The Chaotic Iris is in hand.")
 
 
-func _grant_exp_now(unit: Dictionary, amount: int) -> void:
+func _grant_exp_now(unit: Dictionary, amount: int, show_combat_bar: bool = false) -> void:
 	if unit.is_empty() or unit.get("side", "") != "player":
 		return
+	var from_level := int(unit.get("level", 1))
+	var from_exp := int(unit.get("exp", 0))
 	for note in Combat.grant_exp(unit, amount):
 		_log(note)
+	var gained := int(unit.get("exp", 0)) - from_exp
+	var preview_level := from_level
+	var preview_exp := from_exp + gained
+	while preview_exp >= 100:
+		preview_exp -= 100
+		preview_level += 1
+	if show_combat_bar and combat_view and combat_view.visible:
+		await combat_view.play_exp_gain(from_level, from_exp, preview_level, preview_exp, gained)
 	await _resolve_level_ups(unit)
 	_sync_roster_unit(unit)
 
@@ -1953,13 +2025,13 @@ func _grant_combat_exp(player: Dictionary, enemy: Dictionary, result: Dictionary
 	if player.is_empty() or enemy.is_empty() or player.get("side", "") != "player":
 		return
 	if result.get("killed", false):
-		await _grant_exp_now(player, Combat.exp_for_kill(player["level"], enemy["level"], chapter, enemy.get("boss", false)))
+		await _grant_exp_now(player, Combat.exp_for_kill(player["level"], enemy["level"], chapter, enemy.get("boss", false)), true)
 		if enemy.get("boss", false):
 			battle["boss_dead_turn"] = battle["turn"]
 			_grant_boss_gael(enemy)
 		return
 	if result.get("hit", false):
-		await _grant_exp_now(player, Combat.exp_for_hit(player["level"], enemy["level"], chapter))
+		await _grant_exp_now(player, Combat.exp_for_hit(player["level"], enemy["level"], chapter), true)
 
 
 func _counter_spell(unit: Dictionary) -> Dictionary:
@@ -2573,7 +2645,7 @@ func _show_fight_exp() -> void:
 	board.visible = false
 	side_box.visible = false
 	_hide_hover_exp()
-	level_panel.visible = false
+	_hide_level_up()
 	exp_box.visible = true
 	title_label.text = "Fight EXP"
 	body_label.text = "Each character's EXP bar fills by the EXP gained in this fight. Level-ups already happened during the fight."
@@ -2593,7 +2665,7 @@ func _show_fight_exp() -> void:
 		await _fill_exp_bar(item["unit"], item["bar"], item["label"])
 		_sync_roster_unit(item["unit"])
 	exp_box.visible = false
-	level_panel.visible = false
+	_hide_level_up()
 
 
 func _make_exp_row(unit: Dictionary) -> Dictionary:
@@ -2648,13 +2720,58 @@ func _fill_exp_bar(unit: Dictionary, bar: ProgressBar, label: Label) -> void:
 	bar.value = int(unit["exp"])
 
 
+func _hide_level_up() -> void:
+	level_awaiting_dismiss = false
+	if level_continue:
+		level_continue.visible = false
+	if level_panel:
+		level_panel.visible = false
+	if level_dim:
+		level_dim.visible = false
+
+
+func _dismiss_level_up() -> void:
+	if not level_awaiting_dismiss:
+		return
+	level_dismissed = true
+	level_awaiting_dismiss = false
+
+
+func _on_level_dim_gui_input(event: InputEvent) -> void:
+	if not level_awaiting_dismiss:
+		return
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		_dismiss_level_up()
+		level_dim.accept_event()
+
+
+func _wait_level_up_dismiss() -> void:
+	if _headless():
+		return
+	level_dismissed = false
+	level_awaiting_dismiss = true
+	if level_continue:
+		level_continue.visible = true
+	if level_dim:
+		level_dim.visible = true
+	while not level_dismissed:
+		await get_tree().process_frame
+	level_awaiting_dismiss = false
+
+
 func _show_level_up(unit: Dictionary) -> void:
 	level_busy = true
+	level_dismissed = false
+	level_awaiting_dismiss = false
 	_clear_buttons()
 	_hide_hover_exp()
 	side_box.visible = false
 	if combat_view:
 		combat_view.visible = false
+	if level_dim:
+		level_dim.visible = true
+	if level_continue:
+		level_continue.visible = false
 	level_panel.visible = true
 	var boosted := {}
 	level_label.text = "%s reached level %d.\n\n%s" % [unit["name"], unit["level"], _basic_stat_text(unit, boosted)]
@@ -2676,9 +2793,8 @@ func _show_level_up(unit: Dictionary) -> void:
 			await get_tree().create_timer(0.45).timeout
 	_log("%s reached level %d." % [unit["name"], unit["level"]])
 	_grant_school_point(unit)
-	if not _headless():
-		await get_tree().create_timer(0.4).timeout
-	level_panel.visible = false
+	await _wait_level_up_dismiss()
+	_hide_level_up()
 	if mode == "battle":
 		_sync_map_hover()
 		if combat_view and combat_view.phase != "idle":
@@ -2772,20 +2888,71 @@ func _party_equip_names(piece_id: String) -> PackedStringArray:
 	return names
 
 
-func _reward_hover_text(piece_id: String) -> String:
-	var lines: PackedStringArray = [_reward_class_line(piece_id)]
-	var names := _party_equip_names(piece_id)
+func _party_weapon_names(weapon_id: String) -> PackedStringArray:
+	var names: PackedStringArray = []
+	for cid in _roster_ids_for_chapter():
+		if not roster.has(cid):
+			continue
+		var data: Dictionary = roster[cid]
+		if Catalog.can_equip_weapon(data, weapon_id):
+			names.append(str(data["name"]))
+	return names
+
+
+func _reward_who_lines(names: PackedStringArray) -> PackedStringArray:
+	var lines: PackedStringArray = []
 	if names.is_empty():
 		lines.append("No current party member can equip it.")
 	else:
 		for member_name in names:
 			lines.append(member_name)
+	return lines
+
+
+func _reward_hover_text(piece_id: String) -> String:
+	var lines: PackedStringArray = [_reward_class_line(piece_id)]
+	lines.append_array(_reward_who_lines(_party_equip_names(piece_id)))
+	return "\n".join(lines)
+
+
+func _weapon_class_line(weapon_id: String) -> String:
+	var labels: PackedStringArray = []
+	for class_id in Catalog.weapon_classes(weapon_id):
+		labels.append(Catalog.class_label(str(class_id)))
+	if labels.is_empty():
+		return "Equipable for its class"
+	if labels.size() == 1:
+		return "Equipable for %s class" % labels[0]
+	if labels.size() == 2:
+		return "Equipable for %s and %s class" % [labels[0], labels[1]]
+	return "Equipable for %s, and %s class" % [", ".join(labels.slice(0, labels.size() - 1)), labels[labels.size() - 1]]
+
+
+func _reward_weapon_hover_text(weapon_id: String) -> String:
+	var lines: PackedStringArray = [_weapon_class_line(weapon_id)]
+	lines.append_array(_reward_who_lines(_party_weapon_names(weapon_id)))
+	return "\n".join(lines)
+
+
+func _reward_pair_hover_text(piece_a: String, piece_b: String) -> String:
+	var lines: PackedStringArray = [_reward_class_line(piece_a)]
+	lines.append_array(_reward_who_lines(_party_equip_names(piece_a)))
 	return "\n".join(lines)
 
 
 func _show_reward_hover(piece_id: String) -> void:
 	if reward_hover:
 		reward_hover.text = _reward_hover_text(piece_id)
+
+
+func _show_reward_weapon_hover(weapon_id: String) -> void:
+	if reward_hover:
+		reward_hover.text = _reward_weapon_hover_text(weapon_id)
+
+
+func _show_reward_pair_hover(piece_a: String, piece_b: String) -> void:
+	if reward_hover:
+		reward_hover.text = _reward_pair_hover_text(piece_a, piece_b)
 
 
 func _reward_choice(piece_id: String, row: HBoxContainer) -> void:
@@ -2798,10 +2965,26 @@ func _reward_choice(piece_id: String, row: HBoxContainer) -> void:
 	row.add_child(button)
 
 
-func _show_chapter1_rewards() -> void:
-	body_label.text = ""
-	button_box.visible = false
-	_clear_buttons()
+func _reward_weapon_choice(weapon_id: String, row: HBoxContainer) -> void:
+	var weapon: Dictionary = Catalog.weapons[weapon_id]
+	var button := Button.new()
+	button.text = str(weapon["name"])
+	button.custom_minimum_size = Vector2(180, 56)
+	button.pressed.connect(_take_weapon.bind(weapon_id))
+	button.mouse_entered.connect(_show_reward_weapon_hover.bind(weapon_id))
+	row.add_child(button)
+
+
+func _reward_pair_choice(piece_a: String, piece_b: String, label: String, row: HBoxContainer) -> void:
+	var button := Button.new()
+	button.text = label
+	button.custom_minimum_size = Vector2(180, 56)
+	button.pressed.connect(_take_two.bind(piece_a, piece_b))
+	button.mouse_entered.connect(_show_reward_pair_hover.bind(piece_a, piece_b))
+	row.add_child(button)
+
+
+func _clear_reward_rows() -> void:
 	for child in reward_row.get_children():
 		reward_row.remove_child(child)
 		child.queue_free()
@@ -2809,6 +2992,14 @@ func _show_chapter1_rewards() -> void:
 		reward_shield_row.remove_child(child)
 		child.queue_free()
 	reward_hover.text = ""
+	reward_shield_row.visible = false
+
+
+func _show_chapter1_rewards() -> void:
+	body_label.text = ""
+	button_box.visible = false
+	_clear_buttons()
+	_clear_reward_rows()
 	_reward_choice("squire_pants", reward_row)
 	_reward_choice("squire_pauldron", reward_row)
 	_reward_choice("squire_sash", reward_row)
@@ -2818,13 +3009,21 @@ func _show_chapter1_rewards() -> void:
 	reward_panel.visible = true
 
 
+func _show_prize_panel() -> void:
+	body_label.text = ""
+	button_box.visible = false
+	_clear_buttons()
+	_clear_reward_rows()
+	reward_panel.visible = true
+
+
 func _show_rewards() -> void:
 	mode = "reward"
 	board.visible = false
 	side_box.visible = false
 	_hide_hover_exp()
 	exp_box.visible = false
-	level_panel.visible = false
+	_hide_level_up()
 	_hide_reward_panel()
 	button_box.visible = true
 	title_label.text = "Chapter %d cleared" % chapter
@@ -2834,29 +3033,33 @@ func _show_rewards() -> void:
 		1:
 			_show_chapter1_rewards()
 		2:
+			_show_prize_panel()
 			body_label.text = "After the boss, choose one third-piece gear for any class."
-			_btn("Squire gloves", func(): _take_reward_gear("squire_gloves"))
-			_btn("Squire helmet", func(): _take_reward_gear("squire_helmet"))
-			_btn("Squire brooch", func(): _take_reward_gear("squire_brooch"))
+			_reward_choice("squire_gloves", reward_row)
+			_reward_choice("squire_helmet", reward_row)
+			_reward_choice("squire_brooch", reward_row)
 		3:
+			_show_prize_panel()
 			body_label.text = "After the boss, choose 2 Squire gears."
 			reward_kind = "two_squire"
-			_btn("Vest + pants", func(): _take_two("squire_vest", "squire_pants"))
-			_btn("Mail + pauldron", func(): _take_two("squire_mail", "squire_pauldron"))
-			_btn("Robe + sash", func(): _take_two("squire_robe", "squire_sash"))
+			_reward_pair_choice("squire_vest", "squire_pants", "Vest + pants", reward_row)
+			_reward_pair_choice("squire_mail", "squire_pauldron", "Mail + pauldron", reward_row)
+			_reward_pair_choice("squire_robe", "squire_sash", "Robe + sash", reward_row)
 		4:
+			_show_prize_panel()
 			body_label.text = "After the boss, choose an Adventurer weapon, sword or mace."
-			_btn("Adventurer sword", func(): _take_weapon("adventurer_sword"))
-			_btn("Adventurer mace", func(): _take_weapon("adventurer_mace"))
+			_reward_weapon_choice("adventurer_sword", reward_row)
+			_reward_weapon_choice("adventurer_mace", reward_row)
 		5:
+			_show_prize_panel()
 			body_label.text = "Boss reward: Adventurer weapon of choice."
 			if int(battle.get("boss_dead_turn", 99)) <= 5 and not battle.get("ch5_failed", false):
 				inventory.append("adventurer_mail")
 				inventory.append("adventurer_vest")
 				body_label.text += " Side objective met: Adventurer mail and vest."
-			_btn("Adventurer sword", func(): _take_weapon("adventurer_sword"))
-			_btn("Adventurer mace", func(): _take_weapon("adventurer_mace"))
-			_btn("Adventurer lance", func(): _take_weapon("adventurer_lance"))
+			_reward_weapon_choice("adventurer_sword", reward_row)
+			_reward_weapon_choice("adventurer_mace", reward_row)
+			_reward_weapon_choice("adventurer_lance", reward_row)
 		6:
 			gael += 7000
 			body_label.text = "Killing the chapter 6 boss gives the party 7000 gael. Gael now: %d." % gael
@@ -2876,11 +3079,15 @@ func _take_reward_gear(piece: String) -> void:
 func _take_two(a: String, b: String) -> void:
 	inventory.append(a)
 	inventory.append(b)
+	_hide_reward_panel()
+	button_box.visible = true
 	_after_reward()
 
 
 func _take_weapon(wid: String) -> void:
 	inventory.append(wid)
+	_hide_reward_panel()
+	button_box.visible = true
 	_after_reward()
 
 
