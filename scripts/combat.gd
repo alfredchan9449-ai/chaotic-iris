@@ -39,6 +39,10 @@ func is_magic_attack(attacker: Dictionary, spell: Dictionary = {}) -> bool:
 	return weapon.get("magic", false) or attacker["class"] == "magic_tank"
 
 
+func skill_uses_weapon(spell: Dictionary) -> bool:
+	return not spell.is_empty() and bool(spell.get("use_weapon_range", false) or spell.get("kind", "") == "physical")
+
+
 func defense_value(defender: Dictionary, magic: bool) -> int:
 	var defense := int(defender["wil"] if magic else defender["def"])
 	if defender["class"] == "tank":
@@ -131,7 +135,12 @@ func calculated_attack(attacker: Dictionary, defender: Dictionary, opts: Diction
 	var magic := is_magic_attack(attacker, spell)
 	var power := int(weapon["power"])
 	if not spell.is_empty():
-		power = int(spell.get("power", power))
+		if spell.has("power_bonus"):
+			power = int(weapon["power"]) + int(spell["power_bonus"])
+		elif skill_uses_weapon(spell):
+			power = int(weapon["power"])
+		else:
+			power = int(spell.get("power", power))
 	var offense := int(attacker["int"] if magic else attacker["str"])
 	var gear := 0
 	var attack := offense + power + gear + essence_attack_bonus(attacker, magic)
@@ -152,9 +161,12 @@ func heal_amount(healer: Dictionary) -> int:
 
 func follow_up_possible(attacker: Dictionary, defender: Dictionary, opts: Dictionary = {}) -> bool:
 	var weapon: Dictionary = Catalog.weapon_of(attacker)
+	var spell: Dictionary = opts.get("spell", {})
 	if weapon.get("never_follow", false):
 		return false
 	if weapon.get("always_follow", false):
+		return true
+	if not spell.is_empty() and bool(spell.get("follow_up", false)):
 		return true
 	if opts.get("retaliate", false):
 		return weapon.get("follow_on_retaliate", false)
@@ -171,7 +183,12 @@ func forecast_side(attacker: Dictionary, defender: Dictionary, opts: Dictionary 
 	var weapon: Dictionary = Catalog.weapon_of(attacker)
 	var hit_src := int(weapon["hit"])
 	if not spell.is_empty():
-		hit_src = int(spell.get("hit", hit_src))
+		if spell.has("hit_bonus"):
+			hit_src = int(weapon["hit"]) + int(spell["hit_bonus"])
+		elif skill_uses_weapon(spell):
+			hit_src = int(weapon["hit"])
+		else:
+			hit_src = int(spell.get("hit", hit_src))
 	var follow := follow_up_possible(attacker, defender, opts)
 	var attack := calculated_attack(attacker, defender, opts)
 	return {
@@ -233,6 +250,8 @@ func resolve_attack(attacker: Dictionary, defender: Dictionary, opts: Dictionary
 		"follow_up": false,
 		"follow_damage": 0,
 		"healed": 0,
+		"hp_after_hit": int(defender["hp"]),
+		"attacker_hp_after_hit": int(attacker["hp"]),
 		"hp_after": int(defender["hp"]),
 		"log": "",
 		"killed": false,
@@ -248,6 +267,8 @@ func resolve_attack(attacker: Dictionary, defender: Dictionary, opts: Dictionary
 	var dark_glance: bool = (not spell.is_empty() and spell.get("school", "") == "Dark" and not connected)
 	if not connected and not fading and not dark_glance:
 		result["dodge"] = true
+		result["hp_after_hit"] = int(defender["hp"])
+		result["attacker_hp_after_hit"] = int(attacker["hp"])
 		result["hp_after"] = int(defender["hp"])
 		result["summary"] = "%s attacked %s.\nDodge\n%s HP %d" % [
 			attacker["name"], defender["name"], defender["name"], defender["hp"]
@@ -301,6 +322,8 @@ func resolve_attack(attacker: Dictionary, defender: Dictionary, opts: Dictionary
 		defender["move"] = maxi(1, int(defender["move"]) - int(spell["move_down"]))
 	if "vengeance" in attacker.get("essence_equipped", []) and dmg > 0:
 		attacker["hp"] = mini(int(attacker["max_hp"]), int(attacker["hp"]) + int(round(dmg * 0.15)))
+	result["hp_after_hit"] = int(defender["hp"])
+	result["attacker_hp_after_hit"] = int(attacker["hp"])
 	# Follow-up: Karl guaranteed if AGI higher. Otherwise STUB 30% chance and 30% damage, inside the locked 20-40 band.
 	var can_follow: bool = bool(preview_data["follow_up"]) and int(defender["hp"]) > 0
 	if can_follow:
