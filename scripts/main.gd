@@ -117,6 +117,11 @@ var shop_stack: VBoxContainer
 var shop_body: Label
 var inventory_pick := ""
 var inventory_mode := ""
+var inventory_center: CenterContainer
+var inventory_frame: PanelContainer
+var inventory_party_row: HBoxContainer
+var inventory_loadout: VBoxContainer
+var inventory_shared_list: VBoxContainer
 var school_pick := ""
 const SAVE_PATH := "user://chaotic_iris_save.json"
 
@@ -427,6 +432,7 @@ func _build_ui() -> void:
 	shop_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	shop_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	shop_stack.add_child(shop_body)
+	_build_inventory_panel()
 	combat_view = load("res://scripts/combat_view.gd").new()
 	combat_view.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	add_child(combat_view)
@@ -535,6 +541,7 @@ func _build_rest_detail() -> void:
 	add_child(prompt_dock)
 	rest_item_prompt = PanelContainer.new()
 	rest_item_prompt.visible = false
+	rest_item_prompt.z_index = 24
 	rest_item_prompt.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	rest_item_prompt.custom_minimum_size = Vector2(420, 0)
 	rest_item_prompt.add_theme_stylebox_override("panel", _frame_style(Color(0.13, 0.14, 0.2, 0.98), Color(0.86, 0.88, 0.94)))
@@ -542,6 +549,61 @@ func _build_rest_detail() -> void:
 	rest_item_prompt_box = VBoxContainer.new()
 	rest_item_prompt_box.add_theme_constant_override("separation", 4)
 	rest_item_prompt.add_child(rest_item_prompt_box)
+
+
+func _build_inventory_panel() -> void:
+	inventory_center = CenterContainer.new()
+	inventory_center.visible = false
+	inventory_center.set_anchors_preset(PRESET_FULL_RECT)
+	inventory_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(inventory_center)
+	inventory_frame = PanelContainer.new()
+	inventory_frame.custom_minimum_size = Vector2(980, 620)
+	inventory_frame.mouse_filter = Control.MOUSE_FILTER_STOP
+	inventory_frame.add_theme_stylebox_override("panel", _frame_style(Color(0.11, 0.12, 0.16, 0.97), Color(0.78, 0.8, 0.86)))
+	inventory_center.add_child(inventory_frame)
+	var stack := VBoxContainer.new()
+	stack.alignment = BoxContainer.ALIGNMENT_BEGIN
+	stack.add_theme_constant_override("separation", 14)
+	inventory_frame.add_child(stack)
+	inventory_party_row = HBoxContainer.new()
+	inventory_party_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	inventory_party_row.add_theme_constant_override("separation", 12)
+	stack.add_child(inventory_party_row)
+	var columns := HBoxContainer.new()
+	columns.alignment = BoxContainer.ALIGNMENT_CENTER
+	columns.add_theme_constant_override("separation", 24)
+	columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	stack.add_child(columns)
+	inventory_loadout = VBoxContainer.new()
+	inventory_loadout.custom_minimum_size = Vector2(360, 420)
+	inventory_loadout.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	inventory_loadout.add_theme_constant_override("separation", 8)
+	columns.add_child(inventory_loadout)
+	var shared_frame := PanelContainer.new()
+	shared_frame.custom_minimum_size = Vector2(420, 420)
+	shared_frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	shared_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	shared_frame.add_theme_stylebox_override("panel", _frame_style(Color(0.13, 0.14, 0.2, 0.98), Color(0.78, 0.8, 0.86)))
+	columns.add_child(shared_frame)
+	var shared_stack := VBoxContainer.new()
+	shared_stack.add_theme_constant_override("separation", 8)
+	shared_frame.add_child(shared_stack)
+	var shared_title := Label.new()
+	shared_title.text = "Shared inventory"
+	shared_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	shared_title.add_theme_font_size_override("font_size", 18)
+	_apply_ui_font(shared_title, UI_FONT_SEMIBOLD)
+	shared_stack.add_child(shared_title)
+	var shared_scroll := ScrollContainer.new()
+	shared_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	shared_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	shared_scroll.custom_minimum_size = Vector2(380, 340)
+	shared_stack.add_child(shared_scroll)
+	inventory_shared_list = VBoxContainer.new()
+	inventory_shared_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	inventory_shared_list.add_theme_constant_override("separation", 6)
+	shared_scroll.add_child(inventory_shared_list)
 
 
 func _item_row_button(text: String) -> Button:
@@ -675,6 +737,7 @@ func _restore_roster(data: Dictionary) -> Dictionary:
 		entry["exp"] = int(entry.get("exp", 0))
 		entry["move"] = int(entry.get("move", 4))
 		entry["promotions"] = int(entry.get("promotions", 0))
+		entry["carried_potions"] = int(entry.get("carried_potions", 0))
 		out[str(cid)] = entry
 	return out
 
@@ -1543,7 +1606,8 @@ func _begin_item_menu() -> void:
 	awaiting = "items"
 	body_label.text = ""
 	_clear_popup_buttons()
-	_popup_btn("Potion (%d)" % potions, _use_potion)
+	var actor := _unit_by_id(selected_id)
+	_popup_btn("Potion (%d)" % _unit_carried_potions(actor), _use_potion)
 	_popup_btn("Back", _show_action_window)
 	action_popup.visible = true
 	_place_action_popup(_unit_by_id(selected_id))
@@ -1866,7 +1930,7 @@ func _play_attack_visual(attacker: Dictionary, defender: Dictionary, result: Dic
 		await get_tree().create_timer(0.4).timeout
 	await combat_view.play_crash(attacker.get("side", "") == "player")
 	_play_hit_sound(attacker, spell, result)
-	combat_view.show_outcome(bool(result.get("hit", false)), defender.get("side", "") == "player")
+	combat_view.show_outcome(bool(result.get("hit", false)), bool(result.get("crit", false)))
 	if not _headless():
 		await get_tree().create_timer(1.15 if not result.get("hit", false) else 0.28).timeout
 	var player_hp_after := int(player["hp"])
@@ -2068,11 +2132,26 @@ func _try_spell(pos: Vector2i, target: Dictionary) -> void:
 	await _player_attack(actor, target, spell)
 
 
+func _carried_potions(cid: String) -> int:
+	if cid == "" or not roster.has(cid):
+		return 0
+	return int(roster[cid].get("carried_potions", 0))
+
+
+func _unit_carried_potions(unit: Dictionary) -> int:
+	if unit.is_empty():
+		return 0
+	return _carried_potions(str(unit.get("cid", unit.get("id", ""))))
+
+
 func _use_potion() -> void:
-	if potions <= 0 or selected_id == "":
+	if selected_id == "":
 		return
 	var actor := _unit_by_id(selected_id)
-	potions -= 1
+	var cid := str(actor.get("cid", actor.get("id", "")))
+	if _carried_potions(cid) <= 0:
+		return
+	roster[cid]["carried_potions"] = _carried_potions(cid) - 1
 	actor["hp"] = mini(int(actor["max_hp"]), int(actor["hp"]) + 10)
 	_log("%s drank a potion and restored 10 HP." % actor["name"])
 	actor["acted"] = true
@@ -2695,6 +2774,8 @@ func _hide_rest_overlays() -> void:
 		wallet_panel.visible = false
 	if rest_center:
 		rest_center.visible = false
+	if inventory_center:
+		inventory_center.visible = false
 	if shop_center:
 		shop_center.visible = false
 	if rest_menu:
@@ -2809,6 +2890,8 @@ func _party_member_ids() -> Array:
 
 func _show_party() -> void:
 	body_label.text = ""
+	if inventory_center:
+		inventory_center.visible = false
 	rest_center.visible = true
 	_clear_container(rest_party_row)
 	_clear_container(rest_action_row)
@@ -2885,6 +2968,8 @@ func _open_shop() -> void:
 	board.visible = false
 	side_box.visible = false
 	rest_center.visible = false
+	if inventory_center:
+		inventory_center.visible = false
 	rest_menu.visible = false
 	_refresh_wallet()
 	shop_center.visible = true
@@ -3101,58 +3186,171 @@ func _equip_menu() -> void:
 	side_box.visible = false
 	shop_center.visible = false
 	rest_menu.visible = false
+	rest_center.visible = false
 	button_box.visible = true
 	_refresh_wallet()
-	rest_center.visible = true
-	inventory_pick = ""
+	inventory_center.visible = true
+	if inventory_pick == "" or not roster.has(inventory_pick):
+		var ids := _roster_ids_for_chapter()
+		inventory_pick = str(ids[0]) if not ids.is_empty() else ""
 	inventory_mode = ""
 	_draw_inventory_panel()
 	_clear_buttons()
 	_btn("Back", _open_rest)
 
 
+func _inventory_character_frame(cid: String) -> PanelContainer:
+	var selected := cid == inventory_pick
+	var frame := PanelContainer.new()
+	frame.custom_minimum_size = Vector2(96, 96)
+	var border := Color(1.0, 0.9, 0.45) if selected else Color(0.78, 0.8, 0.86)
+	var bg := Color(0.2, 0.24, 0.34) if selected else Color(0.14, 0.16, 0.22)
+	frame.add_theme_stylebox_override("panel", _frame_style(bg, border))
+	var button := Button.new()
+	button.text = str(roster[cid]["name"])
+	button.custom_minimum_size = Vector2(88, 88)
+	button.pressed.connect(_pick_inventory_character.bind(cid))
+	frame.add_child(button)
+	return frame
+
+
+func _inventory_slot_label(text: String) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.add_theme_font_size_override("font_size", 14)
+	label.add_theme_color_override("font_color", Color(0.72, 0.74, 0.8))
+	_apply_ui_font(label, UI_FONT_SEMIBOLD)
+	return label
+
+
+func _inventory_slot_button(text: String, item_id: String) -> Button:
+	var button := Button.new()
+	button.text = text
+	button.custom_minimum_size = Vector2(320, 32)
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if item_id != "":
+		button.pressed.connect(_unequip_item.bind(item_id))
+		button.mouse_entered.connect(_show_inventory_item_prompt.bind(item_id))
+		button.mouse_exited.connect(_hide_item_prompt)
+	else:
+		button.disabled = true
+	return button
+
+
+func _potion_arrow(text: String, on_press: Callable, enabled: bool) -> Button:
+	var arrow := Button.new()
+	arrow.text = text
+	arrow.custom_minimum_size = Vector2(32, 28)
+	arrow.disabled = not enabled
+	if enabled:
+		arrow.pressed.connect(on_press)
+	return arrow
+
+
 func _draw_inventory_panel() -> void:
-	_clear_container(rest_party_row)
-	_clear_container(rest_action_row)
-	_clear_container(rest_list)
-	_clear_rest_detail()
+	_clear_container(inventory_party_row)
+	_clear_container(inventory_loadout)
+	_clear_container(inventory_shared_list)
+	_hide_item_prompt()
 	for cid in _roster_ids_for_chapter():
 		if not roster.has(cid):
 			continue
-		rest_party_row.add_child(_profile_frame(cid, false, _pick_inventory_character.bind(cid)))
-	if inventory_pick != "":
-		_show_rest_stats(inventory_pick)
-		var equip_btn := Button.new()
-		equip_btn.text = "Equip"
-		equip_btn.pressed.connect(_show_equip_list)
-		rest_action_row.add_child(equip_btn)
-		var unequip_btn := Button.new()
-		unequip_btn.text = "Unequip"
-		unequip_btn.pressed.connect(_show_unequip_list)
-		rest_action_row.add_child(unequip_btn)
-	if inventory_mode == "equip":
-		_fill_equip_list()
-	elif inventory_mode == "unequip":
-		_fill_unequip_list()
+		if not roster[cid].has("carried_potions"):
+			roster[cid]["carried_potions"] = 0
+		inventory_party_row.add_child(_inventory_character_frame(cid))
+	_fill_inventory_loadout()
+	_fill_shared_inventory()
+	_refresh_wallet()
+
+
+func _fill_inventory_loadout() -> void:
+	if inventory_pick == "" or not roster.has(inventory_pick):
+		var prompt := Label.new()
+		prompt.text = "Select a character."
+		prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		inventory_loadout.add_child(prompt)
+		return
+	rest_stats_cid = inventory_pick
+	var data: Dictionary = roster[inventory_pick]
+	var name_label := Label.new()
+	name_label.text = str(data.get("name", inventory_pick))
+	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	name_label.add_theme_font_size_override("font_size", 20)
+	_apply_ui_font(name_label, UI_FONT_BOLD)
+	inventory_loadout.add_child(name_label)
+	inventory_loadout.add_child(_inventory_slot_label("Weapon"))
+	var weapon_id := str(data.get("weapon", ""))
+	var weapon_text := _item_label(weapon_id) if weapon_id != "" else "None"
+	inventory_loadout.add_child(_inventory_slot_button(weapon_text, weapon_id))
+	var gear: Array = data.get("gear", ["", "", ""])
+	var slot_names := ["Upper half", "Lower half", "Accessory or helmet"]
+	for i in 3:
+		inventory_loadout.add_child(_inventory_slot_label(slot_names[i]))
+		var piece_id := str(gear[i]) if i < gear.size() else ""
+		var piece_text := _item_label(piece_id) if piece_id != "" else "None"
+		inventory_loadout.add_child(_inventory_slot_button(piece_text, piece_id))
+	inventory_loadout.add_child(_inventory_slot_label("Utility item"))
+	var potion_row := HBoxContainer.new()
+	potion_row.alignment = BoxContainer.ALIGNMENT_BEGIN
+	potion_row.add_theme_constant_override("separation", 8)
+	inventory_loadout.add_child(potion_row)
+	var potion_name := Label.new()
+	potion_name.text = "Potion"
+	potion_name.custom_minimum_size = Vector2(90, 28)
+	potion_name.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_apply_ui_font(potion_name, UI_FONT_SEMIBOLD)
+	potion_row.add_child(potion_name)
+	var carried := _carried_potions(inventory_pick)
+	potion_row.add_child(_potion_arrow("◀", _lower_carried_potion, carried > 0))
+	var amount := Label.new()
+	amount.text = str(carried)
+	amount.custom_minimum_size = Vector2(28, 28)
+	amount.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	amount.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_apply_ui_font(amount, UI_FONT_BOLD)
+	potion_row.add_child(amount)
+	potion_row.add_child(_potion_arrow("▶", _raise_carried_potion, potions > 0))
+
+
+func _fill_shared_inventory() -> void:
+	var potion_line := Label.new()
+	potion_line.text = "Potion ×%d" % potions
+	potion_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_apply_ui_font(potion_line, UI_FONT_SEMIBOLD)
+	inventory_shared_list.add_child(potion_line)
+	if inventory.is_empty() and potions <= 0:
+		var empty := Label.new()
+		empty.text = "No other items."
+		empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		inventory_shared_list.add_child(empty)
+		return
+	var unit := {}
+	if inventory_pick != "" and roster.has(inventory_pick):
+		unit = Catalog.make_unit_from_character(roster[inventory_pick])
+	for item in inventory:
+		var item_id := str(item)
+		var can := false
+		if not unit.is_empty():
+			if Catalog.weapons.has(item_id):
+				can = Catalog.can_equip_weapon(unit, item_id)
+			elif Catalog.armor.has(item_id):
+				can = Catalog.can_equip_piece(unit, item_id)
+		var button := Button.new()
+		button.text = _item_label(item_id)
+		button.custom_minimum_size = Vector2(360, 32)
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.disabled = not can
+		if can:
+			button.pressed.connect(_equip_item.bind(item_id))
+		if Catalog.weapons.has(item_id) or Catalog.armor.has(item_id):
+			button.mouse_entered.connect(_show_inventory_item_prompt.bind(item_id))
+			button.mouse_exited.connect(_hide_item_prompt)
+		inventory_shared_list.add_child(button)
 
 
 func _pick_inventory_character(cid: String) -> void:
 	inventory_pick = cid
 	inventory_mode = ""
-	_draw_inventory_panel()
-
-
-func _show_equip_list() -> void:
-	if inventory_pick == "":
-		return
-	inventory_mode = "equip"
-	_draw_inventory_panel()
-
-
-func _show_unequip_list() -> void:
-	if inventory_pick == "":
-		return
-	inventory_mode = "unequip"
 	_draw_inventory_panel()
 
 
@@ -3164,53 +3362,25 @@ func _item_label(item_id: String) -> String:
 	return item_id
 
 
-func _fill_equip_list() -> void:
-	var unit := Catalog.make_unit_from_character(roster[inventory_pick])
-	var shown := false
-	for item in inventory:
-		var item_id := str(item)
-		var can := false
-		if Catalog.weapons.has(item_id):
-			can = Catalog.can_equip_weapon(unit, item_id)
-		elif Catalog.armor.has(item_id):
-			can = Catalog.can_equip_piece(unit, item_id)
-		if not can:
-			continue
-		shown = true
-		var button := Button.new()
-		button.text = _item_label(item_id)
-		button.pressed.connect(_equip_item.bind(item_id))
-		button.mouse_entered.connect(_show_inventory_item_prompt.bind(item_id))
-		button.mouse_exited.connect(_hide_item_prompt)
-		rest_list.add_child(button)
-	if not shown:
-		var empty := Label.new()
-		empty.text = "No vacant gear or weapons."
-		empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		rest_list.add_child(empty)
-
-
-func _fill_unequip_list() -> void:
-	var data: Dictionary = roster[inventory_pick]
-	var worn: Array = []
-	if str(data.get("weapon", "")) != "":
-		worn.append(str(data["weapon"]))
-	for piece in data.get("gear", []):
-		if str(piece) != "":
-			worn.append(str(piece))
-	if worn.is_empty():
-		var empty := Label.new()
-		empty.text = "No gear is worn."
-		empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		rest_list.add_child(empty)
+func _raise_carried_potion() -> void:
+	if inventory_pick == "" or not roster.has(inventory_pick) or potions <= 0:
 		return
-	for item_id in worn:
-		var button := Button.new()
-		button.text = _item_label(item_id)
-		button.pressed.connect(_unequip_item.bind(item_id))
-		button.mouse_entered.connect(_show_inventory_item_prompt.bind(item_id))
-		button.mouse_exited.connect(_hide_item_prompt)
-		rest_list.add_child(button)
+	potions -= 1
+	roster[inventory_pick]["carried_potions"] = _carried_potions(inventory_pick) + 1
+	_draw_inventory_panel()
+	_save_game()
+
+
+func _lower_carried_potion() -> void:
+	if inventory_pick == "" or not roster.has(inventory_pick):
+		return
+	var carried := _carried_potions(inventory_pick)
+	if carried <= 0:
+		return
+	roster[inventory_pick]["carried_potions"] = carried - 1
+	potions += 1
+	_draw_inventory_panel()
+	_save_game()
 
 
 func _equip_item(item: String) -> void:
@@ -3239,7 +3409,6 @@ func _equip_item(item: String) -> void:
 		if old_piece != "":
 			inventory.append(old_piece)
 		_log("%s equipped %s." % [data["name"], _item_label(item)])
-	inventory_mode = "equip"
 	_draw_inventory_panel()
 	_save_game()
 
@@ -3260,7 +3429,6 @@ func _unequip_item(item: String) -> void:
 				inventory.append(item)
 				_log("%s unequipped %s." % [data["name"], _item_label(item)])
 				break
-	inventory_mode = "unequip"
 	_draw_inventory_panel()
 	_save_game()
 
@@ -3275,6 +3443,8 @@ func _growth_menu() -> void:
 	rest_menu.visible = false
 	button_box.visible = true
 	_refresh_wallet()
+	if inventory_center:
+		inventory_center.visible = false
 	rest_center.visible = true
 	school_pick = ""
 	_draw_school_panel()

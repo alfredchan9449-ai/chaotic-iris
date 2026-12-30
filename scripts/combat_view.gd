@@ -34,8 +34,7 @@ var player_hit_label: Label
 var enemy_hit_label: Label
 var player_crit_label: Label
 var enemy_crit_label: Label
-var player_outcome: Label
-var enemy_outcome: Label
+var outcome_label: Label
 var player_shown_hp := 0
 var enemy_shown_hp := 0
 var player_max_hp := 1
@@ -80,7 +79,6 @@ func _build() -> void:
 	player_attack_label = player_bits["attack"]
 	player_hit_label = player_bits["hit"]
 	player_crit_label = player_bits["crit"]
-	player_outcome = player_bits["outcome"]
 	enemy_name = enemy_bits["name"]
 	enemy_level_label = enemy_bits["level"]
 	enemy_hp_label = enemy_bits["hp_label"]
@@ -89,7 +87,17 @@ func _build() -> void:
 	enemy_attack_label = enemy_bits["attack"]
 	enemy_hit_label = enemy_bits["hit"]
 	enemy_crit_label = enemy_bits["crit"]
-	enemy_outcome = enemy_bits["outcome"]
+	var outcome_center := CenterContainer.new()
+	outcome_center.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	outcome_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(outcome_center)
+	outcome_label = Label.new()
+	outcome_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	outcome_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	outcome_label.add_theme_font_size_override("font_size", 48)
+	outcome_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_apply_font(outcome_label, FONT_BOLD)
+	outcome_center.add_child(outcome_label)
 
 
 func _make_frame(bg: Color, border: Color) -> PanelContainer:
@@ -149,12 +157,6 @@ func _fill_frame(frame: PanelContainer) -> Dictionary:
 	stack.add_child(hit)
 	var crit := _stat_label()
 	stack.add_child(crit)
-	var outcome := Label.new()
-	outcome.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	outcome.add_theme_font_size_override("font_size", 22)
-	outcome.custom_minimum_size = Vector2(0, 28)
-	_apply_font(outcome, FONT_BOLD)
-	stack.add_child(outcome)
 	return {
 		"name": name_label,
 		"level": level_label,
@@ -164,7 +166,6 @@ func _fill_frame(frame: PanelContainer) -> Dictionary:
 		"attack": attack,
 		"hit": hit,
 		"crit": crit,
-		"outcome": outcome,
 	}
 
 
@@ -275,37 +276,42 @@ func play_crash(attacker_is_player: bool) -> void:
 	frame.z_index = 1
 
 
-func show_outcome(hit: bool, target_is_player: bool) -> void:
+func show_outcome(hit: bool, crit: bool = false) -> void:
 	_set_phase("outcome")
 	_clear_outcomes()
-	var label := player_outcome if target_is_player else enemy_outcome
-	if hit:
-		label.text = "Hit"
-		label.add_theme_font_size_override("font_size", 22)
-		label.add_theme_color_override("font_color", Color(0.95, 0.96, 0.98))
+	if outcome_label == null:
 		return
-	label.text = "Dodged"
-	label.add_theme_font_size_override("font_size", 28)
-	label.add_theme_color_override("font_color", Color(1.0, 0.92, 0.42))
-	label.modulate = Color(1, 1, 1, 1)
+	if crit:
+		outcome_label.text = "Crit"
+		outcome_label.add_theme_font_size_override("font_size", 52)
+		outcome_label.add_theme_color_override("font_color", Color(1.0, 0.78, 0.28))
+		return
+	if hit:
+		outcome_label.text = "Hit"
+		outcome_label.add_theme_font_size_override("font_size", 48)
+		outcome_label.add_theme_color_override("font_color", Color(0.95, 0.96, 0.98))
+		return
+	outcome_label.text = "Dodged"
+	outcome_label.add_theme_font_size_override("font_size", 52)
+	outcome_label.add_theme_color_override("font_color", Color(1.0, 0.92, 0.42))
+	outcome_label.modulate = Color(1, 1, 1, 1)
 	if skip_anim:
 		return
 	dodge_tween = create_tween()
 	dodge_tween.tween_interval(0.55)
-	dodge_tween.tween_property(label, "modulate:a", 0.0, 0.7).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	dodge_tween.tween_property(outcome_label, "modulate:a", 0.0, 0.7).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 
 
 func _clear_outcomes() -> void:
 	if dodge_tween and dodge_tween.is_valid():
 		dodge_tween.kill()
 	dodge_tween = null
-	for label in [player_outcome, enemy_outcome]:
-		if label == null:
-			continue
-		label.text = ""
-		label.modulate = Color.WHITE
-		label.add_theme_font_size_override("font_size", 22)
-		label.add_theme_color_override("font_color", Color(0.95, 0.96, 0.98))
+	if outcome_label == null:
+		return
+	outcome_label.text = ""
+	outcome_label.modulate = Color.WHITE
+	outcome_label.add_theme_font_size_override("font_size", 48)
+	outcome_label.add_theme_color_override("font_color", Color(0.95, 0.96, 0.98))
 
 
 func set_hp_values(player_hp: int, enemy_hp: int, animate: bool) -> void:
