@@ -278,6 +278,7 @@ func _build_ui() -> void:
 	level_panel.add_child(level_label)
 	button_box = HBoxContainer.new()
 	button_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	button_box.custom_minimum_size = Vector2(0, 36)
 	ui_root.add_child(button_box)
 	_build_deploy_hover()
 	rest_menu = VBoxContainer.new()
@@ -872,6 +873,7 @@ func _ensure_joins() -> void:
 
 func _begin_chapter() -> void:
 	_show_play_ui()
+	button_box.visible = true
 	_ensure_joins()
 	deploy_map = Maps.chapter(chapter)
 	mode = "deploy"
@@ -881,8 +883,6 @@ func _begin_chapter() -> void:
 	exp_box.visible = false
 	level_panel.visible = false
 	board.setup(deploy_map)
-	_fit_board()
-	call_deferred("_fit_board")
 	board.units = []
 	board.reachable = {}
 	board.attackable = {}
@@ -897,6 +897,8 @@ func _begin_chapter() -> void:
 	_preset_chapter_deploy()
 	_refresh_deploy_buttons()
 	_draw_deploy_markers()
+	_fit_board()
+	call_deferred("_fit_board")
 	_save_game()
 
 
@@ -904,20 +906,25 @@ func _preset_chapter_deploy() -> void:
 	if chapter != 2:
 		return
 	battle["deploy"] = {}
-	battle["deploy"]["G2"] = "bryon"
-	var movable: Array = ["D1", "F1", "H1", "J1"]
-	var i := 0
-	for cid in _roster_ids_for_chapter():
-		if cid == "bryon":
-			continue
-		if i >= movable.size():
-			break
-		battle["deploy"][movable[i]] = cid
-		i += 1
+	battle["deploy"][_chapter2_bryon_tile()] = "bryon"
+
+
+func _chapter2_bryon_tile() -> String:
+	var fixed: Dictionary = deploy_map.get("fixed", {})
+	if fixed.has("Bryon"):
+		return str(fixed["Bryon"])
+	if fixed.has("bryon"):
+		return str(fixed["bryon"])
+	return "G2"
 
 
 func _chapter2_movable_slots() -> Array:
-	return ["D1", "F1", "H1", "J1"]
+	var tiles: Array = []
+	var bryon_tile := _chapter2_bryon_tile()
+	for tile in deploy_map.get("slots", {}).values():
+		if str(tile) != bryon_tile:
+			tiles.append(str(tile))
+	return tiles
 
 
 func _refresh_deploy_buttons() -> void:
@@ -1037,7 +1044,7 @@ func _auto_place() -> void:
 	var ids := _roster_ids_for_chapter()
 	if chapter == 2:
 		ids.erase("bryon")
-		battle["deploy"]["G2"] = "bryon"
+		battle["deploy"][_chapter2_bryon_tile()] = "bryon"
 		var movable: Array = _chapter2_movable_slots()
 		var i := 0
 		for cid in ids:
@@ -1137,7 +1144,7 @@ func _deploy_click(pos: Vector2i) -> void:
 	if tile not in slots.values():
 		_log("That tile is not a start slot.")
 		return
-	if chapter == 2 and (tile == "G2" or deploy_pick == "bryon"):
+	if chapter == 2 and (tile == _chapter2_bryon_tile() or deploy_pick == "bryon"):
 		return
 	if chapter == 2 and tile not in _chapter2_movable_slots():
 		return
@@ -1171,8 +1178,8 @@ func _start_fight() -> void:
 	if not battle.has("deploy"):
 		battle["deploy"] = {}
 	if chapter == 2:
-		battle["deploy"]["G2"] = "bryon"
-	# Chapter 2 has five start hexes and a party of four, so J1 can stay empty.
+		battle["deploy"][_chapter2_bryon_tile()] = "bryon"
+	# Chapter 2 has five start hexes and a party of four, so one numbered hex can stay empty.
 	if chapter < 4 and not _party_fully_placed():
 		_log("Place every party member first, or use Auto-place.")
 		return
@@ -1323,9 +1330,24 @@ func _sync_map_hover() -> void:
 func _fit_board() -> void:
 	if board == null or not board.visible or deploy_map.is_empty() or board_center == null:
 		return
-	var area := board_center.size
-	if area.x < 32.0 or area.y < 32.0:
-		area = Vector2(maxi(640, int(get_viewport_rect().size.x) - 24), maxi(420, int(get_viewport_rect().size.y) - 120))
+	# Rest hides the bottom bar, so the map can grow into that space. Fit from the
+	# viewport and keep room for the title and deploy buttons, or chapter 2 opens
+	# with the bar pushed off the bottom of the window.
+	var view := get_viewport_rect().size
+	var reserved := 24.0
+	if title_label:
+		reserved += maxf(title_label.size.y, title_label.get_minimum_size().y)
+	if body_label and body_label.visible:
+		reserved += maxf(body_label.size.y, body_label.get_minimum_size().y)
+	if button_box and button_box.visible:
+		reserved += maxf(40.0, maxf(button_box.size.y, button_box.get_minimum_size().y))
+	if exp_box and exp_box.visible:
+		reserved += maxf(exp_box.size.y, exp_box.get_minimum_size().y)
+	var area := Vector2(maxf(64.0, view.x - 24.0), maxf(64.0, view.y - reserved))
+	if board_center.size.x >= 32.0:
+		area.x = minf(area.x, board_center.size.x)
+	if board_center.size.y >= 32.0 and board_center.size.y <= area.y:
+		area.y = board_center.size.y
 	board.fit_to_area(area)
 
 
