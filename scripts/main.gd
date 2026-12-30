@@ -420,7 +420,7 @@ func _build_ui() -> void:
 	shop_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(shop_center)
 	shop_frame = PanelContainer.new()
-	shop_frame.custom_minimum_size = Vector2(420, 280)
+	shop_frame.custom_minimum_size = Vector2(560, 520)
 	shop_frame.mouse_filter = Control.MOUSE_FILTER_STOP
 	shop_frame.add_theme_stylebox_override("panel", _frame_style(Color(0.11, 0.12, 0.16, 0.97), Color(0.78, 0.8, 0.86)))
 	shop_center.add_child(shop_frame)
@@ -435,6 +435,7 @@ func _build_ui() -> void:
 	_build_inventory_panel()
 	combat_view = load("res://scripts/combat_view.gd").new()
 	combat_view.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	combat_view.continue_requested.connect(_continue_combat)
 	add_child(combat_view)
 
 
@@ -759,7 +760,7 @@ func _load_game() -> void:
 		return
 	var data: Dictionary = parsed
 	chapter = int(data.get("chapter", 1))
-	gael = int(data.get("gael", 0))
+	gael = int(data.get("gael", Catalog.STARTING_GAEL))
 	inventory = data.get("inventory", [])
 	roster = _restore_roster(data.get("roster", {}))
 	joined = data.get("joined", [])
@@ -778,7 +779,7 @@ func _load_game() -> void:
 func _new_game() -> void:
 	_show_play_ui()
 	chapter = 1
-	gael = 0
+	gael = Catalog.STARTING_GAEL
 	inventory = []
 	roster = {}
 	joined = []
@@ -922,22 +923,29 @@ func _chapter2_movable_slots() -> Array:
 func _refresh_deploy_buttons() -> void:
 	_clear_buttons()
 	for cid in _roster_ids_for_chapter():
-		var placed := _slot_of(cid)
-		var label: String = roster[cid]["name"]
-		if placed != "":
-			label += " @ " + placed
-		_deploy_btn(label, cid)
+		_deploy_btn(str(roster[cid]["name"]), cid, _slot_of(cid) != "")
 	_btn("Start fight", _start_fight)
 	_btn("Auto-place", _auto_place)
 
 
-func _deploy_btn(text: String, cid: String) -> void:
+func _deploy_btn(text: String, cid: String, placed: bool) -> void:
 	var b := Button.new()
 	b.text = text
 	b.pressed.connect(_select_deploy.bind(cid))
 	b.mouse_entered.connect(_show_deploy_hover.bind(cid, b))
 	b.mouse_exited.connect(_hide_deploy_hover)
+	if placed:
+		_gray_deploy_name(b)
 	button_box.add_child(b)
+
+
+func _gray_deploy_name(button: Button) -> void:
+	var gray := Color(0.52, 0.54, 0.58)
+	button.add_theme_color_override("font_color", gray)
+	button.add_theme_color_override("font_hover_color", gray)
+	button.add_theme_color_override("font_pressed_color", gray)
+	button.add_theme_color_override("font_focus_color", gray)
+	button.modulate = Color(0.78, 0.79, 0.82)
 
 
 func _occupation_label(unit: Dictionary) -> String:
@@ -1232,12 +1240,26 @@ func _setup_battle() -> void:
 func _refresh_battle_buttons() -> void:
 	_clear_buttons()
 	if level_busy or combat_busy:
+		_set_combat_continue_ready(false)
 		return
 	if not combat_seq.is_empty():
 		_btn("Continue", _continue_combat)
+		_set_combat_continue_ready(true)
 		return
+	_set_combat_continue_ready(false)
 	_btn("End Turn", _end_player_turn)
 	_btn("Surrender fight", _lose_fight)
+
+
+func _set_combat_continue_ready(ready: bool) -> void:
+	if combat_view:
+		combat_view.set_awaiting_continue(ready)
+	if button_box == null:
+		return
+	# Keep Continue above the fight overlay so the button still works.
+	button_box.z_as_relative = not ready
+	button_box.z_index = 19 if ready else 0
+	button_box.mouse_filter = Control.MOUSE_FILTER_IGNORE if ready else Control.MOUSE_FILTER_STOP
 
 
 func _unit_at(pos: Vector2i) -> Dictionary:
@@ -1589,17 +1611,45 @@ func _skill_menu_buttons() -> void:
 		if sid == "heal":
 			continue
 		if Catalog.spells.has(sid):
-			_popup_btn(str(Catalog.spells[sid]["name"]), _choose_skill.bind(sid))
+			var skill: Dictionary = Catalog.spells[sid]
+			var cd := int(actor.get("skill_cooldowns", {}).get(sid, 0))
+			var label := str(skill["name"])
+			if cd > 0:
+				label += " (%d)" % cd
+				_popup_btn(label, func(): _log("%s is on cooldown for %d more turn(s)." % [skill["name"], cd]))
+			else:
+				_popup_btn(label, _choose_skill.bind(sid))
 	_popup_btn("Back", _show_action_window)
 
 
 func _choose_skill(sid: String) -> void:
 	var actor := _unit_by_id(selected_id)
+	if int(actor.get("skill_cooldowns", {}).get(sid, 0)) > 0:
+		_log("%s is still on cooldown." % str(Catalog.spells[sid]["name"]))
+		return
 	actor["pending_spell"] = sid
 	awaiting = "spell"
 	body_label.text = ""
 	_hide_action_popup()
 	_refresh_battle_buttons()
+
+
+func _tick_skill_cooldowns(unit: Dictionary) -> void:
+	var cds: Dictionary = unit.get("skill_cooldowns", {})
+	for sid in cds.keys():
+		cds[sid] = maxi(0, int(cds[sid]) - 1)
+	unit["skill_cooldowns"] = cds
+
+
+func _start_skill_cooldown(unit: Dictionary, sid: String) -> void:
+	if sid == "" or not Catalog.spells.has(sid):
+		return
+	var turns := int(Catalog.spells[sid].get("cooldown", 0))
+	if turns <= 0:
+		return
+	if not unit.has("skill_cooldowns"):
+		unit["skill_cooldowns"] = {}
+	unit["skill_cooldowns"][sid] = turns
 
 
 func _begin_item_menu() -> void:
@@ -1884,6 +1934,7 @@ func _grant_combat_exp(player: Dictionary, enemy: Dictionary, result: Dictionary
 		await _grant_exp_now(player, Combat.exp_for_kill(player["level"], enemy["level"], chapter, enemy.get("boss", false)))
 		if enemy.get("boss", false):
 			battle["boss_dead_turn"] = battle["turn"]
+			_grant_boss_gael(enemy)
 		return
 	if result.get("hit", false):
 		await _grant_exp_now(player, Combat.exp_for_hit(player["level"], enemy["level"], chapter))
@@ -1898,6 +1949,7 @@ func _counter_spell(unit: Dictionary) -> Dictionary:
 func _hide_combat_view() -> void:
 	if combat_view:
 		combat_view.hide_view()
+	_set_combat_continue_ready(false)
 
 
 func _combat_pair(attacker: Dictionary, defender: Dictionary) -> Array:
@@ -1933,13 +1985,34 @@ func _play_attack_visual(attacker: Dictionary, defender: Dictionary, result: Dic
 	combat_view.show_outcome(bool(result.get("hit", false)), bool(result.get("crit", false)))
 	if not _headless():
 		await get_tree().create_timer(1.15 if not result.get("hit", false) else 0.28).timeout
-	var player_hp_after := int(player["hp"])
-	var enemy_hp_after := int(enemy["hp"])
-	var hp_changed := player_hp_after != player_hp or enemy_hp_after != enemy_hp
-	await combat_view.set_hp_values(player_hp_after, enemy_hp_after, hp_changed)
-	if hp_changed and not _headless():
+	var attacker_is_player: bool = str(attacker.get("side", "")) == "player"
+	var player_hp_hit := int(result.get("attacker_hp_after_hit", attacker["hp"])) if attacker_is_player else int(result.get("hp_after_hit", defender["hp"]))
+	var enemy_hp_hit := int(result.get("hp_after_hit", defender["hp"])) if attacker_is_player else int(result.get("attacker_hp_after_hit", attacker["hp"]))
+	if defender.get("side", "") == "player":
+		player_hp_hit = int(result.get("hp_after_hit", defender["hp"]))
+		enemy_hp_hit = int(result.get("attacker_hp_after_hit", attacker["hp"]))
+	elif defender.get("side", "") == "enemy":
+		enemy_hp_hit = int(result.get("hp_after_hit", defender["hp"]))
+		player_hp_hit = int(result.get("attacker_hp_after_hit", attacker["hp"]))
+	var first_hp_changed := player_hp_hit != player_hp or enemy_hp_hit != enemy_hp
+	await combat_view.set_hp_values(player_hp_hit, enemy_hp_hit, first_hp_changed)
+	if first_hp_changed and not _headless():
 		await get_tree().create_timer(0.22).timeout
-	combat_view.set_blocking(false)
+	if bool(result.get("follow_up", false)):
+		if not _headless():
+			await get_tree().create_timer(0.18).timeout
+		await combat_view.play_crash(attacker_is_player)
+		_play_hit_sound(attacker, spell, result)
+		combat_view.show_outcome(true, false)
+		if not _headless():
+			await get_tree().create_timer(0.28).timeout
+		var player_hp_after := int(player["hp"])
+		var enemy_hp_after := int(enemy["hp"])
+		var follow_hp_changed := player_hp_after != player_hp_hit or enemy_hp_after != enemy_hp_hit
+		await combat_view.set_hp_values(player_hp_after, enemy_hp_after, follow_hp_changed)
+		if follow_hp_changed and not _headless():
+			await get_tree().create_timer(0.22).timeout
+	combat_view.set_blocking(true)
 	board.queue_redraw()
 
 
@@ -1972,34 +2045,59 @@ func _player_attack(actor: Dictionary, target: Dictionary, spell: Dictionary = {
 	await _play_attack_visual(actor, target, result, spell, actor_hp, target_hp)
 	await _grant_combat_exp(actor, target, result)
 	_begin_combat_seq(actor, target, result, spell, true)
+	await _auto_retaliate_if_needed()
 	combat_busy = false
 	_refresh_battle_buttons()
+
+
+func _grant_boss_gael(enemy: Dictionary) -> void:
+	if enemy.is_empty() or not enemy.get("boss", false):
+		return
+	if bool(enemy.get("boss_gael_granted", false)):
+		return
+	enemy["boss_gael_granted"] = true
+	gael += Catalog.BOSS_KILL_GAEL
+	_log("Killing the boss gives the party %d gael. Gael now: %d." % [Catalog.BOSS_KILL_GAEL, gael])
+
+
+func _auto_retaliate_if_needed() -> void:
+	if combat_seq.is_empty() or str(combat_seq.get("stage", "")) != "initiator":
+		return
+	var actor := _unit_by_id(combat_seq["actor_id"])
+	var target := _unit_by_id(combat_seq["target_id"])
+	if target.get("alive", false) and actor.get("alive", true) and _enemy_can_counter(target, actor):
+		if not _headless():
+			await get_tree().create_timer(1.0).timeout
+		await _play_retaliation()
+
+
+func _play_retaliation() -> void:
+	if combat_seq.is_empty():
+		return
+	var actor := _unit_by_id(combat_seq["actor_id"])
+	var target := _unit_by_id(combat_seq["target_id"])
+	var spell := _counter_spell(target)
+	combat_busy = true
+	var target_hp := int(target["hp"])
+	var actor_hp := int(actor["hp"])
+	var ret := Combat.resolve_attack(target, actor, _attack_opts(target, actor, true, spell))
+	await _play_attack_visual(target, actor, ret, spell, target_hp, actor_hp)
+	if target.get("side", "") == "player":
+		await _grant_combat_exp(target, actor, ret)
+	if ret.get("killed", false) and actor.get("boss", false):
+		battle["boss_dead_turn"] = battle["turn"]
+		_grant_boss_gael(actor)
+	combat_seq["stage"] = "counter"
+	combat_seq["summary"] = ret["summary"]
+	body_label.text = ""
+	hover_label.text = ""
+	_hide_hover_exp()
+	board.queue_redraw()
 
 
 func _continue_combat() -> void:
 	if level_busy or combat_busy or combat_seq.is_empty():
 		return
-	var actor := _unit_by_id(combat_seq["actor_id"])
-	var target := _unit_by_id(combat_seq["target_id"])
-	if combat_seq["stage"] == "initiator":
-		if target.get("alive", false) and actor.get("alive", true) and _enemy_can_counter(target, actor):
-			var spell := _counter_spell(target)
-			combat_busy = true
-			var target_hp := int(target["hp"])
-			var actor_hp := int(actor["hp"])
-			var ret := Combat.resolve_attack(target, actor, _attack_opts(target, actor, true, spell))
-			await _play_attack_visual(target, actor, ret, spell, target_hp, actor_hp)
-			if target.get("side", "") == "player":
-				await _grant_combat_exp(target, actor, ret)
-			combat_seq["stage"] = "counter"
-			combat_seq["summary"] = ret["summary"]
-			body_label.text = ""
-			hover_label.text = ""
-			_hide_hover_exp()
-			board.queue_redraw()
-			combat_busy = false
-			_refresh_battle_buttons()
-			return
 	_finish_combat_seq()
 
 
@@ -2119,9 +2217,15 @@ func _try_spell(pos: Vector2i, target: Dictionary) -> void:
 		return
 	var spell: Dictionary = Catalog.spells[sid]
 	var dist := Combat.manhattan(actor["pos"], target["pos"])
-	if dist < 1 or dist > int(spell.get("range", 2)):
+	var min_range := 1
+	var max_range := int(spell.get("range", 2))
+	if bool(spell.get("use_weapon_range", false)):
+		var weapon: Dictionary = Catalog.weapon_of(actor)
+		min_range = int(weapon["min_range"])
+		max_range = int(weapon["max_range"])
+	if dist < min_range or dist > max_range:
 		return
-	if not _has_los(actor["pos"], target["pos"]):
+	if max_range > 1 and not _has_los(actor["pos"], target["pos"]):
 		return
 	if spell.get("kind", "") == "shield":
 		actor["shield"] = int(spell["power"])
@@ -2129,6 +2233,7 @@ func _try_spell(pos: Vector2i, target: Dictionary) -> void:
 		selected_id = ""
 		_clear_battle_log()
 		return
+	_start_skill_cooldown(actor, sid)
 	await _player_attack(actor, target, spell)
 
 
@@ -2152,8 +2257,8 @@ func _use_potion() -> void:
 	if _carried_potions(cid) <= 0:
 		return
 	roster[cid]["carried_potions"] = _carried_potions(cid) - 1
-	actor["hp"] = mini(int(actor["max_hp"]), int(actor["hp"]) + 10)
-	_log("%s drank a potion and restored 10 HP." % actor["name"])
+	actor["hp"] = mini(int(actor["max_hp"]), int(actor["hp"]) + Catalog.POTION_HEAL)
+	_log("%s drank a potion and restored %d HP." % [actor["name"], Catalog.POTION_HEAL])
 	actor["acted"] = true
 	move_undo = {}
 	selected_id = ""
@@ -2183,6 +2288,7 @@ func _run_enemy_phase() -> void:
 		if enemy.get("acted_this_phase", false):
 			continue
 		enemy["acted_this_phase"] = true
+		_tick_skill_cooldowns(enemy)
 		var started := await _enemy_act(enemy)
 		if started:
 			return
@@ -2200,6 +2306,7 @@ func _run_enemy_phase() -> void:
 			unit["acted"] = false
 			unit["moved"] = false
 			unit["defending"] = false
+			_tick_skill_cooldowns(unit)
 	title_label.text = deploy_map["title"] + "  Turn %d" % battle["turn"]
 	_clear_battle_log()
 	board.queue_redraw()
@@ -2238,6 +2345,7 @@ func _enemy_attack(enemy: Dictionary, target: Dictionary) -> bool:
 	var result := Combat.resolve_attack(enemy, target, _attack_opts(enemy, target, false, spell))
 	await _play_attack_visual(enemy, target, result, spell, enemy_hp, target_hp)
 	_begin_combat_seq(enemy, target, result, spell, false)
+	await _auto_retaliate_if_needed()
 	combat_busy = false
 	_refresh_battle_buttons()
 	return true
@@ -2856,6 +2964,8 @@ func _open_rest() -> void:
 	_refresh_wallet()
 	_clear_buttons()
 	button_box.visible = false
+	if exp_box:
+		exp_box.visible = false
 	_clear_rest_menu()
 	rest_menu.visible = true
 	party_page = 0
@@ -2942,8 +3052,8 @@ func _party_prev_page() -> void:
 
 func _try_recruit(id: String) -> void:
 	if gael < 1000:
-		_log("Need 1000 gael. Starting gael and chapter gael rewards before chapter 6 are unset, so this demo starts at 0 gael.")
-		body_label.text = "Recruitment costs 1000 gael. The party has %d gael. Chapter 1-5 gael rewards are unset." % gael
+		_log("Need 1000 gael.")
+		body_label.text = "Recruitment costs 1000 gael. The party has %d gael." % gael
 		return
 	gael -= 1000
 	recruit = id
@@ -2973,28 +3083,68 @@ func _open_shop() -> void:
 	rest_menu.visible = false
 	_refresh_wallet()
 	shop_center.visible = true
-	_clear_container(shop_stack)
-	shop_stack.add_child(shop_body)
-	shop_body.text = "Squire grade is available after chapter 3. Potion restores 10 HP and costs 100 GAEL. Other shop prices are unset."
-	var buy := Button.new()
-	buy.text = "Buy potion (100 GAEL)"
-	buy.pressed.connect(_buy_potion)
-	shop_stack.add_child(buy)
-	var unset := Button.new()
-	unset.text = "Squire gear prices unset"
-	unset.pressed.connect(func(): _log("Squire shop prices are unset."))
-	shop_stack.add_child(unset)
+	_clear_shop_stack()
+	if shop_body.get_parent() != shop_stack:
+		shop_stack.add_child(shop_body)
+	var grade_line := "Squire grade is available after chapter 3."
+	if chapter >= 6:
+		grade_line = "Squire and Adventurer grades are available."
+	shop_body.text = "%s Potion restores %d HP and costs %d GAEL. Gael now: %d." % [
+		grade_line, Catalog.POTION_HEAL, Catalog.POTION_PRICE, gael
+	]
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(520, 360)
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	shop_stack.add_child(scroll)
+	var list := VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list.add_theme_constant_override("separation", 6)
+	scroll.add_child(list)
+	for item_id in Catalog.shop_stock(chapter):
+		var price := Catalog.item_price(str(item_id))
+		var buy := Button.new()
+		buy.text = "Buy %s (%d GAEL)" % [_shop_item_name(str(item_id)), price]
+		buy.pressed.connect(_buy_shop_item.bind(str(item_id)))
+		list.add_child(buy)
 	shop_stack.add_child(_gray_button("Close", _open_rest, true))
 	_clear_buttons()
 
 
-func _buy_potion() -> void:
-	if gael < 100:
+func _clear_shop_stack() -> void:
+	if shop_stack == null:
+		return
+	for child in shop_stack.get_children():
+		if child == shop_body:
+			continue
+		shop_stack.remove_child(child)
+		child.queue_free()
+
+
+func _shop_item_name(item_id: String) -> String:
+	if item_id == "potion":
+		return "potion"
+	return _item_label(item_id)
+
+
+func _buy_shop_item(item_id: String) -> void:
+	var price := Catalog.item_price(item_id)
+	if price < 0:
+		_log("That item has no shop price.")
+		return
+	if gael < price:
 		_log("Not enough gael.")
 		return
-	gael -= 100
-	potions += 1
+	gael -= price
+	if item_id == "potion":
+		potions += 1
+	else:
+		inventory.append(item_id)
+	_log("Bought %s for %d gael." % [_shop_item_name(item_id), price])
 	_open_shop()
+
+
+func _buy_potion() -> void:
+	_buy_shop_item("potion")
 
 
 func _use_elixir() -> void:
@@ -3436,7 +3586,7 @@ func _unequip_item(item: String) -> void:
 func _growth_menu() -> void:
 	mode = "school"
 	title_label.text = "School and promotion"
-	body_label.text = "Sorcerer can choose a school at level 3."
+	body_label.text = "Sorcerer can choose a school at level 3. After the first promotion, an archer can learn another skill from a school."
 	board.visible = false
 	side_box.visible = false
 	shop_center.visible = false
@@ -3458,12 +3608,20 @@ func _draw_school_panel() -> void:
 	_clear_container(rest_list)
 	_clear_rest_detail()
 	for cid in roster:
-		var sorcerer: bool = str(roster[cid].get("class", "")) == "sorcerer"
-		rest_party_row.add_child(_profile_frame(cid, not sorcerer, _pick_school_character.bind(cid)))
+		var class_id := str(roster[cid].get("class", ""))
+		var selectable := class_id == "sorcerer" or class_id == "archer"
+		rest_party_row.add_child(_profile_frame(cid, not selectable, _pick_school_character.bind(cid)))
 	if school_pick != "":
 		_show_rest_stats(school_pick)
 		var data: Dictionary = roster[school_pick]
-		if int(data.get("level", 1)) >= 3 and str(data.get("school", "")) == "" and int(data.get("school_points", 0)) > 0:
+		var class_id := str(data.get("class", ""))
+		if class_id == "sorcerer" and int(data.get("level", 1)) >= 3 and str(data.get("school", "")) == "" and int(data.get("school_points", 0)) > 0:
+			for school in ["Water", "Fire", "Wind", "Earth", "Light", "Dark"]:
+				var button := Button.new()
+				button.text = school
+				button.pressed.connect(_choose_school.bind(school_pick, school))
+				rest_list.add_child(button)
+		if class_id == "archer" and int(data.get("promotions", 0)) >= 1 and str(data.get("school", "")) == "":
 			for school in ["Water", "Fire", "Wind", "Earth", "Light", "Dark"]:
 				var button := Button.new()
 				button.text = school
@@ -3477,7 +3635,8 @@ func _draw_school_panel() -> void:
 
 
 func _pick_school_character(cid: String) -> void:
-	if str(roster[cid].get("class", "")) != "sorcerer":
+	var class_id := str(roster[cid].get("class", ""))
+	if class_id != "sorcerer" and class_id != "archer":
 		return
 	school_pick = cid
 	_grant_school_point(roster[cid])
@@ -3488,12 +3647,21 @@ func _choose_school(cid: String, school: String) -> void:
 	if not roster.has(cid):
 		return
 	var data: Dictionary = roster[cid]
-	if int(data.get("level", 1)) < 3 or str(data.get("school", "")) != "":
+	var class_id := str(data.get("class", ""))
+	if str(data.get("school", "")) != "":
 		return
-	if int(data.get("school_points", 0)) <= 0:
+	if class_id == "sorcerer":
+		if int(data.get("level", 1)) < 3:
+			return
+		if int(data.get("school_points", 0)) <= 0:
+			return
+		data["school_points"] = int(data["school_points"]) - 1
+	elif class_id == "archer":
+		if int(data.get("promotions", 0)) < 1:
+			return
+	else:
 		return
 	data["school"] = school
-	data["school_points"] = int(data["school_points"]) - 1
 	var school_spells := {
 		"Water": "water_splash",
 		"Fire": "flicker",
