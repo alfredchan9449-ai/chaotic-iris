@@ -2155,7 +2155,7 @@ func _begin_combat_seq(actor: Dictionary, target: Dictionary, result: Dictionary
 func _player_attack(actor: Dictionary, target: Dictionary, spell: Dictionary = {}) -> void:
 	move_undo = {}
 	_hide_action_popup()
-	if spell.is_empty() and "magic_spear" in Catalog.usable_skill_ids(actor) and str(actor.get("school", "")) == "":
+	if spell.is_empty() and str(actor.get("weapon", "")) == "magic_spear" and str(actor.get("school", "")) == "":
 		spell = Catalog.spells["magic_spear"]
 	combat_busy = true
 	var actor_hp := int(actor["hp"])
@@ -3329,7 +3329,7 @@ func _draw_spell_management(cid: String) -> void:
 	rest_list.add_child(header)
 	for sid in data["known_spells"]:
 		var spell_id := str(sid)
-		if not Catalog.spells.has(spell_id):
+		if not Catalog.is_managed_spell(spell_id):
 			continue
 		var row := HBoxContainer.new()
 		row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -4166,10 +4166,10 @@ func _build_spell_popup() -> void:
 	spell_popup = PanelContainer.new()
 	spell_popup.visible = false
 	spell_popup.set_anchors_preset(PRESET_CENTER)
-	spell_popup.offset_left = -260
-	spell_popup.offset_top = -210
-	spell_popup.offset_right = 260
-	spell_popup.offset_bottom = 210
+	spell_popup.offset_left = -280
+	spell_popup.offset_top = -250
+	spell_popup.offset_right = 280
+	spell_popup.offset_bottom = 250
 	spell_popup.z_index = 22
 	spell_popup.mouse_filter = Control.MOUSE_FILTER_STOP
 	spell_popup.add_theme_stylebox_override("panel", _frame_style(Color(0.11, 0.12, 0.16, 0.97), Color(0.78, 0.8, 0.86)))
@@ -4202,9 +4202,6 @@ func _show_new_spell_popup(data: Dictionary, learned: Array) -> void:
 		lines.append("")
 		for line in Catalog.spell_stat_lines(spell_id):
 			lines.append(str(line))
-		var description := str(Catalog.spells[spell_id].get("description", ""))
-		if description != "":
-			lines.append(description)
 	spell_popup_label.text = "\n".join(lines)
 	if spell_popup_dim:
 		spell_popup_dim.visible = true

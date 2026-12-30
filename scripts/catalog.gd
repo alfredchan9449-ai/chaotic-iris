@@ -80,10 +80,10 @@ func _build_spells() -> void:
 	spells = {
 		"heal": {"name": "Heal", "kind": "heal", "range": 1, "power": 0, "hit": 100, "description": "Restore HP to an ally or self. Heal amount follows INT."},
 		"magic_spear": {"name": "Magic spear", "kind": "magic", "school": "", "range": 2, "power": 1, "hit": 70, "description": "Resa's unspecialized magic attack before she chooses a school."},
-		"water_splash": {"name": "Water Splash", "kind": "magic", "school": "Water", "range": 2, "power": 3, "hit": 70, "stub": true, "description": "Water school attack. Basic school power other than Blind and Cauldron is a stub."},
-		"flicker": {"name": "Flicker", "kind": "magic", "school": "Fire", "range": 2, "power": 3, "hit": 70, "stub": true, "description": "Fire school attack. Basic school power other than Blind and Cauldron is a stub."},
-		"gentle_gale": {"name": "Gentle Gale", "kind": "magic", "school": "Wind", "range": 2, "power": 3, "hit": 70, "stub": true, "description": "Wind school attack. Basic school power other than Blind and Cauldron is a stub."},
-		"stone_spear": {"name": "Stone Spear", "kind": "magic", "school": "Earth", "range": 2, "power": 3, "hit": 70, "stub": true, "description": "Earth school attack. Basic school power other than Blind and Cauldron is a stub."},
+		"water_splash": {"name": "Water Splash", "kind": "magic", "school": "Water", "range": 2, "power": 3, "hit": 70, "stub": true, "description": "Water school attack."},
+		"flicker": {"name": "Flicker", "kind": "magic", "school": "Fire", "range": 2, "power": 3, "hit": 70, "stub": true, "description": "Fire school attack."},
+		"gentle_gale": {"name": "Gentle Gale", "kind": "magic", "school": "Wind", "range": 2, "power": 3, "hit": 70, "stub": true, "description": "Wind school attack."},
+		"stone_spear": {"name": "Stone Spear", "kind": "magic", "school": "Earth", "range": 2, "power": 3, "hit": 70, "stub": true, "description": "Earth school attack."},
 		"light_coat": {"name": "Light Coat", "kind": "shield", "school": "Light", "range": 1, "power": 6, "hit": 100, "cooldown": 1, "description": "Soft shield of 6 HP for 2 turns. Ally or self only. If partly consumed and it expires, 50% of the remaining shield becomes a heal."},
 		"blind": {"name": "Blind", "kind": "magic", "school": "Light", "range": 2, "power": 3, "hit": 85, "cooldown": 1, "description": "Light school attack."},
 		"cauldron": {"name": "Cauldron", "kind": "magic", "school": "Dark", "range": 2, "power": 5, "hit": 55, "cooldown": 1, "drain": true, "move_down": 1, "description": "Dark school attack. Drains HP and reduces enemy movement by 1."},
@@ -124,7 +124,7 @@ func character_template(id: String) -> Dictionary:
 			"stats": [17, 1, 5, 4, 6, 1, 5, 4],
 			"growth": [75, 15, 85, 50, 90, 35, 65, 80],
 			"move": 4, "weapon": "magic_spear", "gear": ["squire_robe", "", ""],
-			"known_spells": ["heal", "magic_spear"], "school": "",
+			"known_spells": ["heal"], "school": "",
 		},
 		"hectarra": {
 			"id": "hectarra", "name": "Hectarra", "class": "tank", "level": 1,
@@ -775,16 +775,26 @@ func gear_stat_lines(piece_id: String) -> PackedStringArray:
 	return lines
 
 
+func is_managed_spell(spell_id: String) -> bool:
+	return spells.has(spell_id) and spell_id != "magic_spear"
+
+
 func ensure_spell_loadout(data: Dictionary) -> void:
 	if not data.has("known_spells") or typeof(data["known_spells"]) != TYPE_ARRAY:
 		data["known_spells"] = []
+	var cleaned_known: Array = []
+	for sid in data["known_spells"]:
+		var known_id := str(sid)
+		if is_managed_spell(known_id) and known_id not in cleaned_known:
+			cleaned_known.append(known_id)
+	data["known_spells"] = cleaned_known
 	if not data.has("equipped_spells") or typeof(data["equipped_spells"]) != TYPE_ARRAY:
 		data["equipped_spells"] = data["known_spells"].duplicate()
 	var known: Array = data["known_spells"]
 	var equipped: Array = []
 	for sid in data["equipped_spells"]:
 		var spell_id := str(sid)
-		if spell_id in known and spell_id not in equipped:
+		if spell_id in known and is_managed_spell(spell_id) and spell_id not in equipped:
 			equipped.append(spell_id)
 	if str(data.get("class", "")) == "sorcerer":
 		while equipped.size() > SPELL_EQUIP_LIMIT:
@@ -794,7 +804,7 @@ func ensure_spell_loadout(data: Dictionary) -> void:
 
 func try_equip_spell(data: Dictionary, spell_id: String) -> bool:
 	ensure_spell_loadout(data)
-	if spell_id not in data["known_spells"]:
+	if not is_managed_spell(spell_id) or spell_id not in data["known_spells"]:
 		return false
 	if spell_id in data["equipped_spells"]:
 		return true
@@ -862,8 +872,6 @@ func spell_stat_lines(spell_id: String) -> PackedStringArray:
 		lines.append("Drains HP")
 	if int(spell.get("move_down", 0)) > 0:
 		lines.append("Enemy movement -%d" % int(spell["move_down"]))
-	if bool(spell.get("stub", false)):
-		lines.append("Stub power and hit")
 	return lines
 
 
@@ -872,7 +880,7 @@ func character_skills(data: Dictionary) -> Array:
 	var skills: Array = []
 	for sid in data.get("known_spells", []):
 		var spell_id := str(sid)
-		if not spells.has(spell_id):
+		if not is_managed_spell(spell_id):
 			continue
 		var spell: Dictionary = spells[spell_id]
 		skills.append({
