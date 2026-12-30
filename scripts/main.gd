@@ -429,6 +429,7 @@ func _build_ui() -> void:
 	shop_stack.add_child(shop_body)
 	combat_view = load("res://scripts/combat_view.gd").new()
 	combat_view.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	combat_view.continue_requested.connect(_continue_combat)
 	add_child(combat_view)
 
 
@@ -859,22 +860,29 @@ func _chapter2_movable_slots() -> Array:
 func _refresh_deploy_buttons() -> void:
 	_clear_buttons()
 	for cid in _roster_ids_for_chapter():
-		var placed := _slot_of(cid)
-		var label: String = roster[cid]["name"]
-		if placed != "":
-			label += " @ " + placed
-		_deploy_btn(label, cid)
+		_deploy_btn(str(roster[cid]["name"]), cid, _slot_of(cid) != "")
 	_btn("Start fight", _start_fight)
 	_btn("Auto-place", _auto_place)
 
 
-func _deploy_btn(text: String, cid: String) -> void:
+func _deploy_btn(text: String, cid: String, placed: bool) -> void:
 	var b := Button.new()
 	b.text = text
 	b.pressed.connect(_select_deploy.bind(cid))
 	b.mouse_entered.connect(_show_deploy_hover.bind(cid, b))
 	b.mouse_exited.connect(_hide_deploy_hover)
+	if placed:
+		_gray_deploy_name(b)
 	button_box.add_child(b)
+
+
+func _gray_deploy_name(button: Button) -> void:
+	var gray := Color(0.52, 0.54, 0.58)
+	button.add_theme_color_override("font_color", gray)
+	button.add_theme_color_override("font_hover_color", gray)
+	button.add_theme_color_override("font_pressed_color", gray)
+	button.add_theme_color_override("font_focus_color", gray)
+	button.modulate = Color(0.78, 0.79, 0.82)
 
 
 func _occupation_label(unit: Dictionary) -> String:
@@ -1169,12 +1177,26 @@ func _setup_battle() -> void:
 func _refresh_battle_buttons() -> void:
 	_clear_buttons()
 	if level_busy or combat_busy:
+		_set_combat_continue_ready(false)
 		return
 	if not combat_seq.is_empty():
 		_btn("Continue", _continue_combat)
+		_set_combat_continue_ready(true)
 		return
+	_set_combat_continue_ready(false)
 	_btn("End Turn", _end_player_turn)
 	_btn("Surrender fight", _lose_fight)
+
+
+func _set_combat_continue_ready(ready: bool) -> void:
+	if combat_view:
+		combat_view.set_awaiting_continue(ready)
+	if button_box == null:
+		return
+	# Keep Continue above the fight overlay so the button still works.
+	button_box.z_as_relative = not ready
+	button_box.z_index = 19 if ready else 0
+	button_box.mouse_filter = Control.MOUSE_FILTER_IGNORE if ready else Control.MOUSE_FILTER_STOP
 
 
 func _unit_at(pos: Vector2i) -> Dictionary:
@@ -1834,6 +1856,7 @@ func _counter_spell(unit: Dictionary) -> Dictionary:
 func _hide_combat_view() -> void:
 	if combat_view:
 		combat_view.hide_view()
+	_set_combat_continue_ready(false)
 
 
 func _combat_pair(attacker: Dictionary, defender: Dictionary) -> Array:
@@ -1875,7 +1898,7 @@ func _play_attack_visual(attacker: Dictionary, defender: Dictionary, result: Dic
 	await combat_view.set_hp_values(player_hp_after, enemy_hp_after, hp_changed)
 	if hp_changed and not _headless():
 		await get_tree().create_timer(0.22).timeout
-	combat_view.set_blocking(false)
+	combat_view.set_blocking(true)
 	board.queue_redraw()
 
 
