@@ -4,6 +4,7 @@ extends Control
 ## The attacker frame crashes toward the other frame, then returns.
 
 signal phase_changed(phase: String)
+signal continue_requested
 
 const FONT_BOLD := "res://fonts/Cinzel-Bold.ttf"
 const FONT_SEMIBOLD := "res://fonts/Cinzel-SemiBold.ttf"
@@ -13,6 +14,7 @@ const IMPACT_GAP := 16.0
 
 var phase := "idle"
 var skip_anim := false
+var awaiting_continue := false
 
 var dim: ColorRect
 var row: Control
@@ -55,6 +57,7 @@ func _build() -> void:
 	dim.color = Color(0.04, 0.05, 0.07, 0.72)
 	dim.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	dim.gui_input.connect(_on_dim_gui_input)
 	add_child(dim)
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -212,12 +215,32 @@ func set_blocking(blocking: bool) -> void:
 		enemy_frame.mouse_filter = filter
 
 
+func set_awaiting_continue(waiting: bool) -> void:
+	awaiting_continue = waiting and visible
+	if awaiting_continue:
+		# Keep the overlay catching clicks. Frames stay solid so a click
+		# inside a window does not dismiss. The dimmed side area does.
+		set_blocking(true)
+		return
+	if visible:
+		set_blocking(true)
+
+
 func hide_view() -> void:
 	visible = false
+	awaiting_continue = false
 	set_blocking(true)
 	_clear_outcomes()
 	_reset_frames()
 	_set_phase("idle")
+
+
+func _on_dim_gui_input(event: InputEvent) -> void:
+	if not awaiting_continue:
+		return
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		continue_requested.emit()
+		accept_event()
 
 
 func show_fighters(player: Dictionary, enemy: Dictionary, player_side: Dictionary, enemy_side: Dictionary, player_hp: int, enemy_hp: int) -> void:
@@ -233,6 +256,7 @@ func show_fighters(player: Dictionary, enemy: Dictionary, player_side: Dictionar
 	_set_hp(false, enemy_hp)
 	_clear_outcomes()
 	_reset_frames()
+	awaiting_continue = false
 	set_blocking(true)
 	visible = true
 	_set_phase("windows")
