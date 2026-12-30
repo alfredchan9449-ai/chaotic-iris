@@ -1,6 +1,8 @@
 extends Node
 
 const STAT_KEYS := ["hp", "str", "tal", "agi", "int", "def", "wil", "ins"]
+# Rest-station notes: a sorcerer equips 3 spells at the start of a fight.
+const SPELL_EQUIP_LIMIT := 3
 
 var weapons := {}
 var armor := {}
@@ -76,16 +78,16 @@ func _build_armor() -> void:
 func _build_spells() -> void:
 	# Basic school powers other than Blind and Cauldron are unset. Stub power 3 / hit 70 is labeled in combat.
 	spells = {
-		"heal": {"name": "Heal", "kind": "heal", "range": 1, "power": 0, "hit": 100},
-		"magic_spear": {"name": "Magic spear", "kind": "magic", "school": "", "range": 2, "power": 1, "hit": 70},
-		"water_splash": {"name": "Water Splash", "kind": "magic", "school": "Water", "range": 2, "power": 3, "hit": 70, "stub": true},
-		"flicker": {"name": "Flicker", "kind": "magic", "school": "Fire", "range": 2, "power": 3, "hit": 70, "stub": true},
-		"gentle_gale": {"name": "Gentle Gale", "kind": "magic", "school": "Wind", "range": 2, "power": 3, "hit": 70, "stub": true},
-		"stone_spear": {"name": "Stone Spear", "kind": "magic", "school": "Earth", "range": 2, "power": 3, "hit": 70, "stub": true},
-		"light_coat": {"name": "Light Coat", "kind": "shield", "school": "Light", "range": 1, "power": 6, "hit": 100, "cooldown": 1},
-		"blind": {"name": "Blind", "kind": "magic", "school": "Light", "range": 2, "power": 3, "hit": 85, "cooldown": 1},
-		"cauldron": {"name": "Cauldron", "kind": "magic", "school": "Dark", "range": 2, "power": 5, "hit": 55, "cooldown": 1, "drain": true, "move_down": 1},
-		"aimed_shot": {"name": "Aimed shot", "kind": "physical", "school": "", "range": 0, "power": 0, "hit": 0, "power_bonus": 3, "hit_bonus": 10, "cooldown": 2, "follow_up": true, "use_weapon_range": true},
+		"heal": {"name": "Heal", "kind": "heal", "range": 1, "power": 0, "hit": 100, "description": "Restore HP to an ally or self. Heal amount follows INT."},
+		"magic_spear": {"name": "Magic spear", "kind": "magic", "school": "", "range": 2, "power": 1, "hit": 70, "description": "Resa's unspecialized magic attack before she chooses a school."},
+		"water_splash": {"name": "Water Splash", "kind": "magic", "school": "Water", "range": 2, "power": 3, "hit": 70, "stub": true, "description": "Water school attack. Basic school power other than Blind and Cauldron is a stub."},
+		"flicker": {"name": "Flicker", "kind": "magic", "school": "Fire", "range": 2, "power": 3, "hit": 70, "stub": true, "description": "Fire school attack. Basic school power other than Blind and Cauldron is a stub."},
+		"gentle_gale": {"name": "Gentle Gale", "kind": "magic", "school": "Wind", "range": 2, "power": 3, "hit": 70, "stub": true, "description": "Wind school attack. Basic school power other than Blind and Cauldron is a stub."},
+		"stone_spear": {"name": "Stone Spear", "kind": "magic", "school": "Earth", "range": 2, "power": 3, "hit": 70, "stub": true, "description": "Earth school attack. Basic school power other than Blind and Cauldron is a stub."},
+		"light_coat": {"name": "Light Coat", "kind": "shield", "school": "Light", "range": 1, "power": 6, "hit": 100, "cooldown": 1, "description": "Soft shield of 6 HP for 2 turns. Ally or self only. If partly consumed and it expires, 50% of the remaining shield becomes a heal."},
+		"blind": {"name": "Blind", "kind": "magic", "school": "Light", "range": 2, "power": 3, "hit": 85, "cooldown": 1, "description": "Light school attack."},
+		"cauldron": {"name": "Cauldron", "kind": "magic", "school": "Dark", "range": 2, "power": 5, "hit": 55, "cooldown": 1, "drain": true, "move_down": 1, "description": "Dark school attack. Drains HP and reduces enemy movement by 1."},
+		"aimed_shot": {"name": "Aimed shot", "kind": "physical", "school": "", "range": 0, "power": 0, "hit": 0, "power_bonus": 3, "hit_bonus": 10, "cooldown": 2, "follow_up": true, "use_weapon_range": true, "description": "Archer shot: power +3 and hit +10. Follow-up damage is possible."},
 	}
 
 
@@ -188,6 +190,7 @@ func character_template(id: String) -> Dictionary:
 	}
 	var data: Dictionary = all[id].duplicate(true)
 	data["carried_potions"] = int(data.get("carried_potions", 0))
+	ensure_spell_loadout(data)
 	return data
 
 
@@ -347,6 +350,7 @@ func make_unit_from_character(data: Dictionary) -> Dictionary:
 		"weapon": data["weapon"],
 		"gear": data["gear"].duplicate(),
 		"known_spells": data.get("known_spells", []).duplicate(),
+		"equipped_spells": data.get("equipped_spells", []).duplicate(),
 		"school": data.get("school", ""),
 		"side": "player",
 		"boss": false,
@@ -369,6 +373,7 @@ func make_unit_from_character(data: Dictionary) -> Dictionary:
 	}
 	if unit["class"] == "archer" and "aimed_shot" not in unit["known_spells"]:
 		unit["known_spells"].append("aimed_shot")
+	ensure_spell_loadout(unit)
 	_apply_inborn_and_gear(unit)
 	unit["hp"] = unit["max_hp"]
 	return unit
@@ -400,6 +405,7 @@ func make_enemy(chapter: int, spec: Dictionary) -> Dictionary:
 		"weapon": enemy_weapon_id(chapter, spec["type"], spec.get("boss", false)),
 		"gear": enemy_gear(chapter, spec["type"], spec.get("boss", false)),
 		"known_spells": [],
+		"equipped_spells": [],
 		"school": "",
 		"side": "enemy",
 		"boss": spec.get("boss", false),
@@ -422,9 +428,12 @@ func make_enemy(chapter: int, spec: Dictionary) -> Dictionary:
 	}
 	if unit["class"] == "sorcerer":
 		unit["known_spells"] = ["flicker"]
+		unit["equipped_spells"] = ["flicker"]
 		unit["school"] = "Fire"
 	if unit["class"] == "archer":
 		unit["known_spells"] = ["aimed_shot"]
+		unit["equipped_spells"] = ["aimed_shot"]
+	ensure_spell_loadout(unit)
 	_apply_inborn_and_gear(unit)
 	unit["hp"] = unit["max_hp"]
 	return unit
@@ -764,3 +773,158 @@ func gear_stat_lines(piece_id: String) -> PackedStringArray:
 	if piece.has("crit_dmg"):
 		lines.append("Received crit damage %+d" % int(piece["crit_dmg"]))
 	return lines
+
+
+func ensure_spell_loadout(data: Dictionary) -> void:
+	if not data.has("known_spells") or typeof(data["known_spells"]) != TYPE_ARRAY:
+		data["known_spells"] = []
+	if not data.has("equipped_spells") or typeof(data["equipped_spells"]) != TYPE_ARRAY:
+		data["equipped_spells"] = data["known_spells"].duplicate()
+	var known: Array = data["known_spells"]
+	var equipped: Array = []
+	for sid in data["equipped_spells"]:
+		var spell_id := str(sid)
+		if spell_id in known and spell_id not in equipped:
+			equipped.append(spell_id)
+	if str(data.get("class", "")) == "sorcerer":
+		while equipped.size() > SPELL_EQUIP_LIMIT:
+			equipped.pop_back()
+	data["equipped_spells"] = equipped
+
+
+func try_equip_spell(data: Dictionary, spell_id: String) -> bool:
+	ensure_spell_loadout(data)
+	if spell_id not in data["known_spells"]:
+		return false
+	if spell_id in data["equipped_spells"]:
+		return true
+	if str(data.get("class", "")) == "sorcerer" and data["equipped_spells"].size() >= SPELL_EQUIP_LIMIT:
+		return false
+	data["equipped_spells"].append(spell_id)
+	return true
+
+
+func unequip_spell(data: Dictionary, spell_id: String) -> void:
+	ensure_spell_loadout(data)
+	data["equipped_spells"].erase(spell_id)
+
+
+func learn_spell(data: Dictionary, spell_id: String) -> void:
+	ensure_spell_loadout(data)
+	if spell_id not in data["known_spells"]:
+		data["known_spells"].append(spell_id)
+	try_equip_spell(data, spell_id)
+
+
+func usable_skill_ids(unit: Dictionary) -> Array:
+	ensure_spell_loadout(unit)
+	if str(unit.get("class", "")) == "sorcerer":
+		return unit.get("equipped_spells", []).duplicate()
+	return unit.get("known_spells", []).duplicate()
+
+
+func spell_stat_lines(spell_id: String) -> PackedStringArray:
+	var lines: PackedStringArray = []
+	if not spells.has(spell_id):
+		return lines
+	var spell: Dictionary = spells[spell_id]
+	lines.append(str(spell["name"]))
+	var kind := str(spell.get("kind", ""))
+	if kind == "heal":
+		lines.append("Heal follows INT")
+		lines.append("Range %d" % int(spell.get("range", 1)))
+		lines.append("Hit %d" % int(spell.get("hit", 100)))
+	elif kind == "shield":
+		lines.append("Shield %d HP" % int(spell.get("power", 0)))
+		lines.append("Range %d" % int(spell.get("range", 1)))
+	elif kind == "physical":
+		if spell.has("power_bonus"):
+			lines.append("Power %+d" % int(spell["power_bonus"]))
+		if spell.has("hit_bonus"):
+			lines.append("Hit %+d" % int(spell["hit_bonus"]))
+		if bool(spell.get("follow_up", false)):
+			lines.append("Follow-up possible")
+		if bool(spell.get("use_weapon_range", false)):
+			lines.append("Uses weapon range")
+	else:
+		lines.append("Power %d" % int(spell.get("power", 0)))
+		lines.append("Hit %d" % int(spell.get("hit", 0)))
+		lines.append("Range %d" % int(spell.get("range", 1)))
+	if str(spell.get("school", "")) != "":
+		lines.append("School %s" % str(spell["school"]))
+	if int(spell.get("cooldown", 0)) > 0:
+		var turns := int(spell["cooldown"])
+		if turns == 1:
+			lines.append("Cooldown 1 turn")
+		else:
+			lines.append("Cooldown %d turns" % turns)
+	if bool(spell.get("drain", false)):
+		lines.append("Drains HP")
+	if int(spell.get("move_down", 0)) > 0:
+		lines.append("Enemy movement -%d" % int(spell["move_down"]))
+	if bool(spell.get("stub", false)):
+		lines.append("Stub power and hit")
+	return lines
+
+
+func character_skills(data: Dictionary) -> Array:
+	ensure_spell_loadout(data)
+	var skills: Array = []
+	for sid in data.get("known_spells", []):
+		var spell_id := str(sid)
+		if not spells.has(spell_id):
+			continue
+		var spell: Dictionary = spells[spell_id]
+		skills.append({
+			"id": spell_id,
+			"name": str(spell["name"]),
+			"kind": "active",
+			"description": str(spell.get("description", "")),
+		})
+	for passive in _passive_skills(data):
+		skills.append(passive)
+	return skills
+
+
+func _passive_skills(data: Dictionary) -> Array:
+	var out: Array = []
+	var class_id := str(data.get("class", ""))
+	var name := str(data.get("name", ""))
+	match class_id:
+		"fighter":
+			out.append(_passive("precision", "Precision", "Hit +5. Extra +5 for each promotion."))
+		"sorcerer":
+			out.append(_passive("wisdom", "Wisdom", "INT +1. Extra +1 for each promotion."))
+		"archer":
+			out.append(_passive("precision", "Precision", "Hit +5. Extra +5 for each promotion."))
+		"tank":
+			out.append(_passive("resistance", "Resistance", "Whichever of DEF or WIL is lower gets +1 in damage calculation. Extra +1 for each promotion."))
+		"magic_tank":
+			out.append(_passive("mace_drain", "Mace drain", "A mace hit deals purely magical damage and restores 50% of that damage as HP."))
+		"rogue":
+			out.append(_passive("dexterity", "Dexterity", "Crit +10 and avoid +10. Both rise by 5 after each promotion."))
+			out.append(_passive("backstab", "Backstab", "Hitting from behind deals +2 damage."))
+		"jockey":
+			out.append(_passive("jockey_guard", "Next damage -2", "If an attack hits, the next damage received is reduced by 2."))
+	match name:
+		"Karl":
+			out.append(_passive("karl_follow_up", "Follow-up", "If AGI is higher than the enemy, follow-up damage is guaranteed."))
+		"Resa":
+			out.append(_passive("mercy", "Mercy", "Each time Resa heals an ally, she gains 20% more EXP and heals 20% more."))
+		"Hectarra":
+			out.append(_passive("fast_learner", "Fast learner", "Gains 30% more EXP from every combat source, hit or kill."))
+		"Feil":
+			out.append(_passive("snipers_wrist", "Sniper's Wrist", "TAL +2 per promotion, counting the unpromoted start. Combat TAL is 2 higher than the base line."))
+		"Bryon":
+			out.append(_passive("bravery", "Bravery", "HP +3. Extra +3 after each promotion. The bonus stays off the base stat line."))
+		"Taplen":
+			out.append(_passive("familys_heirloom", "Family's heirloom", "She does not change armor sets. On each promotion, her gear stats rise to the next grade."))
+		"Norton":
+			out.append(_passive("ignition", "Ignition", "Fire elemental spells deal +1 damage and cause the enemy to bleed."))
+		"Ignar":
+			out.append(_passive("veteran", "Veteran", "If STR is higher than the enemy, damage dealt +3. Extra +1 for each promotion."))
+	return out
+
+
+func _passive(id: String, name: String, description: String) -> Dictionary:
+	return {"id": id, "name": name, "kind": "passive", "description": description}
