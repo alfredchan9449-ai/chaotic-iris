@@ -203,6 +203,8 @@ var consume_awaiting := false
 var restart_confirm: PanelContainer
 var fight_snapshot: Dictionary = {}
 var map_right_pad: Control
+const MAP_INFO_GAP := 12.0
+const MAP_INFO_WIDTH := 362.0
 var hover_prompt_owner: Control
 const SAVE_PATH := "user://chaotic_iris_save.json"
 
@@ -398,11 +400,12 @@ func _build_ui() -> void:
 	board_row.add_child(map_right_pad)
 	side_box = VBoxContainer.new()
 	side_box.visible = false
-	side_box.set_anchors_preset(PRESET_TOP_RIGHT)
-	side_box.offset_left = -372
+	side_box.set_anchors_preset(PRESET_TOP_LEFT)
+	side_box.offset_left = 0
 	side_box.offset_top = 42
-	side_box.offset_right = -10
+	side_box.offset_right = MAP_INFO_WIDTH
 	side_box.offset_bottom = 700
+	side_box.custom_minimum_size = Vector2(MAP_INFO_WIDTH, 0)
 	side_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(side_box)
 	map_panel = PanelContainer.new()
@@ -1884,6 +1887,7 @@ func _refresh_map_panel(hovered: Dictionary) -> void:
 	var hover_enemy := {}
 	if not bottom.is_empty() and bottom.get("side", "") == "enemy":
 		hover_enemy = bottom
+	_place_side_box()
 	_fill_map_card(top, true, hover_enemy)
 	_fill_map_card(bottom, false)
 	var showing := not top.is_empty() or not bottom.is_empty()
@@ -2057,11 +2061,55 @@ func _fit_board() -> void:
 	if board_center.size.y >= 32.0 and board_center.size.y <= area.y:
 		area.y = board_center.size.y
 	board.fit_to_area(area)
+	_place_side_box()
+	call_deferred("_place_side_box")
 
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_RESIZED:
 		_fit_board()
+
+
+func _map_visual_right() -> float:
+	if board == null or deploy_map.is_empty():
+		return 0.0
+	var columns := int(deploy_map.get("width", 0))
+	if columns <= 0:
+		return 0.0
+	var tile := float(board.tile_size)
+	var board_pos: Vector2 = board.global_position
+	var board_x := board_pos.x
+	if board_x <= 1.0 and board_center != null:
+		var center_w := board_center.size.x
+		var min_size: Vector2 = board.custom_minimum_size
+		var center_pos: Vector2 = board_center.global_position
+		board_x = center_pos.x + maxf(0.0, (center_w - min_size.x) * 0.5)
+	var origin: Vector2 = board.origin
+	# Last drawn tile ends one pixel inside the tile pitch.
+	return board_x + origin.x + float(columns) * tile - 1.0
+
+
+func _place_side_box() -> void:
+	if side_box == null:
+		return
+	var view := get_viewport_rect().size
+	var width := MAP_INFO_WIDTH
+	var top := 42.0
+	var left := view.x - width - 10.0
+	var map_limit := -1.0
+	if mode in ["deploy", "battle"] and board != null and board.visible and not deploy_map.is_empty():
+		var map_right := _map_visual_right()
+		if map_right > 8.0:
+			map_limit = map_right + MAP_INFO_GAP
+			left = map_limit
+	var on_screen := view.x - width - 8.0
+	if left > on_screen and (map_limit < 0.0 or on_screen >= map_limit):
+		left = maxf(8.0, on_screen)
+	side_box.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	side_box.offset_left = left
+	side_box.offset_top = top
+	side_box.offset_right = left + width
+	side_box.offset_bottom = maxf(top + 240.0, view.y - 12.0)
 
 
 func _show_hover_exp(unit: Dictionary) -> void:
