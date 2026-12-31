@@ -8,6 +8,7 @@ var map_data: Dictionary = {}
 var units: Array = []
 var reachable: Dictionary = {}
 var attackable: Dictionary = {}
+var threat: Dictionary = {}
 var selected: Vector2i = Vector2i(-1, -1)
 var hover: Vector2i = Vector2i(-1, -1)
 var tile_size: int = 36
@@ -88,6 +89,8 @@ func _draw() -> void:
 				draw_rect(rect, Color(0.3, 0.55, 0.95, 0.35))
 			if attackable.has(Vector2i(x, y)):
 				draw_rect(rect, Color(0.9, 0.25, 0.2, 0.35))
+			if threat.has(Vector2i(x, y)):
+				draw_rect(rect, Color(0.95, 0.55, 0.18, 0.38))
 			if selected == Vector2i(x, y):
 				draw_rect(rect, Color(1, 1, 0.4, 0.35))
 			if hover == Vector2i(x, y):

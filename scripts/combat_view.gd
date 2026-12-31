@@ -342,10 +342,15 @@ func play_crash(attacker_is_player: bool) -> void:
 	frame.z_index = 1
 
 
-func show_outcome(hit: bool, crit: bool = false) -> void:
+func show_outcome(hit: bool, crit: bool = false, nullified: bool = false) -> void:
 	_set_phase("outcome")
 	_clear_outcomes()
 	if outcome_label == null:
+		return
+	if hit and nullified:
+		outcome_label.text = "nullified"
+		outcome_label.add_theme_font_size_override("font_size", 44)
+		outcome_label.add_theme_color_override("font_color", Color(0.86, 0.88, 0.94))
 		return
 	if crit:
 		outcome_label.text = "Crit"
