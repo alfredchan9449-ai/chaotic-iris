@@ -42,6 +42,7 @@ var player_hit_label: Label
 var enemy_hit_label: Label
 var player_crit_label: Label
 var enemy_crit_label: Label
+var outcome_center: CenterContainer
 var outcome_label: Label
 var player_shown_hp := 0
 var enemy_shown_hp := 0
@@ -102,9 +103,12 @@ func _build() -> void:
 	enemy_attack_label = enemy_bits["attack"]
 	enemy_hit_label = enemy_bits["hit"]
 	enemy_crit_label = enemy_bits["crit"]
-	var outcome_center := CenterContainer.new()
+	outcome_center = CenterContainer.new()
 	outcome_center.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	outcome_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# Frames rise to z_index 1 or 2 during the crash, so the outcome word
+	# must sit above them. Dodged is wider than the gap between the windows.
+	outcome_center.z_index = 4
 	add_child(outcome_center)
 	outcome_label = Label.new()
 	outcome_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

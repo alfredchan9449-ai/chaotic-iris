@@ -71,6 +71,10 @@ const CHAPTER2_MUSIC := "res://audio/chapter-2.wav"
 const CHAPTER3_MUSIC := "res://audio/chapter-3.wav"
 var rest_music: AudioStreamPlayer
 const REST_MUSIC := "res://audio/rest.wav"
+const MUSIC_FADE_SEC := 2.0
+const MUSIC_MUTE_DB := -80.0
+var chapter_music_fade: Tween
+var rest_music_fade: Tween
 var last_sfx := ""
 var last_sfx_volume_db := 0.0
 var sfx_plays: Array = []
@@ -275,20 +279,22 @@ func _play_chapter_music() -> void:
 	if chapter_music.stream:
 		current_path = str(chapter_music.stream.resource_path)
 	if current_path != path:
-		if chapter_music.playing:
-			chapter_music.stop()
+		_stop_chapter_music()
 		_load_chapter_music_stream()
 	if chapter_music.stream == null:
 		return
 	if chapter_music.stream is AudioStreamWAV:
 		chapter_music.stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	if not chapter_music.playing:
-		chapter_music.play()
+		_fade_in_music(chapter_music, true)
 
 
 func _stop_chapter_music() -> void:
+	_kill_music_fade(true)
 	if chapter_music and chapter_music.playing:
 		chapter_music.stop()
+	if chapter_music:
+		chapter_music.volume_db = 0.0
 
 
 func _setup_rest_music() -> void:
@@ -310,12 +316,52 @@ func _play_rest_music() -> void:
 	if rest_music.stream is AudioStreamWAV:
 		rest_music.stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	if not rest_music.playing:
-		rest_music.play()
+		_fade_in_music(rest_music, false)
 
 
 func _stop_rest_music() -> void:
+	_kill_music_fade(false)
 	if rest_music and rest_music.playing:
 		rest_music.stop()
+	if rest_music:
+		rest_music.volume_db = 0.0
+
+
+func _kill_music_fade(chapter_track: bool) -> void:
+	var tween := chapter_music_fade if chapter_track else rest_music_fade
+	if tween and tween.is_valid():
+		tween.kill()
+	if chapter_track:
+		chapter_music_fade = null
+	else:
+		rest_music_fade = null
+
+
+func _set_music_player_linear(linear: float, player: AudioStreamPlayer) -> void:
+	if player == null:
+		return
+	if linear <= 0.0:
+		player.volume_db = MUSIC_MUTE_DB
+		return
+	player.volume_db = linear_to_db(linear)
+
+
+func _fade_in_music(player: AudioStreamPlayer, chapter_track: bool) -> void:
+	if player == null:
+		return
+	_kill_music_fade(chapter_track)
+	# Start silent, then rise to the player's current Music bus volume.
+	_set_music_player_linear(0.0, player)
+	player.play()
+	if _headless():
+		player.volume_db = 0.0
+		return
+	var tween := create_tween()
+	tween.tween_method(_set_music_player_linear.bind(player), 0.0, 1.0, MUSIC_FADE_SEC)
+	if chapter_track:
+		chapter_music_fade = tween
+	else:
+		rest_music_fade = tween
 
 
 func _play_sfx(path: String, louder: bool = false) -> void:
