@@ -1,7 +1,33 @@
 extends Control
 
 const STORY := {
-	"intro": "They called the crew the Open Ledger. The Chaotic Iris sat in the civic counting-house in Sprantence. The job failed. Their informant sold the route. Match 1 is the escape.",
+	"intro": """They called the crew the Shadows of Stanish, which was a joke until it wasn't. The crew was from Stanish.
+
+Karl did the close work: doors, locks, and anyone who stood in a doorway too long. Resa kept the quiet magic, the kind that made a lamp fail at the right second. If Hectarra came, the hall had someone who could hold it. If Feil came, the high windows had someone who could watch them. The one who stayed behind stayed behind for good. Every job needed the same rule. Take from the people who locked the grain, the coin, or the papers. Leave enough behind that the street could eat.
+
+That rule made them infamous. It also made them look good doing it. Cloaks that never quite got dusty. A weapon kept like a habit. People in the lower wards told the jobs as if they were songs.
+
+This job was supposed to be another song.
+
+The Chaotic Iris sat in the civic counting-house in Sprantence, in a safe Felio's government called unopenable. The group only knew it from the previous auction: its price was hideously high, and it is mythically said to contain magical power, but that has never been confirmed. The Chaotic Iris was small, bright, and ugly in the way expensive things are ugly when they are kept from everyone else. The crew was hired to take it. The pay was good. The reason was better: the Chaotic Iris had been bought with a tax the market stalls still felt in their bones.
+
+Their informant sold them a clean route. Side stair. Night clerk asleep. Safe room empty for twelve minutes.
+
+The stair was clean. The clerk was not asleep.
+
+Karl felt it first, the way a room feels wrong when too many people are holding their breath. Resa's light died on the landing. Somewhere above them a spear scraped stone. The vault door was already shut. Through the iron grille they saw the Chaotic Iris still sitting in its cradle, untouched, laughing at them in the only way a gem can laugh.
+
+"Sold," someone said, low and certain. The meaning did not need a second telling.
+
+Boots hit the north wing. A sword left its scabbard with a sound like a coin dropped on a counter. The counting-house captain did not shout. Captains who already know the ending rarely do.
+
+The Shadows of Stanish did what they always did when a song went sour. They ran.
+
+South, through the narrow cut between vault and hall. South, into the receiving floor where the public used to stand in line. The street was past that floor. So was the night. Between the crew and both of those things stood guards who had been paid to wait.
+
+The Chaotic Iris stayed in the safe.
+
+The fight for the door had only just started.""",
 	"ch1_choice": "Would you",
 	"announce_feil": "Feil joins. She stays in the dark and watches the high windows.",
 	"announce_hectarra": "Hectarra joins. The hall now has someone who can hold it and fight.",
@@ -71,10 +97,21 @@ const CHAPTER2_MUSIC := "res://audio/chapter-2.wav"
 const CHAPTER3_MUSIC := "res://audio/chapter-3.wav"
 var rest_music: AudioStreamPlayer
 const REST_MUSIC := "res://audio/rest.wav"
+var lore_music: AudioStreamPlayer
+const LORE_MUSIC := "res://audio/lore-music.wav"
 const MUSIC_FADE_SEC := 2.0
 const MUSIC_MUTE_DB := -80.0
+const LORE_SCROLL_PX_PER_SEC := 28.0
 var chapter_music_fade: Tween
 var rest_music_fade: Tween
+var lore_music_fade: Tween
+var lore_layer: Control
+var lore_clip: Control
+var lore_label: Label
+var lore_continue: Button
+var lore_scroll_tween: Tween
+var lore_next: Callable
+var lore_scroll_id := 0
 var last_sfx := ""
 var last_sfx_volume_db := 0.0
 var sfx_plays: Array = []
@@ -237,6 +274,7 @@ func _ready() -> void:
 	_build_ui()
 	_setup_chapter_music()
 	_setup_rest_music()
+	_setup_lore_music()
 	_apply_volumes()
 	_show_title()
 
@@ -286,11 +324,11 @@ func _play_chapter_music() -> void:
 	if chapter_music.stream is AudioStreamWAV:
 		chapter_music.stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	if not chapter_music.playing:
-		_fade_in_music(chapter_music, true)
+		_fade_in_music(chapter_music, "chapter")
 
 
 func _stop_chapter_music() -> void:
-	_kill_music_fade(true)
+	_kill_music_fade("chapter")
 	if chapter_music and chapter_music.playing:
 		chapter_music.stop()
 	if chapter_music:
@@ -316,25 +354,63 @@ func _play_rest_music() -> void:
 	if rest_music.stream is AudioStreamWAV:
 		rest_music.stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	if not rest_music.playing:
-		_fade_in_music(rest_music, false)
+		_fade_in_music(rest_music, "rest")
 
 
 func _stop_rest_music() -> void:
-	_kill_music_fade(false)
+	_kill_music_fade("rest")
 	if rest_music and rest_music.playing:
 		rest_music.stop()
 	if rest_music:
 		rest_music.volume_db = 0.0
 
 
-func _kill_music_fade(chapter_track: bool) -> void:
-	var tween := chapter_music_fade if chapter_track else rest_music_fade
+func _setup_lore_music() -> void:
+	lore_music = AudioStreamPlayer.new()
+	lore_music.name = "LoreMusic"
+	lore_music.bus = "Music"
+	add_child(lore_music)
+	if ResourceLoader.exists(LORE_MUSIC):
+		var stream = load(LORE_MUSIC)
+		if stream is AudioStreamWAV:
+			stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+			stream.loop_begin = 0
+		lore_music.stream = stream
+
+
+func _play_lore_music() -> void:
+	if lore_music == null or lore_music.stream == null:
+		return
+	if lore_music.stream is AudioStreamWAV:
+		lore_music.stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	if not lore_music.playing:
+		_fade_in_music(lore_music, "lore")
+
+
+func _stop_lore_music() -> void:
+	_kill_music_fade("lore")
+	if lore_music and lore_music.playing:
+		lore_music.stop()
+	if lore_music:
+		lore_music.volume_db = 0.0
+
+
+func _kill_music_fade(track: String) -> void:
+	var tween: Tween = null
+	if track == "chapter":
+		tween = chapter_music_fade
+	elif track == "rest":
+		tween = rest_music_fade
+	else:
+		tween = lore_music_fade
 	if tween and tween.is_valid():
 		tween.kill()
-	if chapter_track:
+	if track == "chapter":
 		chapter_music_fade = null
-	else:
+	elif track == "rest":
 		rest_music_fade = null
+	else:
+		lore_music_fade = null
 
 
 func _set_music_player_linear(linear: float, player: AudioStreamPlayer) -> void:
@@ -346,10 +422,10 @@ func _set_music_player_linear(linear: float, player: AudioStreamPlayer) -> void:
 	player.volume_db = linear_to_db(linear)
 
 
-func _fade_in_music(player: AudioStreamPlayer, chapter_track: bool) -> void:
+func _fade_in_music(player: AudioStreamPlayer, track: String) -> void:
 	if player == null:
 		return
-	_kill_music_fade(chapter_track)
+	_kill_music_fade(track)
 	# Start silent, then rise to the player's current Music bus volume.
 	_set_music_player_linear(0.0, player)
 	player.play()
@@ -358,10 +434,12 @@ func _fade_in_music(player: AudioStreamPlayer, chapter_track: bool) -> void:
 		return
 	var tween := create_tween()
 	tween.tween_method(_set_music_player_linear.bind(player), 0.0, 1.0, MUSIC_FADE_SEC)
-	if chapter_track:
+	if track == "chapter":
 		chapter_music_fade = tween
-	else:
+	elif track == "rest":
 		rest_music_fade = tween
+	else:
+		lore_music_fade = tween
 
 
 func _play_sfx(path: String, louder: bool = false) -> void:
@@ -860,6 +938,66 @@ func _build_ui() -> void:
 	reconsider_btn.custom_minimum_size = Vector2(140, 36)
 	reconsider_btn.pressed.connect(_hide_recruit_confirm)
 	recruit_actions.add_child(reconsider_btn)
+	_build_lore_panel()
+
+
+func _build_lore_panel() -> void:
+	lore_layer = Control.new()
+	lore_layer.visible = false
+	lore_layer.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	lore_layer.mouse_filter = Control.MOUSE_FILTER_STOP
+	lore_layer.z_index = 30
+	add_child(lore_layer)
+	var dim := ColorRect.new()
+	dim.color = Color(0.05, 0.04, 0.03, 0.86)
+	dim.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	lore_layer.add_child(dim)
+	var paper := PanelContainer.new()
+	paper.set_anchors_preset(PRESET_CENTER)
+	paper.offset_left = -390
+	paper.offset_top = -300
+	paper.offset_right = 390
+	paper.offset_bottom = 250
+	paper.mouse_filter = Control.MOUSE_FILTER_STOP
+	var paper_style := StyleBoxFlat.new()
+	paper_style.bg_color = Color(0.93, 0.88, 0.74)
+	paper_style.border_color = Color(0.42, 0.30, 0.16)
+	paper_style.set_border_width_all(10)
+	paper_style.set_content_margin_all(28)
+	paper_style.shadow_color = Color(0.02, 0.02, 0.02, 0.45)
+	paper_style.shadow_size = 12
+	paper.add_theme_stylebox_override("panel", paper_style)
+	lore_layer.add_child(paper)
+	lore_clip = Control.new()
+	lore_clip.clip_contents = true
+	lore_clip.custom_minimum_size = Vector2(700, 470)
+	lore_clip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lore_clip.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	lore_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	paper.add_child(lore_clip)
+	lore_label = Label.new()
+	lore_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lore_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	lore_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	lore_label.add_theme_font_size_override("font_size", 18)
+	lore_label.add_theme_color_override("font_color", Color(0.22, 0.15, 0.09))
+	lore_label.add_theme_constant_override("line_spacing", 6)
+	lore_label.custom_minimum_size = Vector2(700, 0)
+	lore_label.size = Vector2(700, 200)
+	_apply_ui_font(lore_label, "res://fonts/Cinzel-Regular.ttf")
+	lore_clip.add_child(lore_label)
+	lore_continue = Button.new()
+	lore_continue.text = "Continue"
+	lore_continue.visible = false
+	lore_continue.custom_minimum_size = Vector2(180, 40)
+	lore_continue.set_anchors_preset(PRESET_CENTER_BOTTOM)
+	lore_continue.offset_left = -90
+	lore_continue.offset_top = -58
+	lore_continue.offset_right = 90
+	lore_continue.offset_bottom = -18
+	lore_continue.pressed.connect(_finish_lore)
+	lore_layer.add_child(lore_continue)
 
 
 func _make_map_card(is_top: bool) -> Dictionary:
@@ -1189,6 +1327,8 @@ func _clear_battle_log() -> void:
 func _show_title() -> void:
 	_stop_chapter_music()
 	_stop_rest_music()
+	_stop_lore_music()
+	_hide_lore_panel()
 	mode = "title"
 	ui_root.visible = false
 	board.visible = false
@@ -1215,6 +1355,7 @@ func _show_title() -> void:
 
 
 func _show_play_ui() -> void:
+	_hide_lore_panel()
 	ui_root.visible = true
 	title_box.visible = false
 	title_label.visible = true
@@ -1381,14 +1522,86 @@ func _show_story(key: String, next: Callable) -> void:
 	_hide_reward_panel()
 	board.visible = false
 	side_box.visible = false
-	title_label.text = "Story"
-	body_label.text = STORY[key]
+	ui_root.visible = false
+	title_label.text = ""
+	body_label.text = ""
 	_clear_buttons()
-	_btn("Continue", next)
+	lore_next = next
+	_play_lore_music()
+	_show_lore_scroll(str(STORY[key]))
+
+
+func _show_lore_scroll(text: String) -> void:
+	lore_scroll_id += 1
+	var scroll_id := lore_scroll_id
+	if lore_scroll_tween and lore_scroll_tween.is_valid():
+		lore_scroll_tween.kill()
+	lore_scroll_tween = null
+	lore_layer.visible = true
+	lore_continue.visible = false
+	lore_label.text = text
+	lore_label.position = Vector2.ZERO
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if scroll_id != lore_scroll_id or not lore_layer.visible:
+		return
+	var clip_w := lore_clip.size.x
+	var clip_h := lore_clip.size.y
+	if clip_w < 8.0:
+		clip_w = 700.0
+	if clip_h < 8.0:
+		clip_h = 470.0
+	lore_label.custom_minimum_size = Vector2(clip_w, 0)
+	lore_label.size = Vector2(clip_w, 10)
+	await get_tree().process_frame
+	if scroll_id != lore_scroll_id or not lore_layer.visible:
+		return
+	# Wrapped height comes from the minimum size after the width is set.
+	# size.y can stay huge if the first layout happened at a 1px width.
+	var text_h := lore_label.get_minimum_size().y
+	if text_h > clip_h * 8.0:
+		await get_tree().process_frame
+		text_h = lore_label.get_minimum_size().y
+	lore_label.size = Vector2(clip_w, text_h)
+	var overflow := text_h - clip_h
+	if overflow <= 4.0 or _headless():
+		lore_label.position = Vector2(0, minf(0.0, clip_h - text_h))
+		lore_continue.visible = true
+		return
+	var duration := overflow / LORE_SCROLL_PX_PER_SEC
+	lore_scroll_tween = create_tween()
+	lore_scroll_tween.tween_property(lore_label, "position:y", -overflow, duration).set_trans(Tween.TRANS_LINEAR)
+	await lore_scroll_tween.finished
+	if scroll_id != lore_scroll_id or not lore_layer.visible:
+		return
+	lore_label.position = Vector2(0, -overflow)
+	lore_continue.visible = true
+
+
+func _finish_lore() -> void:
+	var next := lore_next
+	lore_next = Callable()
+	_hide_lore_panel()
+	_stop_lore_music()
+	if next.is_valid():
+		next.call()
+
+
+func _hide_lore_panel() -> void:
+	lore_scroll_id += 1
+	if lore_scroll_tween and lore_scroll_tween.is_valid():
+		lore_scroll_tween.kill()
+	lore_scroll_tween = null
+	if lore_layer:
+		lore_layer.visible = false
+	if lore_continue:
+		lore_continue.visible = false
 
 
 func _ask_companion() -> void:
 	_stop_chapter_music()
+	_stop_lore_music()
+	_hide_lore_panel()
 	mode = "choice"
 	_show_play_ui()
 	title_label.text = "Would you"
@@ -1447,6 +1660,7 @@ func _begin_chapter() -> void:
 	deploy_map = Maps.chapter(chapter)
 	mode = "deploy"
 	_stop_rest_music()
+	_stop_lore_music()
 	_play_chapter_music()
 	board.visible = true
 	_hide_map_hover()
@@ -4889,6 +5103,7 @@ func _clear_container(box: Node) -> void:
 
 func _open_rest() -> void:
 	_stop_chapter_music()
+	_stop_lore_music()
 	_hide_retreat_banner()
 	_hide_turn_banner()
 	mode = "rest"
@@ -6915,6 +7130,8 @@ func _chapter_place_name() -> String:
 
 
 func _show_chapter_intro() -> void:
+	_hide_lore_panel()
+	_stop_lore_music()
 	_hide_retreat_banner()
 	_hide_recruit_confirm()
 	rest_menu.visible = false
