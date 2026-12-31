@@ -113,51 +113,51 @@ func character_template(id: String) -> Dictionary:
 	var all := {
 		"karl": {
 			"id": "karl", "name": "Karl", "class": "fighter", "level": 1,
-			"stats": [19, 7, 6, 5, 2, 4, 1, 2],
-			"growth": [100, 60, 75, 70, 35, 50, 30, 50],
+			"stats": [19, 7, 6, 5, 2, 4, 1, 3],
+			"growth": [80, 60, 75, 70, 35, 50, 30, 50],
 			"move": 4, "weapon": "squire_sword", "gear": ["squire_vest", "", ""],
 			"known_spells": [], "school": "",
 		},
 		"resa": {
 			"id": "resa", "name": "Resa", "class": "sorcerer", "level": 1,
-			"stats": [17, 1, 5, 4, 6, 1, 5, 4],
-			"growth": [75, 15, 85, 50, 90, 35, 65, 80],
+			"stats": [17, 1, 6, 4, 6, 1, 5, 5],
+			"growth": [55, 15, 85, 50, 90, 35, 65, 80],
 			"move": 4, "weapon": "squire_spellbook", "gear": ["squire_robe", "", ""],
 			"known_spells": ["heal", "magic_spear"], "school": "",
 		},
 		"hectarra": {
 			"id": "hectarra", "name": "Hectarra", "class": "tank", "level": 1,
-			"stats": [21, 5, 5, 3, 2, 4, 4, 3],
-			"growth": [100, 65, 70, 30, 20, 85, 65, 50],
+			"stats": [21, 5, 5, 3, 2, 5, 4, 3],
+			"growth": [80, 65, 70, 30, 20, 85, 65, 50],
 			"move": 4, "weapon": "squire_mace", "gear": ["squire_mail", "", ""],
 			"known_spells": [], "school": "",
 		},
 		"feil": {
 			"id": "feil", "name": "Feil", "class": "archer", "level": 1,
-			"stats": [16, 5, 8, 5, 3, 3, 2, 3],
-			"growth": [100, 55, 85, 60, 70, 45, 20, 40],
+			"stats": [16, 6, 8, 5, 3, 3, 2, 3],
+			"growth": [80, 55, 85, 60, 70, 45, 20, 40],
 			"move": 4, "weapon": "squire_bow", "gear": ["squire_vest", "", ""],
 			"known_spells": ["aimed_shot"], "school": "",
 		},
 		"bryon": {
 			"id": "bryon", "name": "Bryon", "class": "magic_tank", "level": 2,
 			"stats": [20, 3, 7, 3, 6, 3, 5, 2],
-			"growth": [80, 30, 80, 35, 80, 55, 75, 40],
+			"growth": [65, 30, 80, 35, 80, 55, 75, 40],
 			"move": 4, "weapon": "adventurer_mace", "gear": ["squire_mail", "", ""],
 			"known_spells": [], "school": "",
 		},
 		"taplen": {
 			"id": "taplen", "name": "Taplen", "class": "sorcerer", "level": 3,
 			"stats": [20, 2, 6, 6, 7, 2, 3, 7],
-			"growth": [75, 20, 60, 70, 60, 40, 50, 60],
+			"growth": [55, 20, 60, 75, 65, 40, 50, 60],
 			"move": 4, "weapon": "squire_spellbook",
 			"gear": ["special_squire_robe", "special_squire_sash", "special_squire_brooch"],
 			"known_spells": ["heal", "magic_spear", "cauldron"], "school": "Dark",
 		},
 		"loreina": {
 			"id": "loreina", "name": "Loreina", "class": "rogue", "level": 2,
-			"stats": [19, 5, 9, 9, 2, 2, 4, 5],
-			"growth": [80, 45, 90, 90, 10, 20, 50, 65],
+			"stats": [19, 6, 9, 9, 2, 2, 4, 5],
+			"growth": [65, 45, 90, 90, 10, 20, 50, 65],
 			"move": 5, "weapon": "adventurer_dagger",
 			"gear": ["squire_vest", "squire_pants", "squire_gloves"],
 			"known_spells": [], "school": "",
@@ -165,23 +165,23 @@ func character_template(id: String) -> Dictionary:
 		"rossven": {
 			"id": "rossven", "name": "Rossven", "class": "jockey", "level": 3,
 			"stats": [23, 7, 6, 4, 2, 6, 4, 3],
-			"growth": [100, 75, 45, 40, 30, 70, 55, 40],
+			"growth": [80, 75, 45, 40, 30, 70, 55, 40],
 			"move": 5, "weapon": "adventurer_lance",
 			"gear": ["squire_mail", "squire_pauldron", "squire_helmet"],
 			"known_spells": [], "school": "",
 		},
 		"ignar": {
 			"id": "ignar", "name": "Ignar", "class": "archer", "level": 3,
-			"stats": [18, 6, 10, 7, 2, 4, 3, 4],
-			"growth": [100, 65, 75, 70, 45, 45, 35, 60],
+			"stats": [18, 7, 10, 7, 2, 4, 3, 4],
+			"growth": [80, 65, 75, 70, 45, 45, 35, 60],
 			"move": 4, "weapon": "squire_bow",
 			"gear": ["squire_vest", "squire_pants", "squire_gloves"],
 			"known_spells": ["aimed_shot"], "school": "",
 		},
 		"norton": {
 			"id": "norton", "name": "Norton", "class": "sorcerer", "level": 4,
-			"stats": [21, 3, 6, 6, 6, 3, 6, 10],
-			"growth": [80, 20, 60, 60, 60, 50, 55, 85],
+			"stats": [21, 3, 6, 6, 7, 3, 6, 10],
+			"growth": [65, 20, 60, 60, 60, 55, 60, 85],
 			"move": 4, "weapon": "squire_spellbook",
 			"gear": ["squire_robe", "squire_sash", "squire_brooch"],
 			"known_spells": ["heal", "magic_spear", "flicker"], "school": "Fire",
@@ -225,13 +225,14 @@ func enemy_line(chapter: int, type: String, promoted: bool = false) -> Array:
 			"knight": [20, 9, 8, 8, 5, 7, 5, 3],
 		},
 		5: {
+			# Chapter 5 lines no longer take the across-the-board 1 point cut. Floor 2 still applies.
 			"archer": [13, 6, 10, 6, 2, 3, 2, 3],
 			"light_sorcerer": [13, 2, 6, 4, 8, 2, 6, 5],
 			"dark_sorcerer": [14, 2, 5, 4, 8, 2, 6, 5],
 			"spear": [15, 8, 8, 6, 2, 3, 2, 2],
 			"axe": [15, 9, 6, 6, 2, 4, 2, 2],
 			"earth_sorcerer": [16, 2, 7, 6, 10, 3, 8, 6],
-			"horserider": [22, 7, 4, 2, 2, 4, 3, 2],
+			"horserider": [23, 8, 5, 2, 2, 5, 4, 3],
 		},
 		6: {
 			"sword": [19, 6, 7, 6, 2, 3, 3, 3],
@@ -244,7 +245,7 @@ func enemy_line(chapter: int, type: String, promoted: bool = false) -> Array:
 			"tank": [23, 7, 6, 2, 2, 7, 4, 2],
 			"priest": [21, 3, 8, 6, 11, 3, 8, 8],
 			"conjurer": [21, 3, 8, 6, 11, 3, 8, 8],
-			"purifier": [27, 5, 7, 4, 7, 7, 7, 2],
+			"purifier": [28, 6, 8, 5, 8, 8, 8, 3],
 			"sword_spawn": [23, 8, 9, 7, 3, 4, 4, 4],
 			"axe_spawn": [24, 9, 9, 6, 3, 6, 4, 4],
 			"lance_spawn": [22, 12, 12, 4, 3, 4, 4, 4],
@@ -428,13 +429,60 @@ func make_enemy(chapter: int, spec: Dictionary) -> Dictionary:
 		"spawn": spec.get("spawn", 1),
 	}
 	if unit["class"] == "sorcerer":
-		unit["known_spells"] = ["flicker"]
-		unit["equipped_spells"] = ["flicker"]
-		unit["school"] = "Fire"
+		unit["known_spells"] = ["magic_spear"]
+		unit["equipped_spells"] = ["magic_spear"]
+		unit["school"] = _enemy_school(spec["type"])
 	ensure_spell_loadout(unit)
 	_apply_inborn_and_gear(unit)
+	_apply_enemy_balance(unit, chapter, spec)
 	unit["hp"] = unit["max_hp"]
 	return unit
+
+
+func _enemy_school(type: String) -> String:
+	if type.begins_with("fire"):
+		return "Fire"
+	if type.begins_with("wind"):
+		return "Wind"
+	if type.begins_with("earth"):
+		return "Earth"
+	if type.begins_with("light") or type == "priest":
+		return "Light"
+	if type.begins_with("dark") or type == "conjurer":
+		return "Dark"
+	if type.begins_with("water"):
+		return "Water"
+	return ""
+
+
+func enemy_stat_floor(chapter: int) -> int:
+	return 2 if chapter >= 5 else 1
+
+
+func _apply_enemy_balance(unit: Dictionary, chapter: int, spec: Dictionary) -> void:
+	# HP: +20% for every enemy, then boss grade gets another +50% on that raised HP.
+	var raised_hp := int(round(float(unit["max_hp"]) * 1.2))
+	if bool(spec.get("boss", false)):
+		raised_hp = int(round(float(raised_hp) * 1.5))
+	unit["max_hp"] = maxi(1, raised_hp)
+	unit["hp"] = unit["max_hp"]
+	var floor_stat := enemy_stat_floor(chapter)
+	var level := int(spec.get("level", 1))
+	# TAL flat cut after projection. Levels past 6 keep the level-6 cut of 2.
+	var tal_cut := 1 if level <= 5 else 2
+	unit["tal"] = maxi(floor_stat, int(unit["tal"]) - tal_cut)
+	# Lower INS growth along projection: -1 from level 3, -2 from level 6.
+	var ins_cut := 0
+	if level >= 6:
+		ins_cut = 2
+	elif level >= 3:
+		ins_cut = 1
+	if ins_cut > 0:
+		unit["ins"] = maxi(floor_stat, int(unit["ins"]) - ins_cut)
+	# Non-boss sorcerers: INT -1 at levels 1-3, INT -2 at level 4 and above.
+	if str(unit.get("class", "")) == "sorcerer" and not bool(spec.get("boss", false)):
+		var int_cut := 1 if level <= 3 else 2
+		unit["int"] = maxi(floor_stat, int(unit["int"]) - int_cut)
 
 
 func _apply_inborn_and_gear(unit: Dictionary) -> void:
@@ -1090,6 +1138,58 @@ func promotion_route_ready(data: Dictionary, route: Dictionary) -> bool:
 		if str(spell_id) not in known:
 			return false
 	return true
+
+
+func promotion_weapon_text(route: Dictionary) -> String:
+	var uses := str(route.get("uses", ""))
+	if uses != "":
+		return uses.capitalize()
+	var school := str(route.get("school", ""))
+	if school != "":
+		return "Spellbook, %s school" % school
+	return "Current class weapon"
+
+
+func promotion_passive_text(route_id: String) -> String:
+	match route_id:
+		"swordsman":
+			return "Precision. Sword fighter line."
+		"axeman":
+			return "Precision. Axe fighter line."
+		"lancer":
+			return "Precision. Lance fighter line."
+		"spell_caster_water", "spell_caster_fire", "spell_caster_wind", "spell_caster_earth":
+			return "Wisdom. INT +1, and extra +1 for each promotion."
+		"priest":
+			return "Wisdom. Light school support and damage."
+		"conjurer":
+			return "Wisdom. Dark school damage and drain."
+		"longbowman":
+			return "Precision. Longbow range 2-3."
+		"crossbowman":
+			return "Precision. Crossbow range 1-2."
+		"spellbow":
+			return "Magic Shot. 30% of the shot is physical and 70% is magic."
+		"guardian":
+			return "Resistance. Lower of DEF or WIL rises."
+		"warden":
+			return "Resistance. Magic defense focus."
+		"juggernaut":
+			return "Resistance. HP focus."
+		"sentinel":
+			return "Soul crushing. Mace hit +2, and the enemy has STR -2 and WIL -2 for 2 turns."
+		"purifier":
+			return "Cleanse. Magic damage +1. Debuffs received last 1 less turn."
+		"juggler":
+			return "Dexterity. Daggers can be thrown to range 2."
+		"assassin":
+			return "Cutthroat. Crit +5. Damage +2 from behind."
+		"knight":
+			return "Protect. Damage dealt +2 if an ally is adjacent. Damage received -2 if at least 2 enemies are adjacent."
+		"hussar":
+			return "Hit and run. Active attack damage +1. After an active attack, can move at most 2 hexes."
+		_:
+			return "Class passive follows the new class."
 
 
 func promotion_display_name(promoted: String) -> String:

@@ -95,7 +95,20 @@ const SFX := {
 	"dodge": "res://audio/dodge.wav",
 	"arrow_ogg": "res://audio/arrow-attack.ogg",
 	"arrow_wav": "res://audio/arrow-attack.wav",
+	"purchase": "res://audio/purchase.wav",
+	"shield": "res://audio/shield.wav",
 }
+const SETTINGS_PATH := "user://chaotic_iris_settings.json"
+var volume_master := 100
+var volume_music := 100
+var volume_sfx := 100
+var option_panel: PanelContainer
+var option_stack: VBoxContainer
+var volume_box: VBoxContainer
+var seen_recruit := false
+var seen_shop := false
+var seen_shop_adventurer := false
+var seen_promotion_keys: Array = []
 var board
 var hover_label: Label
 var hover_exp_label: Label
@@ -187,6 +200,7 @@ var school_pick := ""
 var school_learn_open := false
 var promote_route := ""
 var promote_confirm := false
+var promote_busy := false
 var spell_popup_dim: ColorRect
 var spell_popup: PanelContainer
 var spell_popup_label: Label
@@ -214,15 +228,19 @@ const SAVE_PATH := "user://chaotic_iris_save.json"
 func _ready() -> void:
 	randomize()
 	set_anchors_preset(PRESET_FULL_RECT)
+	_ensure_audio_buses()
+	_load_settings()
 	_build_ui()
 	_setup_chapter_music()
 	_setup_rest_music()
+	_apply_volumes()
 	_show_title()
 
 
 func _setup_chapter_music() -> void:
 	chapter_music = AudioStreamPlayer.new()
 	chapter_music.name = "ChapterMusic"
+	chapter_music.bus = "Music"
 	add_child(chapter_music)
 	_load_chapter_music_stream()
 
@@ -276,6 +294,7 @@ func _stop_chapter_music() -> void:
 func _setup_rest_music() -> void:
 	rest_music = AudioStreamPlayer.new()
 	rest_music.name = "RestMusic"
+	rest_music.bus = "Music"
 	add_child(rest_music)
 	if ResourceLoader.exists(REST_MUSIC):
 		var stream = load(REST_MUSIC)
@@ -311,6 +330,7 @@ func _start_sfx(path: String, louder: bool = false) -> AudioStreamPlayer:
 		return null
 	var player := AudioStreamPlayer.new()
 	player.stream = stream
+	player.bus = "SFX"
 	player.volume_db = linear_to_db(CRIT_SFX_GAIN) if louder else 0.0
 	add_child(player)
 	last_sfx = path
@@ -438,6 +458,8 @@ func _build_ui() -> void:
 	side_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(side_box)
 	map_panel = PanelContainer.new()
+	map_panel.clip_contents = true
+	map_panel.custom_minimum_size = Vector2(MAP_INFO_WIDTH, 0)
 	map_panel.add_theme_stylebox_override("panel", _frame_style(Color(0.11, 0.12, 0.16, 0.97), Color(0.78, 0.8, 0.86)))
 	side_box.add_child(map_panel)
 	var map_stack := VBoxContainer.new()
@@ -538,9 +560,11 @@ func _build_ui() -> void:
 	_build_treasure_popup()
 	_build_consume_popup()
 	_build_restart_confirm()
+	_build_option_menu()
 	button_box = HBoxContainer.new()
 	button_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	button_box.custom_minimum_size = Vector2(0, 36)
+	button_box.z_index = 16
 	ui_root.add_child(button_box)
 	_build_deploy_hover()
 	rest_menu = VBoxContainer.new()
@@ -641,10 +665,11 @@ func _build_ui() -> void:
 	rest_center.visible = false
 	rest_center.set_anchors_preset(PRESET_FULL_RECT)
 	rest_center.offset_top = 108
+	rest_center.offset_bottom = -52
 	rest_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(rest_center)
 	rest_frame = PanelContainer.new()
-	rest_frame.custom_minimum_size = Vector2(760, 580)
+	rest_frame.custom_minimum_size = Vector2(760, 520)
 	rest_frame.mouse_filter = Control.MOUSE_FILTER_STOP
 	rest_frame.add_theme_stylebox_override("panel", _frame_style(Color(0.11, 0.12, 0.16, 0.97), Color(0.78, 0.8, 0.86)))
 	rest_center.add_child(rest_frame)
@@ -790,7 +815,7 @@ func _build_ui() -> void:
 
 func _make_map_card(is_top: bool) -> Dictionary:
 	var card := VBoxContainer.new()
-	card.add_theme_constant_override("separation", 4)
+	card.add_theme_constant_override("separation", 2)
 	var name_label := Label.new()
 	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	name_label.add_theme_font_size_override("font_size", 20)
@@ -810,7 +835,7 @@ func _make_map_card(is_top: bool) -> Dictionary:
 	var stats: Array = []
 	for abbr in STAT_ABBR:
 		var cell := Label.new()
-		cell.custom_minimum_size = Vector2(84, 22)
+		cell.custom_minimum_size = Vector2(84, 18)
 		cell.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		cell.add_theme_font_override("font", _rest_mono())
 		cell.add_theme_font_size_override("font_size", 14)
@@ -820,10 +845,15 @@ func _make_map_card(is_top: bool) -> Dictionary:
 	var gear := Label.new()
 	gear.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	gear.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	gear.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gear.custom_minimum_size = Vector2(0, 0)
 	gear.add_theme_font_size_override("font_size", 13)
 	card.add_child(gear)
 	var combat := Label.new()
 	combat.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	combat.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	combat.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	combat.custom_minimum_size = Vector2(0, 0)
 	combat.add_theme_font_size_override("font_size", 13)
 	card.add_child(combat)
 	var exp := ProgressBar.new()
@@ -978,17 +1008,17 @@ func _build_rest_detail() -> void:
 	rest_detail.add_child(rest_treat_btn)
 	var prompt_dock := CenterContainer.new()
 	prompt_dock.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	prompt_dock.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	prompt_dock.offset_left = -400
-	prompt_dock.offset_top = -560
-	prompt_dock.offset_right = -12
-	prompt_dock.offset_bottom = -8
+	prompt_dock.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	prompt_dock.offset_left = 8
+	prompt_dock.offset_top = 120
+	prompt_dock.offset_right = 248
+	prompt_dock.offset_bottom = 700
 	add_child(prompt_dock)
 	rest_item_prompt = PanelContainer.new()
 	rest_item_prompt.visible = false
 	rest_item_prompt.z_index = 24
 	rest_item_prompt.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	rest_item_prompt.custom_minimum_size = Vector2(380, 0)
+	rest_item_prompt.custom_minimum_size = Vector2(230, 0)
 	rest_item_prompt.add_theme_stylebox_override("panel", _frame_style(Color(0.13, 0.14, 0.2, 0.98), Color(0.86, 0.88, 0.94)))
 	prompt_dock.add_child(rest_item_prompt)
 	rest_item_prompt_box = VBoxContainer.new()
@@ -1122,6 +1152,7 @@ func _show_title() -> void:
 	_hide_rest_overlays()
 	_hide_combat_view()
 	_hide_deploy_hover()
+	_hide_option_menu()
 	title_box.visible = true
 	title_status.visible = false
 	title_status.text = ""
@@ -1164,6 +1195,10 @@ func _save_game() -> void:
 		"pending_elixir": pending_elixir,
 		"pending_manual": pending_manual,
 		"iris_taken": iris_taken,
+		"seen_recruit": seen_recruit,
+		"seen_shop": seen_shop,
+		"seen_shop_adventurer": seen_shop_adventurer,
+		"seen_promotion_keys": seen_promotion_keys.duplicate(),
 	}
 	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if file:
@@ -1236,6 +1271,10 @@ func _load_game() -> void:
 	pending_elixir = bool(data.get("pending_elixir", false))
 	pending_manual = bool(data.get("pending_manual", false))
 	iris_taken = bool(data.get("iris_taken", false))
+	seen_recruit = bool(data.get("seen_recruit", false))
+	seen_shop = bool(data.get("seen_shop", false))
+	seen_shop_adventurer = bool(data.get("seen_shop_adventurer", false))
+	seen_promotion_keys = data.get("seen_promotion_keys", [])
 	log_lines = []
 	_show_play_ui()
 	_begin_chapter()
@@ -1259,6 +1298,10 @@ func _new_game() -> void:
 	elixir_target = ""
 	pending_manual = false
 	iris_taken = false
+	seen_recruit = false
+	seen_shop = false
+	seen_shop_adventurer = false
+	seen_promotion_keys = []
 	log_lines = []
 	_show_story("intro", _ask_companion)
 
@@ -1309,7 +1352,12 @@ func _pick_companion(id: String) -> void:
 	for cid in joined:
 		roster[cid] = Catalog.character_template(cid)
 	var key := "announce_feil" if id == "feil" else "announce_hectarra"
-	_show_story(key, _begin_chapter)
+	_show_story(key, _start_first_chapter)
+
+
+func _start_first_chapter() -> void:
+	await _show_chapter_intro()
+	_begin_chapter()
 
 
 func _roster_ids_for_chapter() -> Array:
@@ -1369,6 +1417,7 @@ func _begin_chapter() -> void:
 	_draw_deploy_markers()
 	_fit_board()
 	call_deferred("_fit_board")
+	_refresh_option_menu()
 	_save_game()
 
 
@@ -1745,6 +1794,7 @@ func _setup_battle() -> void:
 	_show_turn_banner("Player's turn")
 	if board:
 		board.opened_tiles = battle.get("opened", []).duplicate()
+	_refresh_option_menu()
 	_save_game()
 
 
@@ -1851,27 +1901,18 @@ func _fill_map_card(unit: Dictionary, is_top: bool, vs_enemy: Dictionary = {}) -
 	var attack_value := Combat.raw_attack(unit, spell)
 	var hit_value := Combat.own_hit_rate(unit, spell)
 	var crit_value := Combat.crit_chance(unit)
-	var forecast_actor := {}
-	var forecast_target := {}
-	if mode == "battle" and awaiting in ["attack", "spell"] and selected_id != "":
-		var actor := _unit_by_id(selected_id)
-		if not actor.is_empty():
-			if unit.get("side", "") == "enemy":
-				forecast_actor = actor
-				forecast_target = unit
-			elif (
-				str(unit.get("id", "")) == selected_id
-				and not vs_enemy.is_empty()
-				and vs_enemy.get("side", "") == "enemy"
-				and awaiting == "attack"
-				and Combat.is_sorcerer_normal_attack(actor)
-			):
-				forecast_actor = actor
-				forecast_target = vs_enemy
-	if not forecast_actor.is_empty() and not forecast_target.is_empty():
-		var actor_spell := _pending_skill(forecast_actor) if awaiting == "spell" else {}
-		var opts := _attack_opts(forecast_actor, forecast_target, false, actor_spell)
-		var forecast := Combat.forecast_side(forecast_actor, forecast_target, opts)
+	# Each card keeps that unit's own attack. A forecast belongs to the attacker, not the hovered enemy.
+	if (
+		mode == "battle"
+		and awaiting == "attack"
+		and selected_id != ""
+		and str(unit.get("id", "")) == selected_id
+		and not vs_enemy.is_empty()
+		and vs_enemy.get("side", "") == "enemy"
+		and Combat.is_sorcerer_normal_attack(unit)
+	):
+		var opts := _attack_opts(unit, vs_enemy, false)
+		var forecast := Combat.forecast_side(unit, vs_enemy, opts)
 		attack_value = int(forecast["attack"])
 		hit_value = int(forecast["hit"])
 		crit_value = int(forecast["crit"])
@@ -1880,6 +1921,8 @@ func _fill_map_card(unit: Dictionary, is_top: bool, vs_enemy: Dictionary = {}) -
 	combat_label.text = "%s %d    Hit %d%%    Crit %d%%    Avoid %d" % [
 		attack_label, attack_value, hit_value, crit_value, Combat.avoid_rate(unit)
 	]
+	if not spell.is_empty():
+		combat_label.text = "%s\n%s" % [str(spell.get("name", "")), combat_label.text]
 	if unit.get("side", "") == "player":
 		exp_bar.visible = true
 		exp_bar.value = mini(100, int(unit.get("exp", 0)))
@@ -1896,6 +1939,7 @@ func _our_map_unit() -> Dictionary:
 
 
 func _refresh_map_panel(hovered: Dictionary) -> void:
+	_refresh_option_menu()
 	if mode not in ["deploy", "battle"]:
 		if side_box:
 			side_box.visible = false
@@ -2124,6 +2168,8 @@ func _place_side_box() -> void:
 	var view := get_viewport_rect().size
 	var width := MAP_INFO_WIDTH
 	var top := 42.0
+	if option_panel != null and option_panel.visible and mode in ["deploy", "battle"]:
+		top = option_panel.offset_bottom + 8.0
 	var left := view.x - width - 10.0
 	var map_limit := -1.0
 	if mode in ["deploy", "battle"] and board != null and board.visible and not deploy_map.is_empty():
@@ -2138,7 +2184,7 @@ func _place_side_box() -> void:
 	side_box.offset_left = left
 	side_box.offset_top = top
 	side_box.offset_right = left + width
-	side_box.offset_bottom = maxf(top + 240.0, view.y - 12.0)
+	side_box.offset_bottom = maxf(top + 240.0, view.y - 8.0)
 
 
 func _show_hover_exp(unit: Dictionary) -> void:
@@ -2542,7 +2588,7 @@ func _defend_unit() -> void:
 	board.queue_redraw()
 	_refresh_battle_buttons()
 	_clear_battle_log()
-	_check_end()
+	_after_player_action()
 
 
 func _recompute_ranges(unit: Dictionary) -> void:
@@ -2728,18 +2774,32 @@ func _attack_hover_text(actor: Dictionary, enemy: Dictionary) -> String:
 	var actor_opts := _attack_opts(actor, enemy, false)
 	var enemy_opts := _attack_opts(enemy, actor, true)
 	if enemy["class"] == "sorcerer":
-		enemy_opts["spell"] = Catalog.spells["flicker"]
+		enemy_opts["spell"] = Catalog.spells["magic_spear"]
 	return Combat.hover_forecast(actor, enemy, actor_opts, enemy_opts, _enemy_can_counter(enemy, actor))
 
 
 func _shown_skill_for(unit: Dictionary) -> Dictionary:
-	if mode != "battle" or unit.is_empty() or unit.get("side", "") != "player":
+	if unit.is_empty():
 		return {}
-	if selected_id == "" or str(unit.get("id", "")) != selected_id:
+	if (
+		mode == "battle"
+		and unit.get("side", "") == "player"
+		and selected_id != ""
+		and str(unit.get("id", "")) == selected_id
+		and awaiting == "spell"
+	):
+		return _pending_skill(unit)
+	if str(unit.get("class", "")) != "sorcerer":
 		return {}
-	if awaiting != "spell":
-		return {}
-	return _pending_skill(unit)
+	if unit.get("side", "") == "enemy":
+		return Catalog.spells["magic_spear"]
+	for sid in unit.get("equipped_spells", []):
+		var spell_id := str(sid)
+		if Catalog.spells.has(spell_id) and str(Catalog.spells[spell_id].get("kind", "")) == "magic":
+			return Catalog.spells[spell_id]
+	if Catalog.spells.has("magic_spear"):
+		return Catalog.spells["magic_spear"]
+	return {}
 
 
 func _pending_skill(actor: Dictionary) -> Dictionary:
@@ -2786,7 +2846,7 @@ func _skill_hover_text(actor: Dictionary, enemy: Dictionary) -> String:
 	var actor_opts := _attack_opts(actor, enemy, false, spell)
 	var enemy_opts := _attack_opts(enemy, actor, true)
 	if enemy["class"] == "sorcerer":
-		enemy_opts["spell"] = Catalog.spells["flicker"]
+		enemy_opts["spell"] = Catalog.spells["magic_spear"]
 	return Combat.hover_forecast(actor, enemy, actor_opts, enemy_opts, _enemy_can_counter(enemy, actor))
 
 
@@ -2881,8 +2941,16 @@ func _grant_combat_exp(player: Dictionary, enemy: Dictionary, result: Dictionary
 
 
 func _counter_spell(unit: Dictionary) -> Dictionary:
-	if unit.get("class", "") == "sorcerer":
-		return Catalog.spells["flicker"]
+	if unit.get("class", "") != "sorcerer":
+		return {}
+	if unit.get("side", "") == "enemy":
+		return Catalog.spells["magic_spear"]
+	for sid in Catalog.usable_skill_ids(unit):
+		var spell_id := str(sid)
+		if Catalog.spells.has(spell_id) and str(Catalog.spells[spell_id].get("kind", "")) == "magic":
+			return Catalog.spells[spell_id]
+	if Catalog.spells.has("magic_spear"):
+		return Catalog.spells["magic_spear"]
 	return {}
 
 
@@ -2907,9 +2975,7 @@ func _play_attack_visual(attacker: Dictionary, defender: Dictionary, result: Dic
 	var player_opts := _attack_opts(player, enemy, attacker.get("side", "") != "player", spell if attacker.get("side", "") == "player" else {})
 	var enemy_opts := _attack_opts(enemy, player, attacker.get("side", "") != "enemy", spell if attacker.get("side", "") == "enemy" else {})
 	if enemy.get("class", "") == "sorcerer" and attacker.get("side", "") != "enemy":
-		enemy_opts["spell"] = Catalog.spells["flicker"]
-	if player.get("class", "") == "sorcerer" and attacker.get("side", "") != "player":
-		player_opts["spell"] = Catalog.spells["flicker"]
+		enemy_opts["spell"] = Catalog.spells["magic_spear"]
 	var player_side := Combat.forecast_side(player, enemy, player_opts)
 	var enemy_side := Combat.forecast_side(enemy, player, enemy_opts)
 	combat_view.skip_anim = _headless()
@@ -3073,7 +3139,7 @@ func _finish_combat_seq() -> void:
 		_run_enemy_phase()
 		return
 	_refresh_battle_buttons()
-	_check_end()
+	_after_player_action()
 
 
 func _is_behind(attacker: Dictionary, defender: Dictionary) -> bool:
@@ -3099,7 +3165,7 @@ func _wait_unit() -> void:
 	board.attackable = {}
 	board.queue_redraw()
 	_clear_battle_log()
-	_check_end()
+	_after_player_action()
 
 
 func _begin_heal() -> void:
@@ -3131,7 +3197,7 @@ func _try_heal(target: Dictionary) -> void:
 	target["hp"] = target_hp_after
 	_log("%s healed %s for %d. %s HP %d." % [actor["name"], target["name"], amount, target["name"], target["hp"]])
 	if actor["name"] == "Resa":
-		await _grant_exp_now(actor, int(round(18 * 1.2)), true)
+		await _grant_exp_now(actor, int(round(float(Combat.exp_for_hit(1, 1, chapter)) * 1.2)), true)
 	_hide_combat_view()
 	combat_busy = false
 	await _try_open_tile(actor)
@@ -3142,7 +3208,7 @@ func _try_heal(target: Dictionary) -> void:
 	board.queue_redraw()
 	_refresh_battle_buttons()
 	_clear_battle_log()
-	_check_end()
+	_after_player_action()
 
 
 func _play_heal_visual(healer: Dictionary, target: Dictionary, healer_hp: int, target_hp_before: int, target_hp_after: int) -> void:
@@ -3191,25 +3257,44 @@ func _try_spell(pos: Vector2i, target: Dictionary) -> void:
 		return
 	awaiting = ""
 	if spell.get("kind", "") == "shield":
-		target["shield"] = maxi(int(target.get("shield", 0)), int(spell["power"]))
-		_start_skill_cooldown(actor, sid)
-		_log("%s cast %s on %s." % [actor["name"], spell["name"], target["name"]])
-		await _try_open_tile(actor)
-		actor["acted"] = true
-		move_undo = {}
-		selected_id = ""
-		board.reachable = {}
-		board.attackable = {}
-		board.queue_redraw()
-		_refresh_battle_buttons()
-		_clear_battle_log()
-		_check_end()
+		await _cast_shield(actor, target, sid, spell)
 		return
 	if spell.get("kind", "") == "heal":
 		await _try_heal(target)
 		return
 	_start_skill_cooldown(actor, sid)
 	await _player_attack(actor, target, spell)
+
+
+func _cast_shield(actor: Dictionary, target: Dictionary, sid: String, spell: Dictionary) -> void:
+	var caster_hp := int(actor["hp"])
+	var target_hp := int(target["hp"])
+	combat_busy = true
+	_refresh_battle_buttons()
+	if combat_view:
+		combat_view.skip_anim = _headless()
+		combat_view.show_shield(actor, target, caster_hp, target_hp)
+	_play_sfx(str(SFX["shield"]))
+	target["shield"] = maxi(int(target.get("shield", 0)), int(spell["power"]))
+	if combat_view:
+		combat_view.set_receiver_shield(int(target["shield"]))
+	_start_skill_cooldown(actor, sid)
+	_log("%s cast %s on %s." % [actor["name"], spell["name"], target["name"]])
+	await _grant_exp_now(actor, Combat.exp_for_support(chapter), true)
+	if not _headless():
+		await get_tree().create_timer(0.45).timeout
+	_hide_combat_view()
+	combat_busy = false
+	await _try_open_tile(actor)
+	actor["acted"] = true
+	move_undo = {}
+	selected_id = ""
+	board.reachable = {}
+	board.attackable = {}
+	board.queue_redraw()
+	_refresh_battle_buttons()
+	_clear_battle_log()
+	_after_player_action()
 
 
 func _carried_potions(cid: String) -> int:
@@ -3243,6 +3328,7 @@ func _use_potion() -> void:
 	board.queue_redraw()
 	_refresh_battle_buttons()
 	_clear_battle_log()
+	_after_player_action()
 
 
 func _end_player_turn() -> void:
@@ -3575,6 +3661,23 @@ func _pending_left() -> bool:
 			if int(battle["turn"]) < int(wave):
 				return true
 	return false
+
+
+func _players_still_to_act() -> bool:
+	for unit in battle.get("units", []):
+		if unit.get("side", "") == "player" and unit.get("alive", true) and not unit.get("acted", false):
+			return true
+	return false
+
+
+func _after_player_action() -> void:
+	_check_end()
+	if mode != "battle" or battle.get("phase", "") != "player":
+		return
+	if level_busy or combat_busy or not combat_seq.is_empty():
+		return
+	if not _players_still_to_act():
+		_end_player_turn()
 
 
 func _check_end() -> void:
@@ -4153,7 +4256,7 @@ func _gray_button(text: String, cb: Callable = Callable(), clickable: bool = fal
 	return button
 
 
-func _framed_rest_button(text: String, cb: Callable, gray: bool) -> Button:
+func _framed_rest_button(text: String, cb: Callable, gray: bool, shiny: bool = false) -> Button:
 	var button := Button.new()
 	button.text = text
 	button.custom_minimum_size = REST_BUTTON_SIZE
@@ -4161,17 +4264,67 @@ func _framed_rest_button(text: String, cb: Callable, gray: bool) -> Button:
 	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var bg := Color(0.28, 0.29, 0.32) if gray else Color(0.16, 0.18, 0.24)
 	var border := Color(0.62, 0.64, 0.7) if gray else Color(0.78, 0.8, 0.86)
+	if shiny and not gray:
+		border = Color(1.0, 0.9, 0.4)
+		bg = Color(0.28, 0.24, 0.12)
 	var style := _frame_style(bg, border)
 	var hover := _frame_style(Color(0.2, 0.22, 0.3) if not gray else bg, border)
 	button.add_theme_stylebox_override("normal", style)
 	button.add_theme_stylebox_override("hover", hover)
 	button.add_theme_stylebox_override("pressed", hover)
 	button.add_theme_stylebox_override("disabled", style)
-	button.add_theme_color_override("font_color", Color(0.92, 0.93, 0.96) if not gray else Color(0.78, 0.8, 0.84))
+	button.add_theme_color_override("font_color", Color(1.0, 0.95, 0.62) if shiny and not gray else (Color(0.92, 0.93, 0.96) if not gray else Color(0.78, 0.8, 0.84)))
 	button.add_theme_color_override("font_disabled_color", Color(0.7, 0.72, 0.76))
 	if not gray and cb.is_valid():
 		button.pressed.connect(cb)
+	if shiny and not gray and not _headless():
+		var pulse := Timer.new()
+		pulse.wait_time = 0.45
+		pulse.autostart = true
+		button.add_child(pulse)
+		pulse.timeout.connect(_pulse_shiny.bind(button))
 	return button
+
+
+func _pulse_shiny(button: Button) -> void:
+	if button == null or not is_instance_valid(button):
+		return
+	if button.modulate.g > 0.98:
+		button.modulate = Color(1.0, 0.96, 0.7)
+	else:
+		button.modulate = Color(1, 1, 1)
+
+
+func _promotion_key(cid: String, promotions: int) -> String:
+	return "%s:%d" % [cid, promotions]
+
+
+func _promotion_ready(data: Dictionary) -> bool:
+	var level := int(data.get("level", 1))
+	var promotions := int(data.get("promotions", 0))
+	if promotions == 0 and level >= Catalog.promotion_unlock_level(data):
+		return true
+	if promotions == 1 and level >= 20:
+		return true
+	return false
+
+
+func _promotion_is_new() -> bool:
+	for cid in roster:
+		var data: Dictionary = roster[cid]
+		if _promotion_ready(data) and _promotion_key(str(cid), int(data.get("promotions", 0))) not in seen_promotion_keys:
+			return true
+	return false
+
+
+func _mark_promotions_seen() -> void:
+	for cid in roster:
+		var data: Dictionary = roster[cid]
+		if not _promotion_ready(data):
+			continue
+		var key := _promotion_key(str(cid), int(data.get("promotions", 0)))
+		if key not in seen_promotion_keys:
+			seen_promotion_keys.append(key)
 
 
 func _clear_rest_menu() -> void:
@@ -4202,7 +4355,7 @@ func _open_rest() -> void:
 		roster["norton"] = Catalog.character_template("norton")
 	for cid in roster:
 		_grant_school_point(roster[cid])
-	title_label.text = "Rest station"
+	title_label.text = "Rest station  Chapter %d" % chapter
 	body_label.text = ""
 	_clear_battle_log()
 	board.visible = false
@@ -4220,20 +4373,22 @@ func _open_rest() -> void:
 	party_spell_manage = false
 	_hide_recruit_confirm()
 	_add_rest_button(_framed_rest_button("Party", _show_party, false))
-	if chapter == 3 and not recruited:
-		_add_rest_button(_framed_rest_button("Recruitment", _recruit_menu, false))
+	if chapter >= 3 and not recruited:
+		_add_rest_button(_framed_rest_button("Recruitment", _recruit_menu, false, not seen_recruit))
 	else:
 		_add_rest_button(_gray_button("Recruitment"))
 	if chapter >= 3:
-		_add_rest_button(_framed_rest_button("Shop", _open_shop, false))
+		var shop_new := (chapter >= 6 and not seen_shop_adventurer) or (chapter < 6 and not seen_shop)
+		_add_rest_button(_framed_rest_button("Shop", _open_shop, false, shop_new))
 	else:
 		_add_rest_button(_gray_button("Shop"))
 	if _available_elixirs().size() > 0:
 		_add_rest_button(_framed_rest_button("Consume elixir", _consume_elixir_menu, false))
 	_add_rest_button(_framed_rest_button("Equip inventory", _equip_menu, false))
-	_add_rest_button(_framed_rest_button("School / promotion", _growth_menu, false))
+	_add_rest_button(_framed_rest_button("School / promotion", _growth_menu, false, _promotion_is_new()))
 	_add_rest_button(_gray_button("Essence"))
 	_add_rest_button(_framed_rest_button("Next chapter", _leave_rest, false))
+	_refresh_option_menu()
 	_save_game()
 
 
@@ -4339,6 +4494,8 @@ func _draw_spell_management(cid: String) -> void:
 		var name_btn := Button.new()
 		name_btn.text = str(Catalog.spells[spell_id]["name"])
 		name_btn.custom_minimum_size = Vector2(180, 36)
+		name_btn.add_theme_color_override("font_color", Color(1.0, 0.9, 0.42))
+		name_btn.add_theme_font_size_override("font_size", 18)
 		name_btn.mouse_entered.connect(_show_spell_prompt.bind(spell_id))
 		name_btn.mouse_exited.connect(_hide_item_prompt)
 		row.add_child(name_btn)
@@ -4400,6 +4557,7 @@ func _party_prev_page() -> void:
 
 
 func _recruit_menu() -> void:
+	seen_recruit = true
 	mode = "recruit"
 	title_label.text = "Recruitment"
 	body_label.text = "Recruitment costs 1000 gael."
@@ -4510,6 +4668,7 @@ func _try_recruit(id: String) -> void:
 		body_label.text = "Recruitment costs 1000 gael. The party has %d gael." % gael
 		return
 	gael -= 1000
+	_play_sfx(str(SFX["purchase"]))
 	recruit = id
 	recruited = true
 	roster[id] = Catalog.character_template(id)
@@ -4518,7 +4677,6 @@ func _try_recruit(id: String) -> void:
 
 
 func _skip_recruit() -> void:
-	recruited = true
 	_log("No recruit joined.")
 	_open_rest()
 
@@ -4526,6 +4684,9 @@ func _skip_recruit() -> void:
 func _open_shop() -> void:
 	if chapter < 3:
 		return
+	seen_shop = true
+	if chapter >= 6:
+		seen_shop_adventurer = true
 	mode = "shop"
 	shop_category = ""
 	title_label.text = "Falcon's shop"
@@ -4579,6 +4740,8 @@ func _draw_shop() -> void:
 			var price := Catalog.item_price(str(item_id))
 			var buy := Button.new()
 			buy.text = "Buy %s (%d GAEL)" % [_shop_item_name(str(item_id)), price]
+			buy.add_theme_color_override("font_color", Color(1.0, 0.9, 0.42))
+			buy.add_theme_font_size_override("font_size", 18)
 			buy.pressed.connect(_buy_shop_item.bind(str(item_id)))
 			list.add_child(buy)
 		var back := Button.new()
@@ -4655,6 +4818,7 @@ func _buy_shop_item(item_id: String) -> void:
 		potions += 1
 	else:
 		inventory.append(item_id)
+	_play_sfx(str(SFX["purchase"]))
 	_log("Bought %s for %d gael." % [_shop_item_name(item_id), price])
 	_refresh_wallet()
 	_draw_shop()
@@ -4726,6 +4890,8 @@ func _draw_elixir_panel() -> void:
 			row.alignment = BoxContainer.ALIGNMENT_CENTER
 			row.add_theme_constant_override("separation", 8)
 			var button := _hover_box(str(item_id), Vector2(220, 36))
+			button.add_theme_color_override("font_color", Color(1.0, 0.9, 0.42))
+			button.add_theme_font_size_override("font_size", 18)
 			button.pressed.connect(_pick_elixir.bind(str(item_id)))
 			button.mouse_entered.connect(_show_elixir_prompt.bind(str(item_id)))
 			button.mouse_exited.connect(_hide_item_prompt)
@@ -4990,8 +5156,9 @@ func _fill_skill_panel(data: Dictionary) -> void:
 		var button := Button.new()
 		button.text = str(skill["name"])
 		button.custom_minimum_size = Vector2(160, 36)
+		button.add_theme_font_size_override("font_size", 18)
 		button.mouse_filter = Control.MOUSE_FILTER_STOP
-		button.add_theme_color_override("font_color", Color(0.92, 0.93, 0.96))
+		button.add_theme_color_override("font_color", Color(1.0, 0.9, 0.42))
 		button.add_theme_color_override("font_hover_color", Color(1, 0.95, 0.7))
 		button.add_theme_stylebox_override("normal", _frame_style(Color(0.16, 0.18, 0.24), Color(0.78, 0.8, 0.86)))
 		button.add_theme_stylebox_override("hover", _frame_style(Color(0.22, 0.22, 0.14), Color(1.0, 0.9, 0.35)))
@@ -5002,7 +5169,7 @@ func _fill_skill_panel(data: Dictionary) -> void:
 
 func _show_skill_prompt(skill: Dictionary) -> void:
 	_clear_prompt_box()
-	rest_item_prompt_box.add_child(_prompt_line(str(skill.get("name", "")), true))
+	rest_item_prompt_box.add_child(_name_line(str(skill.get("name", ""))))
 	var kind := "Active" if str(skill.get("kind", "")) == "active" else "Passive"
 	rest_item_prompt_box.add_child(_prompt_line(kind, true))
 	var description := str(skill.get("description", ""))
@@ -5015,8 +5182,12 @@ func _show_spell_prompt(spell_id: String) -> void:
 	if not Catalog.spells.has(spell_id):
 		return
 	_clear_prompt_box()
-	for line in Catalog.spell_stat_lines(spell_id):
-		rest_item_prompt_box.add_child(_prompt_line(str(line), true))
+	var spell_lines := Catalog.spell_stat_lines(spell_id)
+	for line_i in spell_lines.size():
+		if line_i == 0:
+			rest_item_prompt_box.add_child(_name_line(str(spell_lines[line_i])))
+		else:
+			rest_item_prompt_box.add_child(_prompt_line(str(spell_lines[line_i]), true))
 	var description := str(Catalog.spells[spell_id].get("description", ""))
 	if description != "":
 		rest_item_prompt_box.add_child(_prompt_line(description, true))
@@ -5025,16 +5196,25 @@ func _show_spell_prompt(spell_id: String) -> void:
 
 func _show_school_prompt(school: String) -> void:
 	_clear_prompt_box()
-	rest_item_prompt_box.add_child(_prompt_line(school, true))
-	for sid in Catalog.school_spell_ids(school):
-		var spell_id := str(sid)
+	rest_item_prompt_box.add_child(_name_line(school))
+	var spell_ids: Array = Catalog.school_spell_ids(school)
+	for i in spell_ids.size():
+		var spell_id := str(spell_ids[i])
 		if not Catalog.spells.has(spell_id):
 			continue
+		if i > 0:
+			var gap := Control.new()
+			gap.custom_minimum_size = Vector2(0, 14)
+			rest_item_prompt_box.add_child(gap)
 		var role := Catalog.spell_role_label(spell_id)
 		if role != "":
 			rest_item_prompt_box.add_child(_prompt_line(role, true))
-		for line in Catalog.spell_stat_lines(spell_id):
-			rest_item_prompt_box.add_child(_prompt_line(str(line), true))
+		var lines := Catalog.spell_stat_lines(spell_id)
+		for line_i in lines.size():
+			if line_i == 0:
+				rest_item_prompt_box.add_child(_name_line(str(lines[line_i])))
+			else:
+				rest_item_prompt_box.add_child(_prompt_line(str(lines[line_i]), true))
 		var description := str(Catalog.spells[spell_id].get("description", ""))
 		if description != "":
 			rest_item_prompt_box.add_child(_prompt_line(description, true))
@@ -5049,11 +5229,23 @@ func _clear_prompt_box() -> void:
 		child.queue_free()
 
 
+func _name_line(text: String) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.custom_minimum_size = Vector2(210, 0)
+	label.add_theme_font_size_override("font_size", 20)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_apply_ui_font(label, UI_FONT_BOLD)
+	label.add_theme_color_override("font_color", Color(1.0, 0.9, 0.42))
+	return label
+
+
 func _prompt_line(text: String, lit: bool = false) -> Label:
 	var label := Label.new()
 	label.text = text
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label.custom_minimum_size = Vector2(360, 0)
+	label.custom_minimum_size = Vector2(210, 0)
 	label.add_theme_font_size_override("font_size", 14)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if lit:
@@ -5080,7 +5272,7 @@ func _show_weapon_prompt_for(weapon_id: String) -> void:
 		return
 	var weapon: Dictionary = Catalog.weapons[weapon_id]
 	_clear_prompt_box()
-	rest_item_prompt_box.add_child(_prompt_line(str(weapon["name"]), true))
+	rest_item_prompt_box.add_child(_name_line(str(weapon["name"])))
 	rest_item_prompt_box.add_child(_prompt_line("Power %d" % int(weapon.get("power", 0)), true))
 	rest_item_prompt_box.add_child(_prompt_line("Hit %d" % int(weapon.get("hit", 0)), true))
 	var extra := Catalog.weapon_extra_text(weapon)
@@ -5104,8 +5296,12 @@ func _show_gear_prompt_for(piece_id: String) -> void:
 		return
 	var gear: Array = roster[rest_stats_cid].get("gear", ["", "", ""])
 	_clear_prompt_box()
-	for line in Catalog.gear_stat_lines(piece_id):
-		rest_item_prompt_box.add_child(_prompt_line(str(line), true))
+	var gear_lines := Catalog.gear_stat_lines(piece_id)
+	for line_i in gear_lines.size():
+		if line_i == 0:
+			rest_item_prompt_box.add_child(_name_line(str(gear_lines[line_i])))
+		else:
+			rest_item_prompt_box.add_child(_prompt_line(str(gear_lines[line_i]), true))
 	var set_name := str(Catalog.armor[piece_id].get("set", ""))
 	var bonuses: Dictionary = Catalog.set_bonus_text(set_name)
 	var two_text := str(bonuses.get("two", ""))
@@ -5333,6 +5529,8 @@ func _fill_shared_inventory() -> void:
 				can = Catalog.can_equip_piece(unit, item_id)
 		var button := Button.new()
 		button.text = _item_label(item_id)
+		button.add_theme_color_override("font_color", Color(1.0, 0.9, 0.42))
+		button.add_theme_font_size_override("font_size", 18)
 		button.custom_minimum_size = Vector2(360, 32)
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.disabled = not can
@@ -5444,9 +5642,11 @@ func _growth_menu() -> void:
 		inventory_center.visible = false
 	rest_center.visible = true
 	school_pick = ""
+	_mark_promotions_seen()
 	_draw_school_panel()
 	_clear_buttons()
-	_btn("Back", _open_rest)
+	_btn("Back", _school_back)
+	_refresh_option_menu()
 
 
 func _hover_box(text: String, min_size: Vector2) -> Button:
@@ -5473,11 +5673,6 @@ func _draw_school_panel() -> void:
 	school_learn_open = false
 	for cid in roster:
 		rest_party_row.add_child(_profile_frame(cid, false, _pick_school_character.bind(cid)))
-	var back := Button.new()
-	back.text = "Back"
-	back.custom_minimum_size = Vector2(160, 36)
-	back.pressed.connect(_school_back)
-	rest_action_row.add_child(back)
 	if school_pick != "":
 		_show_rest_stats(school_pick)
 		var data: Dictionary = roster[school_pick]
@@ -5497,10 +5692,6 @@ func _draw_school_panel() -> void:
 				var promote := _hover_box("Promote " + str(data["name"]), Vector2(220, 40))
 				promote.pressed.connect(_begin_promote.bind(school_pick))
 				rest_list.add_child(promote)
-		if school_pick != "":
-			var panel_back := _hover_box("Back", Vector2(160, 36))
-			panel_back.pressed.connect(_school_back)
-			rest_list.add_child(panel_back)
 
 
 func _add_school_choice_buttons() -> void:
@@ -5510,10 +5701,6 @@ func _add_school_choice_buttons() -> void:
 		button.mouse_entered.connect(_show_school_prompt.bind(school))
 		button.mouse_exited.connect(_hide_item_prompt)
 		rest_list.add_child(button)
-	var choose_back := _hover_box("Back", Vector2(160, 36))
-	choose_back.pressed.connect(_school_back)
-	rest_list.add_child(choose_back)
-
 
 func _school_back() -> void:
 	if promote_confirm or promote_route != "":
@@ -5605,11 +5792,18 @@ func _draw_promotion_choices() -> void:
 		button.disabled = not ready
 		if ready:
 			button.pressed.connect(_choose_promotion_route.bind(str(route["id"])))
+			button.mouse_entered.connect(_show_promotion_hover.bind(route))
+			button.mouse_exited.connect(_hide_item_prompt)
 		rest_list.add_child(button)
-	var choose_back := _hover_box("Back", Vector2(160, 36))
-	choose_back.pressed.connect(_school_back)
-	rest_list.add_child(choose_back)
 	promote_route = "choosing"
+
+
+func _show_promotion_hover(route: Dictionary) -> void:
+	_clear_prompt_box()
+	rest_item_prompt_box.add_child(_name_line(str(route.get("name", ""))))
+	rest_item_prompt_box.add_child(_prompt_line("Weapon type: %s" % Catalog.promotion_weapon_text(route), true))
+	rest_item_prompt_box.add_child(_prompt_line("New class passive: %s" % Catalog.promotion_passive_text(str(route.get("id", ""))), true))
+	rest_item_prompt.visible = true
 
 
 func _choose_promotion_route(route_id: String) -> void:
@@ -5643,32 +5837,77 @@ func _promotion_route_by_id(data: Dictionary, route_id: String) -> Dictionary:
 
 
 func _apply_promotion(cid: String, route_id: String) -> void:
+	if promote_busy:
+		return
 	var d: Dictionary = roster[cid]
 	var route := _promotion_route_by_id(d, route_id)
 	if route.is_empty() or not Catalog.promotion_route_ready(d, route):
 		return
+	promote_busy = true
+	if consume_popup_continue:
+		consume_popup_continue.disabled = true
 	var b: Array = route["boosts"]
-	var gained: PackedStringArray = []
+	var shown: Array = []
 	for i in 8:
-		d["stats"][i] = int(d["stats"][i]) + int(b[i])
-		if int(b[i]) != 0:
-			gained.append("+%d (%s)" % [int(b[i]), STAT_ABBR[i]])
-	d["move"] = int(d["move"]) + int(b[8])
-	if int(b[8]) != 0:
-		gained.append("+%d (Move)" % int(b[8]))
+		shown.append(int(d["stats"][i]))
+	var move_shown := int(d["move"])
+	_show_promotion_result(d, route, shown, move_shown, {})
+	if not _headless():
+		await get_tree().create_timer(0.55).timeout
+	var boosted := {}
+	for i in 8:
+		for _step in int(b[i]):
+			d["stats"][i] = int(d["stats"][i]) + 1
+			shown[i] = int(shown[i]) + 1
+			boosted[STAT_ABBR[i]] = int(boosted.get(STAT_ABBR[i], 0)) + 1
+			_show_promotion_result(d, route, shown, move_shown, boosted)
+			_play_sfx(str(SFX["stat_boost"]))
+			if not _headless():
+				await get_tree().create_timer(0.28).timeout
+	for _step in int(b[8]):
+		d["move"] = int(d["move"]) + 1
+		move_shown += 1
+		boosted["MOVE"] = int(boosted.get("MOVE", 0)) + 1
+		_show_promotion_result(d, route, shown, move_shown, boosted)
+		_play_sfx(str(SFX["stat_boost"]))
+		if not _headless():
+			await get_tree().create_timer(0.28).timeout
 	d["promotions"] = 1
 	d["promoted"] = str(route["id"])
 	if d["name"] == "Feil":
-		d["stats"][2] = int(d["stats"][2]) + 2
+		for _step in 2:
+			d["stats"][2] = int(d["stats"][2]) + 1
+			shown[2] = int(shown[2]) + 1
+			boosted["TAL"] = int(boosted.get("TAL", 0)) + 1
+			_show_promotion_result(d, route, shown, move_shown, boosted)
+			_play_sfx(str(SFX["stat_boost"]))
+			if not _headless():
+				await get_tree().create_timer(0.28).timeout
 	if d["name"] in ["Bryon", "Rossven"]:
-		d["stats"][0] = int(d["stats"][0]) + 3
+		for _step in 3:
+			d["stats"][0] = int(d["stats"][0]) + 1
+			shown[0] = int(shown[0]) + 1
+			boosted["HP"] = int(boosted.get("HP", 0)) + 1
+			_show_promotion_result(d, route, shown, move_shown, boosted)
+			_play_sfx(str(SFX["stat_boost"]))
+			if not _headless():
+				await get_tree().create_timer(0.28).timeout
+	_show_promotion_result(d, route, shown, move_shown, boosted)
 	_log("%s promoted to %s." % [d["name"], route["name"]])
 	promote_route = ""
 	promote_confirm = false
 	school_pick = cid
-	_draw_school_panel()
 	_save_game()
-	_show_promotion_result(d, route, gained)
+	if consume_popup_continue:
+		consume_popup_continue.disabled = false
+	consume_awaiting = true
+	if _headless():
+		_dismiss_consume_popup()
+	else:
+		while consume_awaiting:
+			await get_tree().process_frame
+	promote_busy = false
+	_draw_school_panel()
 
 
 func _promote(cid: String) -> void:
@@ -5713,6 +5952,7 @@ func _show_chapter_intro() -> void:
 		shop_center.visible = false
 	if wallet_panel:
 		wallet_panel.visible = false
+	_hide_option_menu()
 	if ui_root:
 		ui_root.offset_right = -12
 	chapter_banner_title.text = "Chapter %d" % chapter
@@ -5802,10 +6042,15 @@ func _spell_window(spell_id: String) -> PanelContainer:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 4)
 	frame.add_child(box)
-	for line in Catalog.spell_stat_lines(spell_id):
+	var spell_lines := Catalog.spell_stat_lines(spell_id)
+	for line_i in spell_lines.size():
 		var label := Label.new()
-		label.text = str(line)
+		label.text = str(spell_lines[line_i])
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		if line_i == 0:
+			label.add_theme_font_size_override("font_size", 22)
+			label.add_theme_color_override("font_color", Color(1.0, 0.9, 0.42))
+			_apply_ui_font(label, UI_FONT_BOLD)
 		box.add_child(label)
 	var description := str(Catalog.spells[spell_id].get("description", ""))
 	if description != "":
@@ -5975,22 +6220,31 @@ func _dismiss_consume_popup() -> void:
 		_draw_school_panel()
 
 
-func _show_promotion_result(data: Dictionary, route: Dictionary, gained: PackedStringArray) -> void:
+func _show_promotion_result(data: Dictionary, route: Dictionary, stats: Array, move_value: int, boosted: Dictionary) -> void:
 	if consume_popup == null:
 		return
 	_clear_rest_detail()
 	_hide_item_prompt()
-	consume_popup_label.text = "%s promoted to %s.\n%s" % [str(data["name"]), str(route["name"]), "\n".join(gained)]
+	var lines: PackedStringArray = ["%s promoted to %s." % [str(data["name"]), str(route["name"])]]
+	for i in STAT_ABBR.size():
+		var line := "%s %d" % [STAT_ABBR[i], int(stats[i])]
+		var gained := int(boosted.get(STAT_ABBR[i], 0))
+		if gained > 0:
+			line += "    +%d" % gained
+		lines.append(line)
+	var move_line := "MOVE %d" % move_value
+	if int(boosted.get("MOVE", 0)) > 0:
+		move_line += "    +%d" % int(boosted.get("MOVE", 0))
+	lines.append(move_line)
+	consume_popup_label.text = "\n".join(lines)
 	consume_popup.set_anchors_preset(PRESET_CENTER)
 	consume_popup.offset_left = -240
 	consume_popup.offset_top = -250
 	consume_popup.offset_right = 240
-	consume_popup.offset_bottom = 90
+	consume_popup.offset_bottom = 160
 	consume_popup_dim.visible = true
 	consume_popup.visible = true
 	consume_popup.move_to_front()
-	consume_awaiting = true
-	_play_sfx(str(SFX["stat_boost"]))
 
 
 func _build_restart_confirm() -> void:
@@ -6085,4 +6339,185 @@ func _confirm_restart_level() -> void:
 	battle = {"deploy": deploy}
 	_setup_battle()
 	_capture_fight_snapshot()
+
+
+func _ensure_audio_buses() -> void:
+	if AudioServer.get_bus_index("Music") == -1:
+		AudioServer.add_bus()
+		var music_idx := AudioServer.bus_count - 1
+		AudioServer.set_bus_name(music_idx, "Music")
+		AudioServer.set_bus_send(music_idx, "Master")
+	if AudioServer.get_bus_index("SFX") == -1:
+		AudioServer.add_bus()
+		var sfx_idx := AudioServer.bus_count - 1
+		AudioServer.set_bus_name(sfx_idx, "SFX")
+		AudioServer.set_bus_send(sfx_idx, "Master")
+
+
+func _load_settings() -> void:
+	if not FileAccess.file_exists(SETTINGS_PATH):
+		return
+	var file := FileAccess.open(SETTINGS_PATH, FileAccess.READ)
+	if file == null:
+		return
+	var parsed: Variant = JSON.parse_string(file.get_as_text())
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return
+	var data: Dictionary = parsed
+	volume_master = clampi(int(data.get("master", 100)), 0, 100)
+	volume_music = clampi(int(data.get("music", 100)), 0, 100)
+	volume_sfx = clampi(int(data.get("sfx", 100)), 0, 100)
+
+
+func _save_settings() -> void:
+	var file := FileAccess.open(SETTINGS_PATH, FileAccess.WRITE)
+	if file:
+		file.store_string(JSON.stringify({
+			"master": volume_master,
+			"music": volume_music,
+			"sfx": volume_sfx,
+		}))
+
+
+func _apply_volumes() -> void:
+	_set_bus_volume("Master", volume_master)
+	_set_bus_volume("Music", volume_music)
+	_set_bus_volume("SFX", volume_sfx)
+
+
+func _set_bus_volume(bus_name: String, value: int) -> void:
+	var idx := AudioServer.get_bus_index(bus_name)
+	if idx < 0:
+		return
+	var linear := clampf(float(value) / 100.0, 0.0, 1.0)
+	AudioServer.set_bus_mute(idx, linear <= 0.0)
+	if linear > 0.0:
+		AudioServer.set_bus_volume_db(idx, linear_to_db(linear))
+
+
+func _build_option_menu() -> void:
+	option_panel = PanelContainer.new()
+	option_panel.visible = false
+	option_panel.set_anchors_preset(PRESET_TOP_RIGHT)
+	option_panel.offset_left = -228
+	option_panel.offset_top = 118
+	option_panel.offset_right = -14
+	option_panel.offset_bottom = 430
+	option_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	option_panel.z_index = 12
+	option_panel.add_theme_stylebox_override("panel", _frame_style(Color(0.12, 0.13, 0.18, 0.97), Color(0.78, 0.8, 0.86)))
+	add_child(option_panel)
+	option_stack = VBoxContainer.new()
+	option_stack.add_theme_constant_override("separation", 8)
+	option_panel.add_child(option_stack)
+	var title := Label.new()
+	title.text = "Options"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 18)
+	_apply_ui_font(title, UI_FONT_BOLD)
+	option_stack.add_child(title)
+	var save_btn := Button.new()
+	save_btn.text = "Save"
+	save_btn.pressed.connect(_option_save)
+	option_stack.add_child(save_btn)
+	var load_btn := Button.new()
+	load_btn.text = "Load"
+	load_btn.pressed.connect(_option_load)
+	option_stack.add_child(load_btn)
+	var volume_btn := Button.new()
+	volume_btn.text = "Volume"
+	volume_btn.pressed.connect(_toggle_volume_box)
+	option_stack.add_child(volume_btn)
+	volume_box = VBoxContainer.new()
+	volume_box.visible = false
+	volume_box.add_theme_constant_override("separation", 2)
+	option_stack.add_child(volume_box)
+	_add_volume_slider("Master", "master")
+	_add_volume_slider("Music", "music")
+	_add_volume_slider("Sound effects", "sfx")
+
+
+func _add_volume_slider(label_text: String, key: String) -> void:
+	var label := Label.new()
+	label.text = label_text
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	volume_box.add_child(label)
+	var slider := HSlider.new()
+	slider.min_value = 0
+	slider.max_value = 100
+	slider.step = 1
+	slider.custom_minimum_size = Vector2(180, 14)
+	match key:
+		"master":
+			slider.value = volume_master
+		"music":
+			slider.value = volume_music
+		_:
+			slider.value = volume_sfx
+	slider.value_changed.connect(_on_volume_changed.bind(key))
+	volume_box.add_child(slider)
+
+
+func _on_volume_changed(value: float, key: String) -> void:
+	var amount := clampi(int(round(value)), 0, 100)
+	match key:
+		"master":
+			volume_master = amount
+		"music":
+			volume_music = amount
+		_:
+			volume_sfx = amount
+	_apply_volumes()
+	_save_settings()
+
+
+func _toggle_volume_box() -> void:
+	if volume_box:
+		volume_box.visible = not volume_box.visible
+	_refresh_option_menu()
+
+
+func _option_save() -> void:
+	_save_game()
+	_log("Game saved.")
+
+
+func _option_load() -> void:
+	_load_game()
+
+
+func _refresh_option_menu() -> void:
+	if option_panel == null:
+		return
+	var show := mode in ["rest", "party", "inventory", "school", "elixir", "shop", "recruit", "deploy", "battle"]
+	option_panel.visible = show
+	var tall := volume_box != null and volume_box.visible
+	option_panel.set_anchors_preset(PRESET_TOP_RIGHT)
+	option_panel.offset_left = -228
+	option_panel.offset_right = -14
+	if show and mode in ["deploy", "battle"]:
+		# Right side, under the title and clear of the map. The unit card starts below this panel.
+		option_panel.offset_top = 42
+		option_panel.offset_bottom = 300 if tall else 200
+		call_deferred("_fit_battle_option_panel")
+	else:
+		option_panel.offset_top = 118
+		option_panel.offset_bottom = 500 if tall else 300
+	if mode in ["deploy", "battle"]:
+		_place_side_box()
+
+
+func _fit_battle_option_panel() -> void:
+	if option_panel == null or not option_panel.visible or mode not in ["deploy", "battle"]:
+		return
+	var height := option_panel.get_combined_minimum_size().y
+	option_panel.offset_bottom = option_panel.offset_top + maxf(height, 120.0)
+	_place_side_box()
+
+
+func _hide_option_menu() -> void:
+	if option_panel:
+		option_panel.visible = false
+	if volume_box:
+		volume_box.visible = false
 
