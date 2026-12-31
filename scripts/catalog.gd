@@ -35,7 +35,6 @@ func _build_weapons() -> void:
 		"adventurer_axe": {"name": "Adventurer axe", "kind": "axe", "grade": "Adventurer", "power": 6, "hit": 65, "min_range": 1, "max_range": 1, "crit": 0, "magic": false},
 		"squire_spellbook": {"name": "Squire spellbook", "kind": "spellbook", "grade": "Squire", "power": 1, "hit": 70, "min_range": 1, "max_range": 2, "crit": 0, "magic": true},
 		"adventurer_shop_spellbook": {"name": "Adventurer spellbook", "kind": "spellbook", "grade": "Adventurer", "power": 1, "hit": 75, "min_range": 1, "max_range": 2, "crit": 0, "magic": true},
-		"magic_spear": {"name": "Magic spear", "kind": "spear", "grade": "Squire", "power": 1, "hit": 70, "min_range": 1, "max_range": 2, "crit": 0, "magic": true},
 		"adventurer_spellbook": {"name": "Fading echo", "kind": "spellbook", "grade": "Adventurer", "power": 1, "hit": 65, "min_range": 1, "max_range": 2, "crit": 0, "magic": true, "fading_echo": true},
 		"adventurer_dagger": {"name": "Adventurer dagger", "kind": "dagger", "grade": "Adventurer", "power": 2, "hit": 70, "min_range": 1, "max_range": 1, "crit": 0, "magic": false, "bleed": true},
 		"squire_dagger": {"name": "Squire dagger", "kind": "dagger", "grade": "Squire", "power": 1, "hit": 70, "min_range": 1, "max_range": 1, "crit": 0, "magic": false, "bleed": true},
@@ -79,7 +78,7 @@ func _build_spells() -> void:
 	# Basic school powers other than Blind and Cauldron are unset. Stub power 3 / hit 70 is labeled in combat.
 	spells = {
 		"heal": {"name": "Heal", "kind": "heal", "range": 1, "power": 0, "hit": 100, "description": "Restore HP to an ally or self. Heal amount follows INT."},
-		"magic_spear": {"name": "Magic spear", "kind": "magic", "school": "", "range": 2, "power": 1, "hit": 70, "description": "Resa's unspecialized magic attack before she chooses a school."},
+		"magic_spear": {"name": "Magic spear", "kind": "magic", "school": "", "range": 2, "power": 1, "hit": 70, "description": "Sorcerer inborn magic attack. Power 1, hit 70, range 2."},
 		"water_splash": {"name": "Water Splash", "kind": "magic", "school": "Water", "range": 2, "power": 3, "hit": 70, "stub": true, "description": "Water school attack."},
 		"flicker": {"name": "Flicker", "kind": "magic", "school": "Fire", "range": 2, "power": 3, "hit": 70, "stub": true, "description": "Fire school attack."},
 		"gentle_gale": {"name": "Gentle Gale", "kind": "magic", "school": "Wind", "range": 2, "power": 3, "hit": 70, "stub": true, "description": "Wind school attack."},
@@ -123,8 +122,8 @@ func character_template(id: String) -> Dictionary:
 			"id": "resa", "name": "Resa", "class": "sorcerer", "level": 1,
 			"stats": [17, 1, 5, 4, 6, 1, 5, 4],
 			"growth": [75, 15, 85, 50, 90, 35, 65, 80],
-			"move": 4, "weapon": "magic_spear", "gear": ["squire_robe", "", ""],
-			"known_spells": ["heal"], "school": "",
+			"move": 4, "weapon": "squire_spellbook", "gear": ["squire_robe", "", ""],
+			"known_spells": ["heal", "magic_spear"], "school": "",
 		},
 		"hectarra": {
 			"id": "hectarra", "name": "Hectarra", "class": "tank", "level": 1,
@@ -153,7 +152,7 @@ func character_template(id: String) -> Dictionary:
 			"growth": [75, 20, 60, 70, 60, 40, 50, 60],
 			"move": 4, "weapon": "squire_spellbook",
 			"gear": ["special_squire_robe", "special_squire_sash", "special_squire_brooch"],
-			"known_spells": ["heal", "cauldron"], "school": "Dark",
+			"known_spells": ["heal", "magic_spear", "cauldron"], "school": "Dark",
 		},
 		"loreina": {
 			"id": "loreina", "name": "Loreina", "class": "rogue", "level": 2,
@@ -185,7 +184,7 @@ func character_template(id: String) -> Dictionary:
 			"growth": [80, 20, 60, 60, 60, 50, 55, 85],
 			"move": 4, "weapon": "squire_spellbook",
 			"gear": ["squire_robe", "squire_sash", "squire_brooch"],
-			"known_spells": ["heal", "flicker"], "school": "Fire",
+			"known_spells": ["heal", "magic_spear", "flicker"], "school": "Fire",
 		},
 	}
 	var data: Dictionary = all[id].duplicate(true)
@@ -518,8 +517,6 @@ func weapon_classes(weapon_id: String) -> Array:
 			return ["rogue"]
 		"spellbook":
 			return ["sorcerer"]
-		"spear":
-			return ["sorcerer"]
 		_:
 			return []
 
@@ -776,10 +773,26 @@ func gear_stat_lines(piece_id: String) -> PackedStringArray:
 
 
 func is_managed_spell(spell_id: String) -> bool:
-	return spells.has(spell_id) and spell_id != "magic_spear"
+	return spells.has(spell_id) and spell_id != "aimed_shot"
+
+
+func _ensure_sorcerer_inborn(data: Dictionary) -> void:
+	if str(data.get("class", "")) != "sorcerer":
+		return
+	if str(data.get("side", "player")) == "enemy":
+		return
+	if str(data.get("weapon", "")) == "magic_spear" or str(data.get("weapon", "")) == "":
+		data["weapon"] = "squire_spellbook"
+	if not data.has("known_spells") or typeof(data["known_spells"]) != TYPE_ARRAY:
+		data["known_spells"] = []
+	if "heal" not in data["known_spells"]:
+		data["known_spells"].append("heal")
+	if "magic_spear" not in data["known_spells"]:
+		data["known_spells"].append("magic_spear")
 
 
 func ensure_spell_loadout(data: Dictionary) -> void:
+	_ensure_sorcerer_inborn(data)
 	if not data.has("known_spells") or typeof(data["known_spells"]) != TYPE_ARRAY:
 		data["known_spells"] = []
 	var cleaned_known: Array = []

@@ -13,6 +13,7 @@ var hover: Vector2i = Vector2i(-1, -1)
 var tile_size: int = 36
 var origin: Vector2 = Vector2(8, 8)
 var slot_marks: Dictionary = {}
+var unit_draw: Dictionary = {}
 var map_font: Font
 const MAP_FONT_PATH := "res://fonts/Cinzel-SemiBold.ttf"
 
@@ -99,17 +100,17 @@ func _draw() -> void:
 	for unit in units:
 		if not unit.get("alive", true):
 			continue
-		var p: Vector2i = unit["pos"]
-		var center := origin + Vector2(p.x * tile_size + tile_size * 0.5, p.y * tile_size + tile_size * 0.5)
+		var tile_pos := _unit_tile_pos(unit)
+		var center := origin + Vector2(tile_pos.x * tile_size + tile_size * 0.5, tile_pos.y * tile_size + tile_size * 0.5)
 		var spent: bool = unit["side"] == "player" and (unit.get("acted", false) or unit.get("moved", false))
 		var col := Color(0.35, 0.7, 1.0) if unit["side"] == "player" else Color(0.9, 0.35, 0.3)
 		if unit.get("boss", false):
 			col = Color(0.85, 0.2, 0.55)
-			var frame := Rect2(origin + Vector2(p.x * tile_size, p.y * tile_size), Vector2(tile_size - 1, tile_size - 1))
+			var frame := Rect2(origin + Vector2(tile_pos.x * tile_size, tile_pos.y * tile_size), Vector2(tile_size - 1, tile_size - 1))
 			draw_rect(frame, Color(0.95, 0.78, 0.18), false, 3.0)
 			draw_string(_map_font(), frame.position + Vector2(2, 11), "BOSS", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(1.0, 0.86, 0.28))
 		if spent:
-			var tile_rect := Rect2(origin + Vector2(p.x * tile_size, p.y * tile_size), Vector2(tile_size - 1, tile_size - 1))
+			var tile_rect := Rect2(origin + Vector2(tile_pos.x * tile_size, tile_pos.y * tile_size), Vector2(tile_size - 1, tile_size - 1))
 			draw_rect(tile_rect, Color(0.12, 0.13, 0.16, 0.45))
 			col = Color(0.48, 0.5, 0.54)
 		draw_circle(center, tile_size * 0.32, col)
@@ -121,8 +122,16 @@ func _draw() -> void:
 		draw_string(font, center + Vector2(-label_size.x * 0.5, 5), label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, label_col)
 		var hp_w := tile_size - 8
 		var ratio := float(unit["hp"]) / float(maxi(1, unit["max_hp"]))
-		draw_rect(Rect2(origin + Vector2(p.x * tile_size + 4, p.y * tile_size + tile_size - 7), Vector2(hp_w, 4)), Color(0.1, 0.1, 0.1))
-		draw_rect(Rect2(origin + Vector2(p.x * tile_size + 4, p.y * tile_size + tile_size - 7), Vector2(hp_w * ratio, 4)), Color(0.3, 0.85, 0.4))
+		draw_rect(Rect2(origin + Vector2(tile_pos.x * tile_size + 4, tile_pos.y * tile_size + tile_size - 7), Vector2(hp_w, 4)), Color(0.1, 0.1, 0.1))
+		draw_rect(Rect2(origin + Vector2(tile_pos.x * tile_size + 4, tile_pos.y * tile_size + tile_size - 7), Vector2(hp_w * ratio, 4)), Color(0.3, 0.85, 0.4))
+
+
+func _unit_tile_pos(unit: Dictionary) -> Vector2:
+	var uid := str(unit.get("id", ""))
+	if uid != "" and unit_draw.has(uid):
+		return unit_draw[uid]
+	var p: Vector2i = unit["pos"]
+	return Vector2(p.x, p.y)
 
 
 func _map_font() -> Font:
