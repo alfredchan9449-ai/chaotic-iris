@@ -25,6 +25,34 @@ const INS_FACTOR := 0.8
 const HIGH_HIT_BONUS := 5
 
 
+func hp_ratio(unit: Dictionary) -> float:
+	var max_hp := maxi(1, int(unit.get("max_hp", 1)))
+	return float(unit.get("hp", 0)) / float(max_hp)
+
+
+func berserk_bonus(unit: Dictionary) -> Dictionary:
+	var bonus := {"str": 0, "agi": 0, "def": 0, "wil": 0, "avoid": 0}
+	if str(unit.get("promoted", "")) != "juggernaut":
+		return bonus
+	var ratio := hp_ratio(unit)
+	if ratio >= 1.0:
+		bonus["str"] = 2
+	elif ratio >= 0.7:
+		bonus["str"] = 1
+		bonus["agi"] = 1
+	elif ratio >= 0.5:
+		bonus["agi"] = 1
+		bonus["avoid"] = 5
+	elif ratio >= 0.3:
+		bonus["def"] = 2
+		bonus["wil"] = 2
+	return bonus
+
+
+func stat_of(unit: Dictionary, key: String) -> int:
+	return int(unit.get(key, 0)) + int(berserk_bonus(unit).get(key, 0))
+
+
 func raw_hit_rate(attacker: Dictionary, weapon_hit: int) -> int:
 	# Weapon hit + TAL + locked hit bonuses. Not capped at 100, so avoid can still pull it down.
 	return maxi(0, weapon_hit + int(attacker["tal"]) + Catalog.hit_bonus(attacker))
@@ -40,10 +68,15 @@ func hit_chance(attacker: Dictionary, defender: Dictionary, weapon_hit: int) -> 
 	return hit
 
 
-func crit_chance(attacker: Dictionary) -> int:
+func crit_chance(attacker: Dictionary, spell: Dictionary = {}) -> int:
 	# Crit uses INS. Hit and avoid do not. INS contributes at factor 0.8.
 	var ins_part := int(round(float(attacker["ins"]) * INS_FACTOR))
-	return clampi(ins_part + Catalog.crit_bonus(attacker), 0, 100)
+	var chance := ins_part + Catalog.crit_bonus(attacker)
+	if str(attacker.get("promoted", "")) == "spellbow":
+		chance += (int(attacker["int"]) + int(attacker["tal"])) * 2
+	if not spell.is_empty():
+		chance += int(spell.get("crit_bonus", 0))
+	return clampi(chance, 0, 100)
 
 
 func is_sorcerer_normal_attack(attacker: Dictionary, spell: Dictionary = {}) -> bool:
@@ -51,6 +84,8 @@ func is_sorcerer_normal_attack(attacker: Dictionary, spell: Dictionary = {}) -> 
 
 
 func uses_magic_stats(attacker: Dictionary, spell: Dictionary = {}) -> bool:
+	if not spell.is_empty() and bool(spell.get("pure_magic", false)):
+		return true
 	if not spell.is_empty():
 		return spell.get("kind", "") == "magic"
 	if is_sorcerer_normal_attack(attacker, spell):
@@ -59,9 +94,22 @@ func uses_magic_stats(attacker: Dictionary, spell: Dictionary = {}) -> bool:
 	return weapon.get("magic", false) or attacker["class"] == "magic_tank"
 
 
+func is_magic_shot(attacker: Dictionary, spell: Dictionary = {}) -> bool:
+	if str(attacker.get("promoted", "")) != "spellbow":
+		return false
+	if not spell.is_empty() and bool(spell.get("pure_magic", false)):
+		return false
+	if not spell.is_empty() and str(spell.get("kind", "")) == "magic":
+		return false
+	var weapon: Dictionary = Catalog.weapon_of(attacker)
+	return str(weapon.get("kind", "")) in ["bow", "longbow", "crossbow"] or bool(spell.get("arrow", false))
+
+
 func is_magic_attack(attacker: Dictionary, spell: Dictionary = {}) -> bool:
 	if is_sorcerer_normal_attack(attacker, spell):
 		return false
+	if is_magic_shot(attacker, spell):
+		return true
 	return uses_magic_stats(attacker, spell)
 
 
@@ -69,8 +117,10 @@ func skill_uses_weapon(spell: Dictionary) -> bool:
 	return not spell.is_empty() and bool(spell.get("use_weapon_range", false) or spell.get("kind", "") == "physical")
 
 
-func defense_value(defender: Dictionary, magic: bool) -> int:
-	var defense := int(defender["wil"] if magic else defender["def"])
+func defense_value(defender: Dictionary, magic: bool, spell: Dictionary = {}) -> int:
+	var defense := stat_of(defender, "wil" if magic else "def")
+	if magic and not spell.is_empty() and float(spell.get("wil_ignore", 0.0)) > 0.0:
+		defense = int(round(float(defense) * (1.0 - float(spell["wil_ignore"]))))
 	if defender["class"] == "tank":
 		var promotions := 1 + int(defender.get("promotions", 0))
 		if magic:
@@ -114,6 +164,18 @@ func other_attack_bonus(attacker: Dictionary, defender: Dictionary, opts: Dictio
 		bonus += 2
 	if attacker.get("promoted", "") == "hussar" and not retaliate:
 		bonus += 1
+	if attacker.get("promoted", "") == "juggler" and int(opts.get("range", 0)) == 2:
+		bonus += 2
+	if str(attacker.get("promoted", "")) == "warden":
+		bonus += int(attacker.get("warden_energy", 0))
+	if str(attacker.get("promoted", "")) == "longbowman":
+		bonus += int(round(float(attacker["tal"]) * 0.5))
+	if not spell.is_empty() and str(spell.get("name", "")) == "Longshot":
+		var dist := int(opts.get("range", 0))
+		if dist == 2:
+			bonus += 2
+		elif dist >= 3:
+			bonus += 3
 	return bonus
 
 
@@ -163,9 +225,19 @@ func skill_hit_src(unit: Dictionary, spell: Dictionary) -> int:
 
 func raw_attack(unit: Dictionary, spell: Dictionary = {}) -> int:
 	# Own attack before any target defense or damage-received reduction.
+	if is_magic_shot(unit, spell):
+		var power := skill_power(unit, spell)
+		var phys := int(round(float(int(unit["str"]) + power + essence_attack_bonus(unit, false)) * 0.3))
+		var mag := int(round(float(int(unit["int"]) + power + essence_attack_bonus(unit, true)) * 0.7))
+		var mixed := phys + mag
+		if str(unit.get("promoted", "")) == "longbowman":
+			mixed += int(round(float(unit["tal"]) * 0.5))
+		return maxi(0, mixed)
 	var magic := uses_magic_stats(unit, spell)
-	var offense := int(unit["int"] if magic else unit["str"])
+	var offense := stat_of(unit, "int" if magic else "str")
 	var attack := offense + skill_power(unit, spell) + essence_attack_bonus(unit, magic)
+	if str(unit.get("promoted", "")) == "warden":
+		attack += int(unit.get("warden_energy", 0))
 	var weapon: Dictionary = Catalog.weapon_of(unit)
 	if unit.get("promoted", "") == "sentinel" and weapon["kind"] == "mace":
 		attack += 2
@@ -174,9 +246,13 @@ func raw_attack(unit: Dictionary, spell: Dictionary = {}) -> int:
 			attack += 1
 	if unit.get("promoted", "") == "hussar":
 		attack += 1
+	if str(unit.get("promoted", "")) == "longbowman":
+		attack += int(round(float(unit["tal"]) * 0.5))
 	attack = maxi(0, attack)
 	if is_sorcerer_normal_attack(unit, spell):
 		attack /= 2
+	if str(unit.get("promoted", "")) == "crossbowman":
+		attack = int(round(float(attack) * 0.7))
 	return attack
 
 
@@ -185,27 +261,45 @@ func own_hit_rate(unit: Dictionary, spell: Dictionary = {}) -> int:
 
 
 func avoid_rate(unit: Dictionary) -> int:
-	return maxi(0, int(unit["agi"]) + Catalog.avoid_bonus(unit))
+	return maxi(0, stat_of(unit, "agi") + Catalog.avoid_bonus(unit) + int(berserk_bonus(unit).get("avoid", 0)))
 
 
 func calculated_attack(attacker: Dictionary, defender: Dictionary, opts: Dictionary = {}) -> int:
 	var spell: Dictionary = opts.get("spell", {})
+	if is_magic_shot(attacker, spell):
+		return _magic_shot_damage(attacker, defender, opts)
 	var magic := uses_magic_stats(attacker, spell)
 	var power := skill_power(attacker, spell)
-	var offense := int(attacker["int"] if magic else attacker["str"])
+	var offense := stat_of(attacker, "int" if magic else "str")
 	var gear := 0
 	var attack := offense + power + gear + essence_attack_bonus(attacker, magic)
 	attack += other_attack_bonus(attacker, defender, opts)
-	attack -= defense_value(defender, magic)
+	attack -= defense_value(defender, magic, spell)
 	attack -= damage_received_reduction(defender, opts)
 	attack = maxi(0, attack)
 	if is_sorcerer_normal_attack(attacker, spell):
 		attack /= 2
+	if str(attacker.get("promoted", "")) == "crossbowman" and not bool(opts.get("retaliate", false)):
+		attack = int(round(float(attack) * 0.7))
 	return attack
+
+
+func _magic_shot_damage(attacker: Dictionary, defender: Dictionary, opts: Dictionary) -> int:
+	var spell: Dictionary = opts.get("spell", {})
+	var power := skill_power(attacker, spell)
+	var bonus := other_attack_bonus(attacker, defender, opts)
+	var reduction := damage_received_reduction(defender, opts)
+	var phys_raw := stat_of(attacker, "str") + power + essence_attack_bonus(attacker, false) + bonus
+	var mag_raw := stat_of(attacker, "int") + power + essence_attack_bonus(attacker, true) + bonus
+	var phys := int(round(float(phys_raw) * 0.3)) - defense_value(defender, false, spell) - reduction
+	var mag := int(round(float(mag_raw) * 0.7)) - defense_value(defender, true, spell) - reduction
+	return maxi(0, phys) + maxi(0, mag)
 
 
 func heal_amount(healer: Dictionary) -> int:
 	var amount := int(healer["int"])
+	if Catalog.spell_level(healer, "heal") >= 2:
+		amount = int(round(float(amount) * 1.3))
 	if healer["name"] == "Resa":
 		amount = int(round(amount * 1.2))
 	if "mercy" in healer.get("essence_equipped", []):
@@ -216,8 +310,14 @@ func heal_amount(healer: Dictionary) -> int:
 func follow_up_possible(attacker: Dictionary, defender: Dictionary, opts: Dictionary = {}) -> bool:
 	var weapon: Dictionary = Catalog.weapon_of(attacker)
 	var spell: Dictionary = opts.get("spell", {})
+	if str(attacker.get("promoted", "")) == "longbowman":
+		return false
+	if not spell.is_empty() and bool(spell.get("no_follow", false)):
+		return false
 	if weapon.get("never_follow", false):
 		return false
+	if str(attacker.get("promoted", "")) == "crossbowman" and not bool(opts.get("retaliate", false)):
+		return int(attacker["tal"]) * 2 > 0
 	if weapon.get("always_follow", false):
 		return true
 	if not spell.is_empty() and bool(spell.get("follow_up", false)):
@@ -229,7 +329,7 @@ func follow_up_possible(attacker: Dictionary, defender: Dictionary, opts: Dictio
 	if attacker.get("double_follow", false):
 		return true
 	# Follow-up needs the attacker to be faster. Equal or lower AGI cannot follow up.
-	if int(attacker["agi"]) <= int(defender["agi"]):
+	if stat_of(attacker, "agi") <= stat_of(defender, "agi"):
 		return false
 	# STUB: notes lock a follow-up band, but not the chance. A faster initiator can still follow up.
 	return true
@@ -247,7 +347,7 @@ func forecast_side(attacker: Dictionary, defender: Dictionary, opts: Dictionary 
 		"attack": attack,
 		"attack_text": ("%d*" % attack) if follow else str(attack),
 		"hit": hit_chance(attacker, defender, hit_src),
-		"crit": crit_chance(attacker),
+		"crit": crit_chance(attacker, spell),
 		"follow_up": follow,
 		"magic": is_magic_attack(attacker, spell),
 	}
@@ -283,14 +383,97 @@ func preview(attacker: Dictionary, defender: Dictionary, spell: Dictionary = {})
 	}
 
 
+func follow_up_ratio(attacker: Dictionary) -> float:
+	if str(attacker.get("promoted", "")) == "assassin":
+		return 0.5
+	if str(attacker.get("promoted", "")) == "juggler":
+		return 0.4
+	return 0.3
+
+
+func follow_up_damage_amount(attacker: Dictionary, defender: Dictionary, dmg: int) -> int:
+	var fdmg := int(round(float(dmg) * follow_up_ratio(attacker)))
+	if "spark" in attacker.get("essence_equipped", []):
+		fdmg += 1
+	if attacker["name"] == "Loreina":
+		fdmg += 1
+		attacker["expose_hits"][defender["id"]] = int(attacker["expose_hits"].get(defender["id"], 0)) + 1
+	return fdmg
+
+
+func _crit_multiplier(attacker: Dictionary, spell: Dictionary) -> float:
+	if str(attacker.get("promoted", "")) == "spellbow":
+		return 1.3
+	return 2.0
+
+
 func resolve_attack(attacker: Dictionary, defender: Dictionary, opts: Dictionary = {}) -> Dictionary:
 	var spell: Dictionary = opts.get("spell", {})
 	var retaliate: bool = opts.get("retaliate", false)
-	var weapon: Dictionary = Catalog.weapon_of(attacker)
-	var preview_data := preview(attacker, defender, spell)
-	preview_data["damage"] = calculated_attack(attacker, defender, opts)
-	preview_data["follow_up"] = follow_up_possible(attacker, defender, opts)
-	var result := {
+	var shot_count := 1
+	if str(attacker.get("promoted", "")) == "crossbowman" and not retaliate:
+		shot_count = 2
+	var shots: Array = []
+	var combined := _empty_attack_result(attacker, defender)
+	for shot_i in shot_count:
+		if not defender.get("alive", true) or int(defender.get("hp", 0)) <= 0:
+			break
+		var shot := _resolve_one_shot(attacker, defender, opts)
+		shots.append(shot)
+		combined["hit"] = bool(combined["hit"]) or bool(shot.get("hit", false))
+		combined["dodge"] = bool(combined["dodge"]) or bool(shot.get("dodge", false))
+		combined["crit"] = bool(combined["crit"]) or bool(shot.get("crit", false))
+		combined["damage"] = int(combined["damage"]) + int(shot.get("damage", 0))
+		combined["follow_up"] = bool(combined["follow_up"]) or bool(shot.get("follow_up", false))
+		combined["follow_damage"] = int(combined["follow_damage"]) + int(shot.get("follow_damage", 0))
+		combined["healed"] = int(combined["healed"]) + int(shot.get("healed", 0))
+		combined["shield_absorbed"] = int(combined.get("shield_absorbed", 0)) + int(shot.get("shield_absorbed", 0))
+		if str(shot.get("shield_caster", "")) != "":
+			combined["shield_caster"] = str(shot.get("shield_caster", ""))
+		combined["nullified"] = bool(shot.get("nullified", false)) and int(combined["damage"]) <= 0
+		combined["hit_chance"] = int(shot.get("hit_chance", 0))
+		combined["crit_chance"] = int(shot.get("crit_chance", 0))
+		if shot_i == 0:
+			combined["hp_after_hit"] = int(shot.get("hp_after_hit", defender["hp"]))
+			combined["attacker_hp_after_hit"] = int(shot.get("attacker_hp_after_hit", attacker["hp"]))
+	combined["shots"] = shots
+	combined["hp_after"] = int(defender["hp"])
+	combined["killed"] = not defender.get("alive", true) or int(defender["hp"]) <= 0
+	combined["retreated"] = bool(defender.get("retreated", false))
+	if shots.is_empty():
+		return combined
+	if shots.size() == 1:
+		combined["summary"] = str(shots[0].get("summary", ""))
+		combined["log"] = str(shots[0].get("log", ""))
+		combined["dodge"] = bool(shots[0].get("dodge", false))
+		combined["hit"] = bool(shots[0].get("hit", false))
+		return combined
+	var bits: PackedStringArray = []
+	for shot in shots:
+		if bool(shot.get("dodge", false)):
+			bits.append("Dodge")
+		elif bool(shot.get("crit", false)):
+			bits.append("Crit. Damage %d" % int(shot.get("damage", 0)))
+		else:
+			bits.append("Damage %d" % int(shot.get("damage", 0)))
+		if bool(shot.get("follow_up", false)):
+			bits.append("Follow-up %d" % int(shot.get("follow_damage", 0)))
+	combined["summary"] = "%s attacked %s.\n%s\n%s HP %d" % [
+		attacker["name"], defender["name"], "\n".join(bits), defender["name"], defender["hp"]
+	]
+	combined["log"] = "%s hit %s. Multishot damage %d. %s HP %d." % [
+		attacker["name"], defender["name"], combined["damage"], defender["name"], defender["hp"]
+	]
+	if combined["killed"]:
+		if combined["retreated"]:
+			combined["log"] = combined["log"].trim_suffix(".") + ". %s has retreated." % defender["name"]
+		else:
+			combined["log"] = combined["log"].trim_suffix(".") + ". %s fell." % defender["name"]
+	return combined
+
+
+func _empty_attack_result(attacker: Dictionary, defender: Dictionary) -> Dictionary:
+	return {
 		"attacker": attacker["name"],
 		"defender": defender["name"],
 		"hit": false,
@@ -310,9 +493,24 @@ func resolve_attack(attacker: Dictionary, defender: Dictionary, opts: Dictionary
 		"summary": "",
 		"hit_chance": 0,
 		"crit_chance": 0,
+		"shots": [],
 	}
+
+
+func _resolve_one_shot(attacker: Dictionary, defender: Dictionary, opts: Dictionary = {}) -> Dictionary:
+	var spell: Dictionary = opts.get("spell", {})
+	var retaliate: bool = opts.get("retaliate", false)
+	var weapon: Dictionary = Catalog.weapon_of(attacker)
+	var preview_data := preview(attacker, defender, spell)
+	preview_data["hit"] = hit_chance(attacker, defender, skill_hit_src(attacker, spell))
+	preview_data["crit"] = crit_chance(attacker, spell)
+	preview_data["damage"] = calculated_attack(attacker, defender, opts)
+	preview_data["follow_up"] = follow_up_possible(attacker, defender, opts)
+	var result := _empty_attack_result(attacker, defender)
 	result["hit_chance"] = int(preview_data["hit"])
 	result["crit_chance"] = int(preview_data["crit"])
+	if str(attacker.get("promoted", "")) == "juggernaut" and hp_ratio(attacker) < 0.3:
+		opts["berserk_drain"] = true
 	var roll := randi() % 100
 	var shown_hit := int(preview_data["hit"])
 	var connected := shown_hit >= 100 or roll < shown_hit
@@ -343,7 +541,7 @@ func resolve_attack(attacker: Dictionary, defender: Dictionary, opts: Dictionary
 	var crit_roll := randi() % 100
 	if connected and crit_roll < int(preview_data["crit"]):
 		result["crit"] = true
-		dmg *= 2
+		dmg = int(round(float(dmg) * _crit_multiplier(attacker, spell)))
 		var mail_flat := 0
 		var mail_pieces := 0
 		for slot in defender["gear"]:
@@ -357,11 +555,34 @@ func resolve_attack(attacker: Dictionary, defender: Dictionary, opts: Dictionary
 		var absorbed := mini(int(defender["shield"]), dmg)
 		defender["shield"] = int(defender["shield"]) - absorbed
 		dmg -= absorbed
+		result["shield_absorbed"] = absorbed
+		result["shield_caster"] = str(defender.get("shield_caster", ""))
 	if defender.get("guard_next", false):
 		defender["guard_next"] = false
 	result["damage"] = dmg
 	result["nullified"] = dmg <= 0
+	var shelter := _shelter_guardian(defender, dmg, opts)
+	if not shelter.is_empty():
+		shelter["hp"] = int(shelter["hp"]) - dmg
+		shelter["shelter_used"] = true
+		result["sheltered"] = true
+		result["shelter_name"] = shelter["name"]
+		if int(shelter["hp"]) <= 0:
+			shelter["hp"] = 0
+			shelter["alive"] = false
+			if str(shelter.get("side", "")) == "player":
+				shelter["retreated"] = true
+		result["hp_after_hit"] = int(defender["hp"])
+		result["attacker_hp_after_hit"] = int(attacker["hp"])
+		result["hp_after"] = int(defender["hp"])
+		result["summary"] = "%s attacked %s.\nShelter %s took %d.\n%s HP %d" % [
+			attacker["name"], defender["name"], shelter["name"], dmg, defender["name"], defender["hp"]
+		]
+		result["log"] = "%s hit %s. Shelter: %s took %d." % [attacker["name"], defender["name"], shelter["name"], dmg]
+		return result
 	defender["hp"] = int(defender["hp"]) - dmg
+	if str(defender.get("promoted", "")) == "warden" and is_magic_attack(attacker, spell) and dmg > 0:
+		defender["warden_energy"] = int(defender.get("warden_energy", 0)) + int(round(float(dmg) * 0.2))
 	if attacker["class"] == "magic_tank" and weapon["kind"] == "mace":
 		var drain := int(round(dmg * mace_drain_ratio(attacker)))
 		attacker["hp"] = mini(int(attacker["max_hp"]), int(attacker["hp"]) + drain)
@@ -369,11 +590,23 @@ func resolve_attack(attacker: Dictionary, defender: Dictionary, opts: Dictionary
 	if attacker["class"] == "jockey" and result["hit"]:
 		attacker["guard_next"] = true
 	if weapon.get("bleed", false) or (attacker["name"] == "Norton" and not spell.is_empty() and spell.get("school", "") == "Fire"):
-		defender["bleed"] = 2
+		defender["bleed"] = _debuff_turns(defender, 2)
+	if attacker.get("promoted", "") == "sentinel" and weapon["kind"] == "mace" and result["hit"]:
+		_apply_stat_drop(defender, 2, _debuff_turns(defender, 2))
 	if not spell.is_empty() and spell.get("drain", false):
 		attacker["hp"] = mini(int(attacker["max_hp"]), int(attacker["hp"]) + dmg)
 	if not spell.is_empty() and int(spell.get("move_down", 0)) > 0:
+		if not defender.has("base_move"):
+			defender["base_move"] = int(defender["move"])
 		defender["move"] = maxi(1, int(defender["move"]) - int(spell["move_down"]))
+		if int(spell.get("move_down_turns", 0)) > 0:
+			defender["move_down_turns"] = int(spell["move_down_turns"])
+	if str(attacker.get("promoted", "")) == "warden" and int(attacker.get("warden_energy", 0)) > 0:
+		attacker["warden_energy"] = 0
+	if bool(opts.get("berserk_drain", false)) and dmg > 0:
+		var restore := int(round(float(dmg) * 0.8))
+		attacker["hp"] = mini(int(attacker["max_hp"]), int(attacker["hp"]) + restore)
+		result["healed"] = int(result.get("healed", 0)) + restore
 	if "vengeance" in attacker.get("essence_equipped", []) and dmg > 0:
 		attacker["hp"] = mini(int(attacker["max_hp"]), int(attacker["hp"]) + int(round(dmg * 0.15)))
 	result["hp_after_hit"] = int(defender["hp"])
@@ -385,14 +618,12 @@ func resolve_attack(attacker: Dictionary, defender: Dictionary, opts: Dictionary
 		guaranteed = guaranteed or weapon.get("always_follow", false) or attacker.get("double_follow", false)
 		if retaliate:
 			guaranteed = weapon.get("follow_on_retaliate", false)
-		var follow_roll := guaranteed or ((not retaliate) and (randi() % 100) < 30)
+		var follow_chance := 30
+		if str(attacker.get("promoted", "")) == "crossbowman" and not retaliate:
+			follow_chance = int(attacker["tal"]) * 2
+		var follow_roll := guaranteed or ((not retaliate) and (randi() % 100) < follow_chance)
 		if follow_roll:
-			var fdmg := int(round(float(dmg) * 0.3))
-			if "spark" in attacker.get("essence_equipped", []):
-				fdmg += 1
-			if attacker["name"] == "Loreina":
-				fdmg += 1
-				attacker["expose_hits"][defender["id"]] = int(attacker["expose_hits"].get(defender["id"], 0)) + 1
+			var fdmg := follow_up_damage_amount(attacker, defender, dmg)
 			result["follow_up"] = true
 			result["follow_damage"] = fdmg
 			defender["hp"] = int(defender["hp"]) - fdmg
@@ -434,6 +665,56 @@ func resolve_attack(attacker: Dictionary, defender: Dictionary, opts: Dictionary
 		log_bits += ". %s fell" % defender["name"]
 	result["log"] = log_bits + "."
 	return result
+
+
+func _debuff_turns(unit: Dictionary, turns: int) -> int:
+	if str(unit.get("promoted", "")) == "purifier" or str(unit.get("type", "")) == "purifier":
+		return maxi(1, turns - 1)
+	return turns
+
+
+func _apply_stat_drop(unit: Dictionary, amount: int, turns: int) -> void:
+	if int(unit.get("stat_drop_turns", 0)) <= 0:
+		unit["str"] = int(unit["str"]) - amount
+		unit["wil"] = int(unit["wil"]) - amount
+	unit["stat_drop"] = amount
+	unit["stat_drop_turns"] = turns
+
+
+func tick_stat_drop(unit: Dictionary) -> void:
+	if int(unit.get("stat_drop_turns", 0)) <= 0:
+		return
+	unit["stat_drop_turns"] = int(unit["stat_drop_turns"]) - 1
+	if int(unit["stat_drop_turns"]) <= 0:
+		var amount := int(unit.get("stat_drop", 0))
+		unit["str"] = int(unit["str"]) + amount
+		unit["wil"] = int(unit["wil"]) + amount
+		unit["stat_drop"] = 0
+
+
+func tick_move_down(unit: Dictionary) -> void:
+	if int(unit.get("move_down_turns", 0)) <= 0:
+		return
+	unit["move_down_turns"] = int(unit["move_down_turns"]) - 1
+	if int(unit["move_down_turns"]) <= 0 and unit.has("base_move"):
+		unit["move"] = int(unit["base_move"])
+
+
+func _shelter_guardian(defender: Dictionary, dmg: int, opts: Dictionary) -> Dictionary:
+	if dmg <= 0 or int(defender.get("hp", 0)) - dmg > 0:
+		return {}
+	if str(defender.get("side", "")) != "player":
+		return {}
+	for other in opts.get("allies", []):
+		if str(other.get("promoted", "")) != "guardian":
+			continue
+		if bool(other.get("shelter_used", false)) or not other.get("alive", true):
+			continue
+		if str(other.get("id", "")) == str(defender.get("id", "")):
+			continue
+		if manhattan(other["pos"], defender["pos"]) == 1:
+			return other
+	return {}
 
 
 func apply_end_action_bleed(unit: Dictionary) -> String:
