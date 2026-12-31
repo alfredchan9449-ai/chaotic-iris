@@ -78,15 +78,15 @@ func _build_spells() -> void:
 	# Basic school powers other than Blind and Cauldron are unset. Stub power 3 / hit 70 is labeled in combat.
 	spells = {
 		"heal": {"name": "Heal", "kind": "heal", "range": 1, "power": 0, "hit": 100, "description": "Heal an ally or self. Amount follows INT."},
-		"magic_spear": {"name": "Magic spear", "kind": "magic", "school": "", "range": 2, "power": 1, "hit": 70, "description": "Power 1. Hit 70. Range 2."},
-		"water_splash": {"name": "Water Splash", "kind": "magic", "school": "Water", "range": 2, "power": 3, "hit": 70, "stub": true, "description": "Power 3. Hit 70. Range 2."},
-		"flicker": {"name": "Flicker", "kind": "magic", "school": "Fire", "range": 2, "power": 3, "hit": 70, "stub": true, "description": "Power 3. Hit 70. Range 2."},
-		"gentle_gale": {"name": "Gentle Gale", "kind": "magic", "school": "Wind", "range": 2, "power": 3, "hit": 70, "stub": true, "description": "Power 3. Hit 70. Range 2."},
-		"stone_spear": {"name": "Stone Spear", "kind": "magic", "school": "Earth", "range": 2, "power": 3, "hit": 70, "stub": true, "description": "Power 3. Hit 70. Range 2."},
-		"light_coat": {"name": "Light Coat", "kind": "shield", "school": "Light", "range": 1, "power": 6, "hit": 100, "cooldown": 1, "description": "Shield 6 HP. Ally or self."},
-		"blind": {"name": "Blind", "kind": "magic", "school": "Light", "range": 2, "power": 3, "hit": 85, "cooldown": 1, "description": "Power 3. Hit 85. Range 2."},
-		"cauldron": {"name": "Cauldron", "kind": "magic", "school": "Dark", "range": 2, "power": 5, "hit": 55, "cooldown": 1, "drain": true, "move_down": 1, "description": "Power 5. Hit 55. Drain HP. Enemy movement -1."},
-		"aimed_shot": {"name": "Aimed shot", "kind": "physical", "school": "", "range": 0, "power": 0, "hit": 0, "power_bonus": 3, "hit_bonus": 10, "cooldown": 2, "follow_up": true, "use_weapon_range": true, "description": "Power +3. Hit +10. Follow-up possible."},
+		"magic_spear": {"name": "Magic spear", "kind": "magic", "school": "", "range": 2, "power": 1, "hit": 70, "description": "Inborn magic attack."},
+		"water_splash": {"name": "Water Splash", "kind": "magic", "school": "Water", "range": 2, "power": 3, "hit": 70, "stub": true, "description": "Basic water school spell. Deals water damage to one enemy."},
+		"flicker": {"name": "Flicker", "kind": "magic", "school": "Fire", "range": 2, "power": 3, "hit": 70, "stub": true, "description": "Basic fire school spell. Deals fire damage to one enemy."},
+		"gentle_gale": {"name": "Gentle Gale", "kind": "magic", "school": "Wind", "range": 2, "power": 3, "hit": 70, "stub": true, "description": "Basic wind school spell. Deals wind damage to one enemy."},
+		"stone_spear": {"name": "Stone Spear", "kind": "magic", "school": "Earth", "range": 2, "power": 3, "hit": 70, "stub": true, "description": "Basic earth school spell. Deals earth damage to one enemy."},
+		"light_coat": {"name": "Light Coat", "kind": "shield", "school": "Light", "range": 2, "min_range": 1, "power": 6, "hit": 100, "cooldown": 1, "description": "Buff spell. Places a 6 HP shield on an ally or self. Cannot be cast on an enemy."},
+		"blind": {"name": "Blind", "kind": "magic", "school": "Light", "range": 2, "power": 3, "hit": 85, "cooldown": 1, "description": "Light damage spell. Hits one enemy."},
+		"cauldron": {"name": "Cauldron", "kind": "magic", "school": "Dark", "range": 2, "power": 5, "hit": 55, "cooldown": 1, "drain": true, "move_down": 1, "description": "Dark damage spell. The caster restores HP equal to the damage dealt, and the enemy's movement drops by 1. A miss still deals 70% damage."},
+		"aimed_shot": {"name": "Aimed shot", "kind": "physical", "school": "", "range": 0, "power": 0, "hit": 0, "power_bonus": 3, "hit_bonus": 10, "cooldown": 2, "follow_up": true, "use_weapon_range": true, "description": "Follow-up possible. Uses weapon range."},
 	}
 
 
@@ -870,7 +870,13 @@ func spell_stat_lines(spell_id: String) -> PackedStringArray:
 		lines.append("Hit %d" % int(spell.get("hit", 100)))
 	elif kind == "shield":
 		lines.append("Shield %d HP" % int(spell.get("power", 0)))
-		lines.append("Range %d" % int(spell.get("range", 1)))
+		var min_range := int(spell.get("min_range", 1))
+		var max_range := int(spell.get("range", 1))
+		if min_range != max_range:
+			lines.append("Range %d-%d" % [min_range, max_range])
+		else:
+			lines.append("Range %d" % max_range)
+		lines.append("Ally or self")
 	elif kind == "physical":
 		if spell.has("power_bonus"):
 			lines.append("Power %+d" % int(spell["power_bonus"]))
@@ -934,7 +940,13 @@ func _passive_skills(data: Dictionary) -> Array:
 		"tank":
 			out.append(_passive("resistance", "Resistance", "Lower of DEF or WIL +1. Extra +1 for each promotion."))
 		"magic_tank":
-			out.append(_passive("mace_drain", "Mace drain", "Mace hit is magic. Restore 50% of that damage as HP."))
+			var drain_level := 1 + int(data.get("promotions", 0))
+			var drain_pct := 20
+			if drain_level >= 3:
+				drain_pct = 30
+			elif drain_level == 2:
+				drain_pct = 25
+			out.append(_passive("mace_drain", "Mace drain", "Level %d. Mace hit is magic. Restore %d%% of that damage as HP." % [mini(drain_level, 3), drain_pct]))
 		"rogue":
 			out.append(_passive("dexterity", "Dexterity", "Crit +10. Avoid +10. Extra +5 for each promotion."))
 			out.append(_passive("backstab", "Backstab", "Hitting from behind deals +2 damage."))
@@ -1009,3 +1021,120 @@ func elixir_effect(item_id: String) -> String:
 
 func is_elixir_item(item_id: String) -> bool:
 	return elixir_effect(item_id) != ""
+
+
+func promotion_unlock_level(data: Dictionary) -> int:
+	if str(data.get("class", "")) == "sorcerer" and str(data.get("school", "")) == "Light":
+		return 10
+	return 6
+
+
+func promotion_routes(data: Dictionary) -> Array:
+	var class_id := str(data.get("class", ""))
+	match class_id:
+		"fighter":
+			return [
+				{"id": "swordsman", "name": "Swordsman", "boosts": [2, 2, 2, 2, 1, 2, 1, 1, 1], "uses": "sword"},
+				{"id": "axeman", "name": "Axeman", "boosts": [2, 2, 1, 1, 1, 2, 2, 2, 1], "uses": "axe"},
+				{"id": "lancer", "name": "Lancer", "boosts": [3, 2, 1, 1, 2, 2, 2, 1, 1], "uses": "lance"},
+			]
+		"sorcerer":
+			return [
+				{"id": "spell_caster_water", "name": "Spell caster (water)", "boosts": [1, 1, 2, 1, 2, 1, 1, 2, 1], "school": "Water", "need": ["water_splash"]},
+				{"id": "spell_caster_fire", "name": "Spell caster (fire)", "boosts": [1, 1, 2, 2, 2, 0, 1, 2, 1], "school": "Fire", "need": ["flicker"]},
+				{"id": "spell_caster_wind", "name": "Spell caster (wind)", "boosts": [0, 1, 2, 2, 2, 2, 1, 1, 1], "school": "Wind", "need": ["gentle_gale"]},
+				{"id": "spell_caster_earth", "name": "Spell caster (earth)", "boosts": [2, 0, 2, 1, 2, 2, 1, 1, 1], "school": "Earth", "need": ["stone_spear"]},
+				{"id": "priest", "name": "Priest (light)", "boosts": [1, 1, 2, 2, 1, 1, 2, 1, 1], "school": "Light", "need": ["light_coat", "blind", "heal"]},
+				{"id": "conjurer", "name": "Conjurer (dark)", "boosts": [1, 1, 2, 1, 3, 1, 1, 1, 1], "school": "Dark", "need": ["cauldron"]},
+			]
+		"archer":
+			return [
+				{"id": "longbowman", "name": "Longbowman", "boosts": [2, 2, 2, 2, 1, 1, 1, 2, 1], "uses": "longbow"},
+				{"id": "crossbowman", "name": "Crossbowman", "boosts": [2, 2, 1, 2, 1, 2, 1, 1, 1], "uses": "crossbow"},
+				{"id": "spellbow", "name": "Spellbow", "boosts": [2, 1, 2, 2, 2, 1, 2, 2, 1], "uses": "bow"},
+			]
+		"tank":
+			return [
+				{"id": "guardian", "name": "Guardian", "boosts": [3, 1, 1, 1, 1, 3, 2, 2, 1]},
+				{"id": "warden", "name": "Warden", "boosts": [3, 1, 1, 1, 1, 2, 3, 2, 1]},
+				{"id": "juggernaut", "name": "Juggernaut", "boosts": [6, 2, 1, 1, 1, 2, 2, 1, 1]},
+			]
+		"magic_tank":
+			return [
+				{"id": "sentinel", "name": "Sentinel", "boosts": [3, 1, 1, 1, 1, 1, 2, 2, 1], "uses": "mace"},
+				{"id": "purifier", "name": "Purifier", "boosts": [3, 0, 1, 1, 2, 1, 1, 2, 1], "uses": "mace"},
+			]
+		"rogue":
+			return [
+				{"id": "juggler", "name": "Juggler", "boosts": [2, 1, 2, 2, 0, 1, 1, 2, 1]},
+				{"id": "assassin", "name": "Assassin", "boosts": [2, 1, 2, 2, 0, 1, 1, 2, 1]},
+			]
+		"jockey":
+			return [
+				{"id": "knight", "name": "Knight", "boosts": [3, 2, 1, 1, 0, 2, 1, 1, 1], "uses": "lance"},
+				{"id": "hussar", "name": "Hussar", "boosts": [3, 2, 1, 2, 0, 2, 1, 1, 1], "uses": "sword"},
+			]
+		_:
+			return []
+
+
+func promotion_route_ready(data: Dictionary, route: Dictionary) -> bool:
+	if int(data.get("level", 1)) < promotion_unlock_level(data):
+		return false
+	if int(data.get("promotions", 0)) > 0:
+		return false
+	if route.has("school") and str(data.get("school", "")) != str(route["school"]):
+		return false
+	var known: Array = data.get("known_spells", [])
+	for spell_id in route.get("need", []):
+		if str(spell_id) not in known:
+			return false
+	return true
+
+
+func promotion_display_name(promoted: String) -> String:
+	match promoted:
+		"swordsman":
+			return "Swordsman"
+		"axeman":
+			return "Axeman"
+		"lancer":
+			return "Lancer"
+		"spell_caster_water":
+			return "Spell caster (water)"
+		"spell_caster_fire":
+			return "Spell caster (fire)"
+		"spell_caster_wind":
+			return "Spell caster (wind)"
+		"spell_caster_earth":
+			return "Spell caster (earth)"
+		"priest":
+			return "Priest"
+		"conjurer":
+			return "Conjurer"
+		"longbowman":
+			return "Longbowman"
+		"crossbowman":
+			return "Crossbowman"
+		"spellbow":
+			return "Spellbow"
+		"guardian":
+			return "Guardian"
+		"warden":
+			return "Warden"
+		"juggernaut":
+			return "Juggernaut"
+		"sentinel":
+			return "Sentinel"
+		"purifier":
+			return "Purifier"
+		"juggler":
+			return "Juggler"
+		"assassin":
+			return "Assassin"
+		"knight":
+			return "Knight"
+		"hussar":
+			return "Hussar"
+		_:
+			return promoted.capitalize()
