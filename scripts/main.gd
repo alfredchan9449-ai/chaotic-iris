@@ -70,7 +70,9 @@ const CHAPTER1_MUSIC := "res://audio/chapter-1.wav"
 var rest_music: AudioStreamPlayer
 const REST_MUSIC := "res://audio/rest.wav"
 var last_sfx := ""
+var last_sfx_volume_db := 0.0
 var sfx_plays: Array = []
+const CRIT_SFX_GAIN := 1.2
 const SFX := {
 	"sword": "res://audio/sword-hit.mp3",
 	"axe": "res://audio/axe-hit.wav",
@@ -87,6 +89,10 @@ const SFX := {
 	"level_up": "res://audio/level-up.mp3",
 	"flicker": "res://audio/flicker.wav",
 	"cauldron": "res://audio/cauldron.wav",
+	"generic_magic": "res://audio/generic-magic.wav",
+	"dodge": "res://audio/dodge.wav",
+	"arrow_ogg": "res://audio/arrow-attack.ogg",
+	"arrow_wav": "res://audio/arrow-attack.wav",
 }
 var board
 var hover_label: Label
@@ -262,11 +268,11 @@ func _stop_rest_music() -> void:
 		rest_music.stop()
 
 
-func _play_sfx(path: String) -> void:
-	_start_sfx(path)
+func _play_sfx(path: String, louder: bool = false) -> void:
+	_start_sfx(path, louder)
 
 
-func _start_sfx(path: String) -> AudioStreamPlayer:
+func _start_sfx(path: String, louder: bool = false) -> AudioStreamPlayer:
 	if path == "" or not ResourceLoader.exists(path):
 		return null
 	var stream = load(path)
@@ -274,8 +280,10 @@ func _start_sfx(path: String) -> AudioStreamPlayer:
 		return null
 	var player := AudioStreamPlayer.new()
 	player.stream = stream
+	player.volume_db = linear_to_db(CRIT_SFX_GAIN) if louder else 0.0
 	add_child(player)
 	last_sfx = path
+	last_sfx_volume_db = player.volume_db
 	sfx_plays.append(path)
 	player.finished.connect(player.queue_free)
 	player.play()
@@ -283,7 +291,7 @@ func _start_sfx(path: String) -> AudioStreamPlayer:
 
 
 func _play_sfx_until_finished(path: String) -> void:
-	var player := _start_sfx(path)
+	var player := _start_sfx(path, false)
 	var length := 0.0
 	if player and player.stream:
 		length = float(player.stream.get_length())
@@ -294,6 +302,13 @@ func _play_sfx_until_finished(path: String) -> void:
 		player.finished.connect(func() -> void: finished = true)
 	while not finished and float(Time.get_ticks_msec() - started) / 1000.0 < wait_s + 0.2:
 		await get_tree().process_frame
+
+
+func _arrow_sound_path() -> String:
+	var ogg := str(SFX["arrow_ogg"])
+	if ResourceLoader.exists(ogg) and load(ogg) != null:
+		return ogg
+	return str(SFX["arrow_wav"])
 
 
 func _spell_sound_path(spell: Dictionary) -> String:
@@ -309,28 +324,40 @@ func _spell_sound_path(spell: Dictionary) -> String:
 			return str(SFX["cauldron"])
 		"Magic spear":
 			return str(SFX["magic_spear"])
+		"Water Splash":
+			return str(SFX["water"])
 		_:
 			if str(spell.get("school", "")) == "Water":
 				return str(SFX["water"])
+			if str(spell.get("kind", "")) == "magic":
+				return str(SFX["generic_magic"])
 			return ""
 
 
 func _hit_sound_path(attacker: Dictionary, spell: Dictionary) -> String:
 	if not spell.is_empty() and str(spell.get("kind", "")) == "magic":
 		return _spell_sound_path(spell)
+	if not spell.is_empty() and str(spell.get("name", "")) == "Aimed shot":
+		return _arrow_sound_path()
 	var kind := str(Catalog.weapon_of(attacker).get("kind", ""))
+	if kind in ["bow", "longbow", "crossbow"]:
+		return _arrow_sound_path()
 	if SFX.has(kind):
 		return str(SFX[kind])
 	return ""
 
 
 func _play_hit_sound(attacker: Dictionary, spell: Dictionary, result: Dictionary) -> void:
+	if bool(result.get("dodge", false)):
+		_play_sfx(str(SFX["dodge"]))
+		return
+	var louder := bool(result.get("crit", false))
 	if not spell.is_empty() and str(spell.get("kind", "")) == "magic":
-		_play_sfx(_spell_sound_path(spell))
+		_play_sfx(_spell_sound_path(spell), louder)
 		return
 	if not result.get("hit", false):
 		return
-	_play_sfx(_hit_sound_path(attacker, spell))
+	_play_sfx(_hit_sound_path(attacker, spell), louder)
 
 
 func _build_ui() -> void:
