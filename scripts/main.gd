@@ -1190,6 +1190,7 @@ func _deploy_btn(text: String, cid: String, placed: bool, retreated: bool = fals
 		_gray_deploy_name(b)
 	if retreated:
 		b.disabled = true
+		_gray_retreated_name(b)
 	button_box.add_child(b)
 
 
@@ -1199,7 +1200,18 @@ func _gray_deploy_name(button: Button) -> void:
 	button.add_theme_color_override("font_hover_color", gray)
 	button.add_theme_color_override("font_pressed_color", gray)
 	button.add_theme_color_override("font_focus_color", gray)
+	button.add_theme_color_override("font_disabled_color", gray)
 	button.modulate = Color(0.78, 0.79, 0.82)
+
+
+func _gray_retreated_name(button: Button) -> void:
+	var gray := Color(0.38, 0.39, 0.42)
+	button.add_theme_color_override("font_color", gray)
+	button.add_theme_color_override("font_hover_color", gray)
+	button.add_theme_color_override("font_pressed_color", gray)
+	button.add_theme_color_override("font_focus_color", gray)
+	button.add_theme_color_override("font_disabled_color", gray)
+	button.modulate = Color(0.55, 0.56, 0.58)
 
 
 func _occupation_label(unit: Dictionary) -> String:
@@ -1561,8 +1573,11 @@ func _fill_map_card(unit: Dictionary, is_top: bool) -> void:
 	card.visible = true
 	name_label.text = str(unit.get("name", ""))
 	level_label.text = "Lv %d" % int(unit.get("level", 1))
+	var shown_hp := int(unit.get("hp", 0))
+	if bool(unit.get("retreated", false)):
+		shown_hp = 0
 	var values: Array = [
-		"%d/%d" % [int(unit.get("hp", 0)), int(unit.get("max_hp", 1))],
+		"%d/%d" % [shown_hp, int(unit.get("max_hp", 1))],
 		str(int(unit.get("str", 0))),
 		str(int(unit.get("tal", 0))),
 		str(int(unit.get("agi", 0))),
@@ -1734,9 +1749,16 @@ func _note_retreat(unit: Dictionary, result: Dictionary = {}) -> void:
 	var retreated := bool(result.get("retreated", false)) or bool(unit.get("retreated", false))
 	if not retreated:
 		return
+	unit["hp"] = 0
+	unit["alive"] = false
+	unit["retreated"] = true
 	if unit.has("cid") and roster.has(unit["cid"]):
 		roster[unit["cid"]]["retreated"] = true
 	_show_retreat_banner("%s has retreated" % str(unit.get("name", "")))
+	if selected_id == str(unit.get("id", "")):
+		_refresh_map_panel(unit)
+	else:
+		_refresh_map_panel({})
 
 
 func _show_retreat_banner(text: String) -> void:
@@ -3348,6 +3370,7 @@ func _sync_roster_unit(unit: Dictionary) -> void:
 	data["essence_equipped"] = unit.get("essence_equipped", [])
 	if bool(unit.get("retreated", false)) or (not unit.get("alive", true) and unit.get("side", "") == "player"):
 		data["retreated"] = true
+		unit["hp"] = 0
 
 
 func _sync_all_players() -> void:
@@ -4061,10 +4084,17 @@ func _draw_elixir_panel() -> void:
 		prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		rest_list.add_child(prompt)
 	else:
+		var choice_box := PanelContainer.new()
+		choice_box.custom_minimum_size = Vector2(360, 120)
+		choice_box.add_theme_stylebox_override("panel", _frame_style(Color(0.13, 0.14, 0.2, 0.98), Color(0.86, 0.88, 0.94)))
+		var choice_stack := VBoxContainer.new()
+		choice_stack.alignment = BoxContainer.ALIGNMENT_CENTER
+		choice_stack.add_theme_constant_override("separation", 10)
+		choice_box.add_child(choice_stack)
 		var ask := Label.new()
 		ask.text = "Choose one."
 		ask.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		rest_list.add_child(ask)
+		choice_stack.add_child(ask)
 		var choices := HBoxContainer.new()
 		choices.alignment = BoxContainer.ALIGNMENT_CENTER
 		choices.add_theme_constant_override("separation", 12)
@@ -4078,7 +4108,8 @@ func _draw_elixir_panel() -> void:
 		int_btn.custom_minimum_size = Vector2(120, 36)
 		int_btn.pressed.connect(_apply_elixir.bind(elixir_target, 4))
 		choices.add_child(int_btn)
-		rest_list.add_child(choices)
+		choice_stack.add_child(choices)
+		rest_list.add_child(choice_box)
 	var back := Button.new()
 	back.text = "Back"
 	back.custom_minimum_size = Vector2(160, 36)
@@ -4205,8 +4236,9 @@ func _show_rest_stats(cid: String) -> void:
 	var unit := Catalog.make_unit_from_character(data)
 	rest_detail.visible = true
 	rest_name_label.text = "%s  Lv %d" % [unit["name"], int(unit["level"])]
+	var shown_hp := 0 if _is_retreated(cid) else int(unit["hp"])
 	var values: Array = [
-		"%d/%d" % [int(unit["hp"]), int(unit["max_hp"])],
+		"%d/%d" % [shown_hp, int(unit["max_hp"])],
 		str(int(unit["str"])),
 		str(int(unit["tal"])),
 		str(int(unit["agi"])),
@@ -4308,9 +4340,6 @@ func _show_school_prompt(school: String) -> void:
 			rest_item_prompt_box.add_child(_prompt_line(role, true))
 		for line in Catalog.spell_stat_lines(spell_id):
 			rest_item_prompt_box.add_child(_prompt_line(str(line), true))
-		var description := str(Catalog.spells[spell_id].get("description", ""))
-		if description != "":
-			rest_item_prompt_box.add_child(_prompt_line(description, true))
 	rest_item_prompt.visible = true
 
 

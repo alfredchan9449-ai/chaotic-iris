@@ -83,7 +83,7 @@ func _build_spells() -> void:
 		"flicker": {"name": "Flicker", "kind": "magic", "school": "Fire", "range": 2, "power": 3, "hit": 70, "stub": true, "description": "Power 3. Hit 70. Range 2."},
 		"gentle_gale": {"name": "Gentle Gale", "kind": "magic", "school": "Wind", "range": 2, "power": 3, "hit": 70, "stub": true, "description": "Power 3. Hit 70. Range 2."},
 		"stone_spear": {"name": "Stone Spear", "kind": "magic", "school": "Earth", "range": 2, "power": 3, "hit": 70, "stub": true, "description": "Power 3. Hit 70. Range 2."},
-		"light_coat": {"name": "Light Coat", "kind": "shield", "school": "Light", "range": 1, "power": 6, "hit": 100, "cooldown": 1, "description": "Shield 6 HP for 2 turns. Ally or self. Unused shield becomes a 50% heal."},
+		"light_coat": {"name": "Light Coat", "kind": "shield", "school": "Light", "range": 1, "power": 6, "hit": 100, "cooldown": 1, "description": "Shield 6 HP. Ally or self."},
 		"blind": {"name": "Blind", "kind": "magic", "school": "Light", "range": 2, "power": 3, "hit": 85, "cooldown": 1, "description": "Power 3. Hit 85. Range 2."},
 		"cauldron": {"name": "Cauldron", "kind": "magic", "school": "Dark", "range": 2, "power": 5, "hit": 55, "cooldown": 1, "drain": true, "move_down": 1, "description": "Power 5. Hit 55. Drain HP. Enemy movement -1."},
 		"aimed_shot": {"name": "Aimed shot", "kind": "physical", "school": "", "range": 0, "power": 0, "hit": 0, "power_bonus": 3, "hit_bonus": 10, "cooldown": 2, "follow_up": true, "use_weapon_range": true, "description": "Power +3. Hit +10. Follow-up possible."},
@@ -373,6 +373,10 @@ func make_unit_from_character(data: Dictionary) -> Dictionary:
 	ensure_spell_loadout(unit)
 	_apply_inborn_and_gear(unit)
 	unit["hp"] = unit["max_hp"]
+	unit["retreated"] = bool(data.get("retreated", false))
+	if unit["retreated"]:
+		unit["hp"] = 0
+		unit["alive"] = false
 	return unit
 
 
