@@ -1775,7 +1775,7 @@ func _character_hover_text(unit: Dictionary) -> String:
 	]
 
 
-func _fill_map_card(unit: Dictionary, is_top: bool) -> void:
+func _fill_map_card(unit: Dictionary, is_top: bool, vs_enemy: Dictionary = {}) -> void:
 	var name_label: Label = map_top_name if is_top else map_bottom_name
 	var level_label: Label = map_top_level if is_top else map_bottom_level
 	var stats: Array = map_top_stats if is_top else map_bottom_stats
@@ -1819,17 +1819,32 @@ func _fill_map_card(unit: Dictionary, is_top: bool) -> void:
 	var attack_value := Combat.raw_attack(unit, spell)
 	var hit_value := Combat.own_hit_rate(unit, spell)
 	var crit_value := Combat.crit_chance(unit)
-	if mode == "battle" and awaiting in ["attack", "spell"] and selected_id != "" and unit.get("side", "") == "enemy":
+	var forecast_actor := {}
+	var forecast_target := {}
+	if mode == "battle" and awaiting in ["attack", "spell"] and selected_id != "":
 		var actor := _unit_by_id(selected_id)
 		if not actor.is_empty():
-			var actor_spell := _pending_skill(actor) if awaiting == "spell" else {}
-			var opts := _attack_opts(actor, unit, false, actor_spell)
-			var forecast := Combat.forecast_side(actor, unit, opts)
-			attack_value = int(forecast["attack"])
-			hit_value = int(forecast["hit"])
-			crit_value = int(forecast["crit"])
-			magic = bool(forecast.get("magic", magic))
-			attack_label = "Magic attack" if magic else "Attack"
+			if unit.get("side", "") == "enemy":
+				forecast_actor = actor
+				forecast_target = unit
+			elif (
+				str(unit.get("id", "")) == selected_id
+				and not vs_enemy.is_empty()
+				and vs_enemy.get("side", "") == "enemy"
+				and awaiting == "attack"
+				and Combat.is_sorcerer_normal_attack(actor)
+			):
+				forecast_actor = actor
+				forecast_target = vs_enemy
+	if not forecast_actor.is_empty() and not forecast_target.is_empty():
+		var actor_spell := _pending_skill(forecast_actor) if awaiting == "spell" else {}
+		var opts := _attack_opts(forecast_actor, forecast_target, false, actor_spell)
+		var forecast := Combat.forecast_side(forecast_actor, forecast_target, opts)
+		attack_value = int(forecast["attack"])
+		hit_value = int(forecast["hit"])
+		crit_value = int(forecast["crit"])
+		magic = bool(forecast.get("magic", magic))
+		attack_label = "Magic attack" if magic else "Attack"
 	combat_label.text = "%s %d    Hit %d%%    Crit %d%%    Avoid %d" % [
 		attack_label, attack_value, hit_value, crit_value, Combat.avoid_rate(unit)
 	]
@@ -1866,7 +1881,10 @@ func _refresh_map_panel(hovered: Dictionary) -> void:
 			top = hovered
 		elif not hovered.is_empty():
 			bottom = hovered
-	_fill_map_card(top, true)
+	var hover_enemy := {}
+	if not bottom.is_empty() and bottom.get("side", "") == "enemy":
+		hover_enemy = bottom
+	_fill_map_card(top, true, hover_enemy)
 	_fill_map_card(bottom, false)
 	var showing := not top.is_empty() or not bottom.is_empty()
 	if hover_label:
