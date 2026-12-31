@@ -1,7 +1,33 @@
 extends Control
 
 const STORY := {
-	"intro": "They called the crew the Open Ledger. The Chaotic Iris sat in the civic counting-house in Sprantence. The job failed. Their informant sold the route. Match 1 is the escape.",
+	"intro": """They called the crew the Shadows of Stanish, which was a joke until it wasn't. The crew was from Stanish.
+
+Karl did the close work: doors, locks, and anyone who stood in a doorway too long. Resa kept the quiet magic, the kind that made a lamp fail at the right second. If Hectarra came, the hall had someone who could hold it. If Feil came, the high windows had someone who could watch them. The one who stayed behind stayed behind for good. Every job needed the same rule. Take from the people who locked the grain, the coin, or the papers. Leave enough behind that the street could eat.
+
+That rule made them infamous. It also made them look good doing it. Cloaks that never quite got dusty. A weapon kept like a habit. People in the lower wards told the jobs as if they were songs.
+
+This job was supposed to be another song.
+
+The Chaotic Iris sat in the civic counting-house in Sprantence, in a safe Felio's government called unopenable. The group only knew it from the previous auction: its price was hideously high, and it is mythically said to contain magical power, but that has never been confirmed. The Chaotic Iris was small, bright, and ugly in the way expensive things are ugly when they are kept from everyone else. The crew was hired to take it. The pay was good. The reason was better: the Chaotic Iris had been bought with a tax the market stalls still felt in their bones.
+
+Their informant sold them a clean route. Side stair. Night clerk asleep. Safe room empty for twelve minutes.
+
+The stair was clean. The clerk was not asleep.
+
+Karl felt it first, the way a room feels wrong when too many people are holding their breath. Resa's light died on the landing. Somewhere above them a spear scraped stone. The vault door was already shut. Through the iron grille they saw the Chaotic Iris still sitting in its cradle, untouched, laughing at them in the only way a gem can laugh.
+
+"Sold," someone said, low and certain. The meaning did not need a second telling.
+
+Boots hit the north wing. A sword left its scabbard with a sound like a coin dropped on a counter. The counting-house captain did not shout. Captains who already know the ending rarely do.
+
+The Shadows of Stanish did what they always did when a song went sour. They ran.
+
+South, through the narrow cut between vault and hall. South, into the receiving floor where the public used to stand in line. The street was past that floor. So was the night. Between the crew and both of those things stood guards who had been paid to wait.
+
+The Chaotic Iris stayed in the safe.
+
+The fight for the door had only just started.""",
 	"ch1_choice": "Would you",
 	"announce_feil": "Feil joins. She stays in the dark and watches the high windows.",
 	"announce_hectarra": "Hectarra joins. The hall now has someone who can hold it and fight.",
@@ -71,6 +97,21 @@ const CHAPTER2_MUSIC := "res://audio/chapter-2.wav"
 const CHAPTER3_MUSIC := "res://audio/chapter-3.wav"
 var rest_music: AudioStreamPlayer
 const REST_MUSIC := "res://audio/rest.wav"
+var lore_music: AudioStreamPlayer
+const LORE_MUSIC := "res://audio/lore-music.wav"
+const MUSIC_FADE_SEC := 2.0
+const MUSIC_MUTE_DB := -80.0
+const LORE_SCROLL_PX_PER_SEC := 28.0
+var chapter_music_fade: Tween
+var rest_music_fade: Tween
+var lore_music_fade: Tween
+var lore_layer: Control
+var lore_clip: Control
+var lore_label: Label
+var lore_continue: Button
+var lore_scroll_tween: Tween
+var lore_next: Callable
+var lore_scroll_id := 0
 var last_sfx := ""
 var last_sfx_volume_db := 0.0
 var sfx_plays: Array = []
@@ -245,6 +286,7 @@ func _ready() -> void:
 	_build_ui()
 	_setup_chapter_music()
 	_setup_rest_music()
+	_setup_lore_music()
 	_apply_volumes()
 	_show_title()
 
@@ -287,20 +329,22 @@ func _play_chapter_music() -> void:
 	if chapter_music.stream:
 		current_path = str(chapter_music.stream.resource_path)
 	if current_path != path:
-		if chapter_music.playing:
-			chapter_music.stop()
+		_stop_chapter_music()
 		_load_chapter_music_stream()
 	if chapter_music.stream == null:
 		return
 	if chapter_music.stream is AudioStreamWAV:
 		chapter_music.stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	if not chapter_music.playing:
-		chapter_music.play()
+		_fade_in_music(chapter_music, "chapter")
 
 
 func _stop_chapter_music() -> void:
+	_kill_music_fade("chapter")
 	if chapter_music and chapter_music.playing:
 		chapter_music.stop()
+	if chapter_music:
+		chapter_music.volume_db = 0.0
 
 
 func _setup_rest_music() -> void:
@@ -322,12 +366,92 @@ func _play_rest_music() -> void:
 	if rest_music.stream is AudioStreamWAV:
 		rest_music.stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	if not rest_music.playing:
-		rest_music.play()
+		_fade_in_music(rest_music, "rest")
 
 
 func _stop_rest_music() -> void:
+	_kill_music_fade("rest")
 	if rest_music and rest_music.playing:
 		rest_music.stop()
+	if rest_music:
+		rest_music.volume_db = 0.0
+
+
+func _setup_lore_music() -> void:
+	lore_music = AudioStreamPlayer.new()
+	lore_music.name = "LoreMusic"
+	lore_music.bus = "Music"
+	add_child(lore_music)
+	if ResourceLoader.exists(LORE_MUSIC):
+		var stream = load(LORE_MUSIC)
+		if stream is AudioStreamWAV:
+			stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+			stream.loop_begin = 0
+		lore_music.stream = stream
+
+
+func _play_lore_music() -> void:
+	if lore_music == null or lore_music.stream == null:
+		return
+	if lore_music.stream is AudioStreamWAV:
+		lore_music.stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	if not lore_music.playing:
+		_fade_in_music(lore_music, "lore")
+
+
+func _stop_lore_music() -> void:
+	_kill_music_fade("lore")
+	if lore_music and lore_music.playing:
+		lore_music.stop()
+	if lore_music:
+		lore_music.volume_db = 0.0
+
+
+func _kill_music_fade(track: String) -> void:
+	var tween: Tween = null
+	if track == "chapter":
+		tween = chapter_music_fade
+	elif track == "rest":
+		tween = rest_music_fade
+	else:
+		tween = lore_music_fade
+	if tween and tween.is_valid():
+		tween.kill()
+	if track == "chapter":
+		chapter_music_fade = null
+	elif track == "rest":
+		rest_music_fade = null
+	else:
+		lore_music_fade = null
+
+
+func _set_music_player_linear(linear: float, player: AudioStreamPlayer) -> void:
+	if player == null:
+		return
+	if linear <= 0.0:
+		player.volume_db = MUSIC_MUTE_DB
+		return
+	player.volume_db = linear_to_db(linear)
+
+
+func _fade_in_music(player: AudioStreamPlayer, track: String) -> void:
+	if player == null:
+		return
+	_kill_music_fade(track)
+	# Start silent, then rise to the player's current Music bus volume.
+	_set_music_player_linear(0.0, player)
+	player.play()
+	if _headless():
+		player.volume_db = 0.0
+		return
+	var tween := create_tween()
+	tween.tween_method(_set_music_player_linear.bind(player), 0.0, 1.0, MUSIC_FADE_SEC)
+	if track == "chapter":
+		chapter_music_fade = tween
+	elif track == "rest":
+		rest_music_fade = tween
+	else:
+		lore_music_fade = tween
 
 
 func _play_sfx(path: String, louder: bool = false) -> void:
@@ -398,10 +522,10 @@ func _spell_sound_path(spell: Dictionary) -> String:
 
 
 func _hit_sound_path(attacker: Dictionary, spell: Dictionary) -> String:
+	if not spell.is_empty() and (bool(spell.get("arrow", false)) or Catalog.is_archer_skill(str(spell.get("id", ""))) or str(spell.get("name", "")) == "Aimed shot"):
+		return _arrow_sound_path()
 	if not spell.is_empty() and str(spell.get("kind", "")) == "magic":
 		return _spell_sound_path(spell)
-	if not spell.is_empty() and str(spell.get("name", "")) == "Aimed shot":
-		return _arrow_sound_path()
 	var kind := str(Catalog.weapon_of(attacker).get("kind", ""))
 	if kind in ["bow", "longbow", "crossbow"]:
 		return _arrow_sound_path()
@@ -415,6 +539,9 @@ func _play_hit_sound(attacker: Dictionary, spell: Dictionary, result: Dictionary
 		_play_sfx(str(SFX["dodge"]))
 		return
 	var louder := bool(result.get("crit", false))
+	if not spell.is_empty() and bool(spell.get("arrow", false)):
+		_play_sfx(_arrow_sound_path(), louder)
+		return
 	if not spell.is_empty() and str(spell.get("kind", "")) == "magic":
 		_play_sfx(_spell_sound_path(spell), louder)
 		return
@@ -845,6 +972,66 @@ func _build_ui() -> void:
 	reconsider_btn.custom_minimum_size = Vector2(140, 36)
 	reconsider_btn.pressed.connect(_hide_recruit_confirm)
 	recruit_actions.add_child(reconsider_btn)
+	_build_lore_panel()
+
+
+func _build_lore_panel() -> void:
+	lore_layer = Control.new()
+	lore_layer.visible = false
+	lore_layer.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	lore_layer.mouse_filter = Control.MOUSE_FILTER_STOP
+	lore_layer.z_index = 30
+	add_child(lore_layer)
+	var dim := ColorRect.new()
+	dim.color = Color(0.05, 0.04, 0.03, 0.86)
+	dim.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	lore_layer.add_child(dim)
+	var paper := PanelContainer.new()
+	paper.set_anchors_preset(PRESET_CENTER)
+	paper.offset_left = -390
+	paper.offset_top = -300
+	paper.offset_right = 390
+	paper.offset_bottom = 250
+	paper.mouse_filter = Control.MOUSE_FILTER_STOP
+	var paper_style := StyleBoxFlat.new()
+	paper_style.bg_color = Color(0.93, 0.88, 0.74)
+	paper_style.border_color = Color(0.42, 0.30, 0.16)
+	paper_style.set_border_width_all(10)
+	paper_style.set_content_margin_all(28)
+	paper_style.shadow_color = Color(0.02, 0.02, 0.02, 0.45)
+	paper_style.shadow_size = 12
+	paper.add_theme_stylebox_override("panel", paper_style)
+	lore_layer.add_child(paper)
+	lore_clip = Control.new()
+	lore_clip.clip_contents = true
+	lore_clip.custom_minimum_size = Vector2(700, 470)
+	lore_clip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lore_clip.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	lore_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	paper.add_child(lore_clip)
+	lore_label = Label.new()
+	lore_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lore_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	lore_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	lore_label.add_theme_font_size_override("font_size", 18)
+	lore_label.add_theme_color_override("font_color", Color(0.22, 0.15, 0.09))
+	lore_label.add_theme_constant_override("line_spacing", 6)
+	lore_label.custom_minimum_size = Vector2(700, 0)
+	lore_label.size = Vector2(700, 200)
+	_apply_ui_font(lore_label, "res://fonts/Cinzel-Regular.ttf")
+	lore_clip.add_child(lore_label)
+	lore_continue = Button.new()
+	lore_continue.text = "Continue"
+	lore_continue.visible = false
+	lore_continue.custom_minimum_size = Vector2(180, 40)
+	lore_continue.set_anchors_preset(PRESET_CENTER_BOTTOM)
+	lore_continue.offset_left = -90
+	lore_continue.offset_top = -58
+	lore_continue.offset_right = 90
+	lore_continue.offset_bottom = -18
+	lore_continue.pressed.connect(_finish_lore)
+	lore_layer.add_child(lore_continue)
 
 
 func _make_map_card(is_top: bool) -> Dictionary:
@@ -1187,6 +1374,8 @@ func _clear_battle_log() -> void:
 func _show_title() -> void:
 	_stop_chapter_music()
 	_stop_rest_music()
+	_stop_lore_music()
+	_hide_lore_panel()
 	mode = "title"
 	ui_root.visible = false
 	board.visible = false
@@ -1215,6 +1404,7 @@ func _show_title() -> void:
 
 
 func _show_play_ui() -> void:
+	_hide_lore_panel()
 	ui_root.visible = true
 	title_box.visible = false
 	title_label.visible = true
@@ -1303,6 +1493,24 @@ func _json_int_array(values: Array) -> Array:
 	return out
 
 
+func _json_string_array(values: Variant) -> Array:
+	var out: Array = []
+	if typeof(values) != TYPE_ARRAY:
+		return out
+	for value in values:
+		out.append(str(value))
+	return out
+
+
+func _json_int_dict(values: Variant) -> Dictionary:
+	var out := {}
+	if typeof(values) != TYPE_DICTIONARY:
+		return out
+	for key in values:
+		out[str(key)] = int(values[key])
+	return out
+
+
 func _restore_roster(data: Dictionary) -> Dictionary:
 	var out: Dictionary = {}
 	for cid in data:
@@ -1315,9 +1523,25 @@ func _restore_roster(data: Dictionary) -> Dictionary:
 		entry["exp"] = int(entry.get("exp", 0))
 		entry["move"] = int(entry.get("move", 4))
 		entry["promotions"] = int(entry.get("promotions", 0))
+		entry["promoted"] = str(entry.get("promoted", ""))
 		entry["carried_potions"] = int(entry.get("carried_potions", 0))
 		entry["retreated"] = bool(entry.get("retreated", false))
+		entry["school"] = str(entry.get("school", ""))
+		entry["school_points"] = int(entry.get("school_points", 0))
+		entry["school_point_granted"] = bool(entry.get("school_point_granted", false))
+		entry["known_spells"] = _json_string_array(entry.get("known_spells", []))
+		entry["equipped_spells"] = _json_string_array(entry.get("equipped_spells", []))
+		var spell_levels := {}
+		if entry.has("spell_levels") and typeof(entry["spell_levels"]) == TYPE_DICTIONARY:
+			for spell_id in entry["spell_levels"]:
+				spell_levels[str(spell_id)] = int(entry["spell_levels"][spell_id])
+		entry["spell_levels"] = spell_levels
 		Catalog.ensure_spell_loadout(entry)
+		Catalog.ensure_essence_state(entry)
+		entry["essence_ready"] = _json_string_array(entry.get("essence_ready", []))
+		entry["essence_owned"] = _json_string_array(entry.get("essence_owned", []))
+		entry["essence_equipped"] = _json_string_array(entry.get("essence_equipped", []))
+		entry["essence_progress"] = _json_int_dict(entry.get("essence_progress", {}))
 		out[str(cid)] = entry
 	return out
 
@@ -1357,7 +1581,7 @@ func _apply_progress(data: Dictionary) -> void:
 func _resume_loaded_progress(data: Dictionary) -> void:
 	_show_play_ui()
 	var saved_mode := str(data.get("mode", "deploy"))
-	if saved_mode in ["rest", "party", "inventory", "school", "elixir", "shop", "recruit"]:
+	if saved_mode in ["rest", "party", "inventory", "school", "elixir", "shop", "recruit", "essence"]:
 		_open_rest()
 		return
 	_begin_chapter()
@@ -1430,14 +1654,86 @@ func _show_story(key: String, next: Callable) -> void:
 	_hide_reward_panel()
 	board.visible = false
 	side_box.visible = false
-	title_label.text = "Story"
-	body_label.text = STORY[key]
+	ui_root.visible = false
+	title_label.text = ""
+	body_label.text = ""
 	_clear_buttons()
-	_btn("Continue", next)
+	lore_next = next
+	_play_lore_music()
+	_show_lore_scroll(str(STORY[key]))
+
+
+func _show_lore_scroll(text: String) -> void:
+	lore_scroll_id += 1
+	var scroll_id := lore_scroll_id
+	if lore_scroll_tween and lore_scroll_tween.is_valid():
+		lore_scroll_tween.kill()
+	lore_scroll_tween = null
+	lore_layer.visible = true
+	lore_continue.visible = false
+	lore_label.text = text
+	lore_label.position = Vector2.ZERO
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if scroll_id != lore_scroll_id or not lore_layer.visible:
+		return
+	var clip_w := lore_clip.size.x
+	var clip_h := lore_clip.size.y
+	if clip_w < 8.0:
+		clip_w = 700.0
+	if clip_h < 8.0:
+		clip_h = 470.0
+	lore_label.custom_minimum_size = Vector2(clip_w, 0)
+	lore_label.size = Vector2(clip_w, 10)
+	await get_tree().process_frame
+	if scroll_id != lore_scroll_id or not lore_layer.visible:
+		return
+	# Wrapped height comes from the minimum size after the width is set.
+	# size.y can stay huge if the first layout happened at a 1px width.
+	var text_h := lore_label.get_minimum_size().y
+	if text_h > clip_h * 8.0:
+		await get_tree().process_frame
+		text_h = lore_label.get_minimum_size().y
+	lore_label.size = Vector2(clip_w, text_h)
+	var overflow := text_h - clip_h
+	if overflow <= 4.0 or _headless():
+		lore_label.position = Vector2(0, minf(0.0, clip_h - text_h))
+		lore_continue.visible = true
+		return
+	var duration := overflow / LORE_SCROLL_PX_PER_SEC
+	lore_scroll_tween = create_tween()
+	lore_scroll_tween.tween_property(lore_label, "position:y", -overflow, duration).set_trans(Tween.TRANS_LINEAR)
+	await lore_scroll_tween.finished
+	if scroll_id != lore_scroll_id or not lore_layer.visible:
+		return
+	lore_label.position = Vector2(0, -overflow)
+	lore_continue.visible = true
+
+
+func _finish_lore() -> void:
+	var next := lore_next
+	lore_next = Callable()
+	_hide_lore_panel()
+	_stop_lore_music()
+	if next.is_valid():
+		next.call()
+
+
+func _hide_lore_panel() -> void:
+	lore_scroll_id += 1
+	if lore_scroll_tween and lore_scroll_tween.is_valid():
+		lore_scroll_tween.kill()
+	lore_scroll_tween = null
+	if lore_layer:
+		lore_layer.visible = false
+	if lore_continue:
+		lore_continue.visible = false
 
 
 func _ask_companion() -> void:
 	_stop_chapter_music()
+	_stop_lore_music()
+	_hide_lore_panel()
 	mode = "choice"
 	_show_play_ui()
 	title_label.text = "Would you"
@@ -1497,6 +1793,7 @@ func _begin_chapter() -> void:
 	deploy_map = Maps.chapter(chapter)
 	mode = "deploy"
 	_stop_rest_music()
+	_stop_lore_music()
 	_play_chapter_music()
 	board.visible = true
 	_hide_map_hover()
@@ -1515,6 +1812,7 @@ func _begin_chapter() -> void:
 	_clear_battle_log()
 	battle["deploy"] = {}
 	_preset_chapter_deploy()
+	_reset_essence_chapter_progress()
 	_refresh_deploy_buttons()
 	_draw_deploy_markers()
 	_fit_board()
@@ -1860,6 +2158,9 @@ func _setup_battle() -> void:
 		u["fight_exp"] = 0
 		u["fight_start_exp"] = int(u["exp"])
 		u["fight_start_level"] = int(u["level"])
+		u["shelter_used"] = false
+		u["warden_energy"] = 0
+		_reset_essence_level_progress(cid)
 		units.append(u)
 	var pending: Array = []
 	for spec in deploy_map["enemies"]:
@@ -1877,6 +2178,7 @@ func _setup_battle() -> void:
 		"turn": 1,
 		"phase": "player",
 		"opened": [],
+		"cracks": [],
 		"ch5_failed": false,
 		"boss_dead_turn": 0,
 		"dialogue": false,
@@ -1892,10 +2194,12 @@ func _setup_battle() -> void:
 	_fit_board()
 	call_deferred("_fit_board")
 	_refresh_battle_buttons()
+	_refresh_crack_avoid()
 	board.queue_redraw()
 	_show_turn_banner("Player's turn")
 	if board:
 		board.opened_tiles = battle.get("opened", []).duplicate()
+		board.cracks = _crack_positions()
 	_refresh_option_menu()
 	_save_game()
 
@@ -1998,6 +2302,7 @@ func _fill_map_card(unit: Dictionary, is_top: bool, vs_enemy: Dictionary = {}) -
 	var third := _gear_piece_name(str(gear[2]) if gear.size() > 2 else "")
 	gear_label.text = "%s\n%s / %s / %s" % [Catalog.weapon_of(unit)["name"], upper, lower, third]
 	var spell := _shown_skill_for(unit)
+	var curse := str(spell.get("kind", "")) == "curse"
 	var magic := Combat.is_magic_attack(unit, spell)
 	var attack_label := "Magic attack" if magic else "Attack"
 	var attack_value := Combat.raw_attack(unit, spell)
@@ -2020,9 +2325,12 @@ func _fill_map_card(unit: Dictionary, is_top: bool, vs_enemy: Dictionary = {}) -
 		crit_value = int(forecast["crit"])
 		magic = bool(forecast.get("magic", magic))
 		attack_label = "Magic attack" if magic else "Attack"
-	combat_label.text = "%s %d    Hit %d%%    Crit %d%%    Avoid %d" % [
-		attack_label, attack_value, hit_value, crit_value, Combat.avoid_rate(unit)
-	]
+	if curse:
+		combat_label.text = "Curse    Hit %d%%    Avoid %d" % [hit_value, Combat.avoid_rate(unit)]
+	else:
+		combat_label.text = "%s %d    Hit %d%%    Crit %d%%    Avoid %d" % [
+			attack_label, attack_value, hit_value, crit_value, Combat.avoid_rate(unit)
+		]
 	if not spell.is_empty():
 		combat_label.text = "%s\n%s" % [str(spell.get("name", "")), combat_label.text]
 	if unit.get("side", "") == "player":
@@ -2318,7 +2626,9 @@ func _tile_char(pos: Vector2i) -> String:
 
 func _blocked_move(pos: Vector2i) -> bool:
 	var ch := _tile_char(pos)
-	return ch == "*" or ch == "#"
+	if ch == "*" or ch == "#":
+		return true
+	return _crack_at(pos)
 
 
 func _in_bounds(pos: Vector2i) -> bool:
@@ -2383,7 +2693,7 @@ func _cancel_or_back() -> void:
 	if mode == "deploy":
 		deploy_pick = ""
 		return
-	if mode in ["party", "inventory", "school", "elixir", "shop", "recruit"]:
+	if mode in ["party", "inventory", "school", "elixir", "shop", "recruit", "essence"]:
 		if mode == "school" and school_learn_open:
 			school_learn_open = false
 			promote_route = ""
@@ -2412,6 +2722,14 @@ func _battle_click(pos: Vector2i) -> void:
 	if awaiting == "spell":
 		await _try_spell(pos, clicked)
 		return
+	if awaiting == "hussar_move":
+		var hussar := _unit_by_id(selected_id)
+		if board.reachable.has(pos) and clicked.is_empty():
+			await _move_unit(hussar, pos)
+			return
+		if pos == hussar.get("pos", Vector2i(-1, -1)):
+			await _end_hussar_move(hussar)
+		return
 	if selected_id == "":
 		if not clicked.is_empty() and clicked["side"] == "player" and not clicked.get("acted", false):
 			_select_unit(clicked)
@@ -2436,8 +2754,8 @@ func _battle_click(pos: Vector2i) -> void:
 		if board.attackable.has(pos):
 			_open_action_popup(actor, clicked)
 			return
-	if board.reachable.has(pos) and clicked.is_empty() and not actor.get("moved", false):
-		_move_unit(actor, pos)
+	if board.reachable.has(pos) and clicked.is_empty() and (awaiting == "hussar_move" or not actor.get("moved", false)):
+		await _move_unit(actor, pos)
 		return
 	return
 
@@ -2612,12 +2930,12 @@ func _skill_menu_buttons() -> void:
 	var actor := _unit_by_id(selected_id)
 	var known: Array = Catalog.usable_skill_ids(actor)
 	if "heal" in known:
-		_popup_btn("Heal", _begin_heal)
+		_popup_btn(str(Catalog.spell_for(actor, "heal").get("name", "Heal")), _begin_heal)
 	for sid in known:
 		if sid == "heal":
 			continue
 		if Catalog.spells.has(sid):
-			var skill: Dictionary = Catalog.spells[sid]
+			var skill: Dictionary = Catalog.spell_for(actor, sid)
 			var cd := int(actor.get("skill_cooldowns", {}).get(sid, 0))
 			var label := str(skill["name"])
 			if cd > 0:
@@ -2631,7 +2949,14 @@ func _skill_menu_buttons() -> void:
 func _choose_skill(sid: String) -> void:
 	var actor := _unit_by_id(selected_id)
 	if int(actor.get("skill_cooldowns", {}).get(sid, 0)) > 0:
-		_log("%s is still on cooldown." % str(Catalog.spells[sid]["name"]))
+		_log("%s is still on cooldown." % str(Catalog.spell_for(actor, sid)["name"]))
+		return
+	var skill: Dictionary = Catalog.spell_for(actor, sid)
+	if bool(skill.get("reactive", false)):
+		_log("%s triggers when an enemy starts combat." % str(skill["name"]))
+		return
+	if not Catalog.spell_has_range(skill):
+		_log("%s cannot be cast because range is unset." % str(skill["name"]))
 		return
 	actor["pending_spell"] = sid
 	awaiting = "spell"
@@ -2699,14 +3024,27 @@ func _defend_unit() -> void:
 func _recompute_ranges(unit: Dictionary) -> void:
 	board.reachable = {}
 	board.attackable = {}
-	if not unit.get("moved", false):
+	if not unit.get("moved", false) and int(unit.get("rooted_turns", 0)) <= 0:
 		board.reachable = _reachable(unit)
+	elif int(unit.get("rooted_turns", 0)) > 0:
+		unit["moved"] = true
+	if awaiting == "hussar_move":
+		board.reachable = _reachable_limited(unit, 2)
+		board.queue_redraw()
+		return
 	if awaiting == "spell":
 		var spell := _pending_skill(unit)
 		if not spell.is_empty():
-			for other in battle["units"]:
-				if other.get("alive", true) and _skill_can_target(unit, other):
-					board.attackable[other["pos"]] = true
+			if str(spell.get("area", "")) == "front_1x3":
+				for hex in _tide_hexes(unit):
+					board.attackable[hex] = true
+			elif str(spell.get("kind", "")) == "terrain":
+				for hex in _stonecrack_hexes(unit):
+					board.attackable[hex] = true
+			else:
+				for other in battle["units"]:
+					if other.get("alive", true) and _skill_can_target(unit, other):
+						board.attackable[other["pos"]] = true
 			board.queue_redraw()
 			return
 	var weapon: Dictionary = Catalog.weapon_of(unit)
@@ -2719,7 +3057,13 @@ func _recompute_ranges(unit: Dictionary) -> void:
 
 
 func _reachable(unit: Dictionary) -> Dictionary:
+	return _reachable_limited(unit, int(unit.get("move", 0)))
+
+
+func _reachable_limited(unit: Dictionary, move_limit: int) -> Dictionary:
 	var out := {}
+	if int(unit.get("rooted_turns", 0)) > 0:
+		return out
 	var start: Vector2i = unit["pos"]
 	var frontier: Array = [[start, 0]]
 	var seen := {start: 0}
@@ -2729,7 +3073,7 @@ func _reachable(unit: Dictionary) -> Dictionary:
 		var dist: int = item[1]
 		if dist > 0:
 			out[pos] = true
-		if dist >= int(unit["move"]):
+		if dist >= move_limit:
 			continue
 		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
 			var nxt: Vector2i = pos + d
@@ -2806,11 +3150,15 @@ func _move_unit(unit: Dictionary, pos: Vector2i) -> void:
 	unit["facing"] = pos - from
 	unit["pos"] = pos
 	unit["moved"] = true
+	_refresh_crack_avoid()
 	var bleed := Combat.apply_end_action_bleed(unit)
 	if bleed != "":
 		_log(bleed)
 		_note_retreat(unit)
 	await _try_open_tile(unit)
+	if awaiting == "hussar_move":
+		await _end_hussar_move(unit)
+		return
 	_recompute_ranges(unit)
 	_show_action_window()
 	board.queue_redraw()
@@ -2860,7 +3208,17 @@ func _attack_opts(attacker: Dictionary, defender: Dictionary, retaliate: bool, s
 		"from_behind": _is_behind(attacker, defender),
 		"adjacent_allies": _adjacent_count(attacker, attacker["side"]),
 		"defender_adjacent_enemies": _adjacent_count(defender, attacker["side"]),
+		"range": Combat.manhattan(attacker["pos"], defender["pos"]),
+		"allies": _side_units(defender.get("side", "")),
 	}
+
+
+func _side_units(side: String) -> Array:
+	var out: Array = []
+	for other in battle.get("units", []):
+		if str(other.get("side", "")) == side and other.get("alive", true):
+			out.append(other)
+	return out
 
 
 func _enemy_can_counter(enemy: Dictionary, actor: Dictionary) -> bool:
@@ -2901,7 +3259,7 @@ func _shown_skill_for(unit: Dictionary) -> Dictionary:
 	for sid in unit.get("equipped_spells", []):
 		var spell_id := str(sid)
 		if Catalog.spells.has(spell_id) and str(Catalog.spells[spell_id].get("kind", "")) == "magic":
-			return Catalog.spells[spell_id]
+			return Catalog.spell_for(unit, spell_id)
 	if Catalog.spells.has("magic_spear"):
 		return Catalog.spells["magic_spear"]
 	return {}
@@ -2911,7 +3269,7 @@ func _pending_skill(actor: Dictionary) -> Dictionary:
 	var sid: String = str(actor.get("pending_spell", ""))
 	if sid == "" or not Catalog.spells.has(sid):
 		return {}
-	return Catalog.spells[sid]
+	return Catalog.spell_for(actor, sid)
 
 
 func _skill_is_ally_target(spell: Dictionary) -> bool:
@@ -2925,6 +3283,12 @@ func _skill_can_target(actor: Dictionary, target: Dictionary) -> bool:
 	var spell := _pending_skill(actor)
 	if spell.is_empty():
 		return false
+	if bool(spell.get("reactive", false)):
+		return false
+	if str(spell.get("area", "")) == "front_1x3":
+		return target.get("side", "") == "enemy" and target["pos"] in _tide_hexes(actor)
+	if not Catalog.spell_has_range(spell):
+		return false
 	if _skill_is_ally_target(spell):
 		if target.get("side", "") != "player":
 			return false
@@ -2932,7 +3296,7 @@ func _skill_can_target(actor: Dictionary, target: Dictionary) -> bool:
 		return false
 	var dist := Combat.manhattan(actor["pos"], target["pos"])
 	var min_range := int(spell.get("min_range", 1))
-	var max_range := int(spell.get("range", 2))
+	var max_range := int(spell.get("range", 0))
 	if bool(spell.get("use_weapon_range", false)):
 		var weapon: Dictionary = Catalog.weapon_of(actor)
 		min_range = int(weapon["min_range"])
@@ -3027,6 +3391,7 @@ func _resolve_level_ups(unit: Dictionary) -> void:
 	while int(unit.get("exp", 0)) >= 100:
 		unit["exp"] = int(unit["exp"]) - 100
 		unit["level"] = int(unit["level"]) + 1
+		_note_essence_level(unit)
 		await _show_level_up(unit)
 		_sync_roster_unit(unit)
 		board.queue_redraw()
@@ -3053,7 +3418,7 @@ func _counter_spell(unit: Dictionary) -> Dictionary:
 	for sid in Catalog.usable_skill_ids(unit):
 		var spell_id := str(sid)
 		if Catalog.spells.has(spell_id) and str(Catalog.spells[spell_id].get("kind", "")) == "magic":
-			return Catalog.spells[spell_id]
+			return Catalog.spell_for(unit, spell_id)
 	if Catalog.spells.has("magic_spear"):
 		return Catalog.spells["magic_spear"]
 	return {}
@@ -3092,10 +3457,14 @@ func _play_attack_visual(attacker: Dictionary, defender: Dictionary, result: Dic
 	if not _headless():
 		await get_tree().create_timer(0.4).timeout
 	await combat_view.play_crash(attacker.get("side", "") == "player")
-	_play_hit_sound(attacker, spell, result)
-	combat_view.show_outcome(bool(result.get("hit", false)), bool(result.get("crit", false)), bool(result.get("nullified", false)))
+	var shown_result := result
+	var shots_now: Array = result.get("shots", [])
+	if shots_now.size() > 0:
+		shown_result = shots_now[0]
+	_play_hit_sound(attacker, spell, shown_result)
+	combat_view.show_outcome(bool(shown_result.get("hit", false)), bool(shown_result.get("crit", false)), bool(shown_result.get("nullified", false)))
 	if not _headless():
-		await get_tree().create_timer(1.15 if not result.get("hit", false) else 0.28).timeout
+		await get_tree().create_timer(1.15 if not shown_result.get("hit", false) else 0.28).timeout
 	var attacker_is_player: bool = str(attacker.get("side", "")) == "player"
 	var player_hp_hit := int(result.get("attacker_hp_after_hit", attacker["hp"])) if attacker_is_player else int(result.get("hp_after_hit", defender["hp"]))
 	var enemy_hp_hit := int(result.get("hp_after_hit", defender["hp"])) if attacker_is_player else int(result.get("attacker_hp_after_hit", attacker["hp"]))
@@ -3109,20 +3478,60 @@ func _play_attack_visual(attacker: Dictionary, defender: Dictionary, result: Dic
 	await combat_view.set_hp_values(player_hp_hit, enemy_hp_hit, first_hp_changed)
 	if first_hp_changed and not _headless():
 		await get_tree().create_timer(0.22).timeout
-	if bool(result.get("follow_up", false)):
+	var first_follow := bool(result.get("follow_up", false))
+	if shots_now.size() > 0:
+		first_follow = bool(shown_result.get("follow_up", false))
+	if first_follow:
 		if not _headless():
 			await get_tree().create_timer(0.18).timeout
 		await combat_view.play_crash(attacker_is_player)
-		_play_hit_sound(attacker, spell, result)
+		_play_hit_sound(attacker, spell, shown_result)
 		combat_view.show_outcome(true, false)
 		if not _headless():
 			await get_tree().create_timer(0.28).timeout
 		var player_hp_after := int(player["hp"])
 		var enemy_hp_after := int(enemy["hp"])
+		if shots_now.size() > 0:
+			var first_hp := int(shown_result.get("hp_after", defender["hp"]))
+			if defender.get("side", "") == "enemy":
+				enemy_hp_after = first_hp
+			else:
+				player_hp_after = first_hp
 		var follow_hp_changed := player_hp_after != player_hp_hit or enemy_hp_after != enemy_hp_hit
 		await combat_view.set_hp_values(player_hp_after, enemy_hp_after, follow_hp_changed)
 		if follow_hp_changed and not _headless():
 			await get_tree().create_timer(0.22).timeout
+	var shots: Array = result.get("shots", [])
+	if shots.size() > 1:
+		for shot_i in range(1, shots.size()):
+			var shot: Dictionary = shots[shot_i]
+			if not _headless():
+				await get_tree().create_timer(0.18).timeout
+			await combat_view.play_crash(attacker_is_player)
+			_play_hit_sound(attacker, spell, shot)
+			combat_view.show_outcome(bool(shot.get("hit", false)), bool(shot.get("crit", false)), bool(shot.get("nullified", false)))
+			if not _headless():
+				await get_tree().create_timer(1.15 if not shot.get("hit", false) else 0.28).timeout
+			var shot_hp := int(shot.get("hp_after_hit", defender["hp"]))
+			var player_hp_shot := int(player["hp"])
+			var enemy_hp_shot := int(enemy["hp"])
+			if defender.get("side", "") == "enemy":
+				enemy_hp_shot = shot_hp
+			else:
+				player_hp_shot = shot_hp
+			await combat_view.set_hp_values(player_hp_shot, enemy_hp_shot, true)
+			if bool(shot.get("follow_up", false)):
+				if not _headless():
+					await get_tree().create_timer(0.18).timeout
+				await combat_view.play_crash(attacker_is_player)
+				_play_hit_sound(attacker, spell, shot)
+				combat_view.show_outcome(true, false)
+				var follow_hp := int(shot.get("hp_after", defender["hp"]))
+				if defender.get("side", "") == "enemy":
+					enemy_hp_shot = follow_hp
+				else:
+					player_hp_shot = follow_hp
+				await combat_view.set_hp_values(player_hp_shot, enemy_hp_shot, true)
 	combat_view.set_blocking(true)
 	board.queue_redraw()
 
@@ -3149,15 +3558,339 @@ func _player_attack(actor: Dictionary, target: Dictionary, spell: Dictionary = {
 	combat_busy = true
 	var actor_hp := int(actor["hp"])
 	var target_hp := int(target["hp"])
+	if not spell.is_empty() and str(spell.get("name", "")) == "Fairy Shot":
+		_apply_fairy_shot_buff(actor)
 	var opts := _attack_opts(actor, target, false, spell)
 	var result := Combat.resolve_attack(actor, target, opts)
 	await _play_attack_visual(actor, target, result, spell, actor_hp, target_hp)
 	_note_retreat(target, result)
+	_note_essence_attack(actor, target, result, false)
+	await _apply_archer_skill_after(actor, target, spell, result)
+	_apply_gale_heal(actor, spell, result)
+	_apply_cold_front(actor, spell, result)
 	await _grant_combat_exp(actor, target, result)
 	_begin_combat_seq(actor, target, result, spell, true)
 	await _auto_retaliate_if_needed()
 	combat_busy = false
 	_refresh_battle_buttons()
+
+
+func _face_step(unit: Dictionary) -> Vector2i:
+	var face: Vector2i = unit.get("facing", Vector2i(0, -1))
+	var step := Vector2i(signi(face.x), signi(face.y))
+	if step == Vector2i.ZERO:
+		return Vector2i(0, -1)
+	if absi(step.x) >= absi(step.y):
+		return Vector2i(step.x, 0)
+	return Vector2i(0, step.y)
+
+
+func _tide_hexes(actor: Dictionary) -> Array:
+	var hexes: Array = []
+	var step := _face_step(actor)
+	var origin: Vector2i = actor["pos"]
+	for depth in range(1, 4):
+		var hex: Vector2i = origin + step * depth
+		if _in_bounds(hex):
+			hexes.append(hex)
+	return hexes
+
+
+func _tide_targets(actor: Dictionary) -> Array:
+	var found: Array = []
+	for hex in _tide_hexes(actor):
+		var other := _unit_at(hex)
+		if other.is_empty() or not other.get("alive", true):
+			continue
+		if other.get("side", "") != "enemy":
+			continue
+		found.append(other)
+	found.sort_custom(func(a, b): return Combat.manhattan(actor["pos"], a["pos"]) < Combat.manhattan(actor["pos"], b["pos"]))
+	return found
+
+
+func _stonecrack_hexes(actor: Dictionary) -> Array:
+	var hexes: Array = []
+	var origin: Vector2i = actor["pos"]
+	for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+		var hex: Vector2i = origin + d
+		if not _in_bounds(hex):
+			continue
+		if _blocked_move(hex):
+			continue
+		if not _unit_at(hex).is_empty():
+			continue
+		hexes.append(hex)
+	return hexes
+
+
+func _crack_positions() -> Array:
+	var positions: Array = []
+	for crack in battle.get("cracks", []):
+		if typeof(crack) == TYPE_DICTIONARY:
+			positions.append(crack.get("pos", Vector2i(-1, -1)))
+		else:
+			positions.append(crack)
+	return positions
+
+
+func _crack_at(pos: Vector2i) -> bool:
+	return pos in _crack_positions()
+
+
+func _refresh_crack_avoid() -> void:
+	var cracks: Array = _crack_positions()
+	for unit in battle.get("units", []):
+		var bonus := 0
+		for crack in cracks:
+			if Combat.manhattan(unit["pos"], crack) == 1:
+				if str(unit.get("side", "")) == "player":
+					bonus += 5
+				else:
+					bonus -= 5
+		unit["crack_avoid"] = bonus
+	if board:
+		board.cracks = cracks.duplicate()
+		board.queue_redraw()
+
+
+func _tick_cracks() -> void:
+	if not battle.has("cracks"):
+		return
+	var kept: Array = []
+	for crack in battle["cracks"]:
+		var entry: Dictionary = crack if typeof(crack) == TYPE_DICTIONARY else {"pos": crack, "turns": 3}
+		entry["turns"] = int(entry.get("turns", 3)) - 1
+		if int(entry["turns"]) > 0:
+			kept.append(entry)
+		else:
+			_log("The Stonecrack closes.")
+	battle["cracks"] = kept
+	_refresh_crack_avoid()
+
+
+func _cast_stonecrack(actor: Dictionary, pos: Vector2i, sid: String, spell: Dictionary) -> void:
+	if not battle.has("cracks"):
+		battle["cracks"] = []
+	var turns := int(spell.get("crack_turns", 3))
+	var replaced := false
+	for i in battle["cracks"].size():
+		var crack = battle["cracks"][i]
+		var crack_pos: Vector2i = crack.get("pos", crack) if typeof(crack) == TYPE_DICTIONARY else crack
+		if crack_pos == pos:
+			battle["cracks"][i] = {"pos": pos, "turns": turns}
+			replaced = true
+			break
+	if not replaced:
+		battle["cracks"].append({"pos": pos, "turns": turns})
+	_refresh_crack_avoid()
+	_start_skill_cooldown(actor, sid)
+	_log("%s cast %s. A crack opens on the adjacent hex for %d turns." % [actor["name"], spell["name"], turns])
+	await _grant_exp_now(actor, Combat.exp_for_support(chapter), true)
+	await _try_open_tile(actor)
+	actor["acted"] = true
+	move_undo = {}
+	selected_id = ""
+	board.reachable = {}
+	board.attackable = {}
+	board.queue_redraw()
+	_refresh_battle_buttons()
+	_after_player_action()
+
+
+func _cast_tide(actor: Dictionary, spell: Dictionary) -> void:
+	var targets := _tide_targets(actor)
+	if targets.is_empty():
+		_log("Tide has no enemy in the 1 by 3 hexes in front.")
+		awaiting = "spell"
+		actor["pending_spell"] = "tide"
+		_recompute_ranges(actor)
+		return
+	move_undo = {}
+	_hide_action_popup()
+	combat_busy = true
+	var first: Dictionary = targets[0]
+	var actor_hp := int(actor["hp"])
+	var target_hp := int(first["hp"])
+	var first_opts := _attack_opts(actor, first, false, spell)
+	var result := Combat.resolve_attack(actor, first, first_opts)
+	await _play_attack_visual(actor, first, result, spell, actor_hp, target_hp)
+	_note_retreat(first, result)
+	_note_essence_attack(actor, first, result, false)
+	_log("%s takes full Tide damage." % first["name"])
+	await _grant_combat_exp(actor, first, result)
+	for i in range(1, targets.size()):
+		var later: Dictionary = targets[i]
+		if not later.get("alive", true):
+			continue
+		var later_opts := _attack_opts(actor, later, false, spell)
+		later_opts["damage_ratio"] = 0.5
+		var later_result := Combat.resolve_attack(actor, later, later_opts)
+		_note_retreat(later, later_result)
+		_log("Tide hits %s for 50%% damage. %s" % [later["name"], str(later_result.get("log", ""))])
+		await _grant_combat_exp(actor, later, later_result)
+	_begin_combat_seq(actor, first, result, spell, true)
+	await _auto_retaliate_if_needed()
+	combat_busy = false
+	_refresh_battle_buttons()
+
+
+func _cast_wither(actor: Dictionary, target: Dictionary, spell: Dictionary) -> void:
+	move_undo = {}
+	_hide_action_popup()
+	combat_busy = true
+	var hit := Combat.hit_chance(actor, target, int(spell.get("hit", 75)))
+	var roll := randi() % 100
+	var connected := hit >= 100 or roll < hit
+	if connected:
+		Combat.apply_wither(target, spell)
+		_log("%s cast Wither on %s. STR -4, INT -4, AGI -2 for 2 turns." % [actor["name"], target["name"]])
+	else:
+		_log("%s missed Wither on %s. Hit %d%%." % [actor["name"], target["name"], hit])
+	await _grant_exp_now(actor, Combat.exp_for_support(chapter) if not connected else Combat.exp_for_hit(int(actor.get("level", 1)), int(target.get("level", 1)), chapter), true)
+	combat_busy = false
+	await _try_open_tile(actor)
+	actor["acted"] = true
+	selected_id = ""
+	board.reachable = {}
+	board.attackable = {}
+	board.queue_redraw()
+	_refresh_battle_buttons()
+	_after_player_action()
+
+
+func _try_wisp(target: Dictionary) -> void:
+	if target.is_empty() or str(target.get("side", "")) != "player":
+		return
+	if "wisp" not in target.get("equipped_spells", []) and "wisp" not in target.get("known_spells", []):
+		return
+	if str(target.get("class", "")) == "sorcerer" and "wisp" not in target.get("equipped_spells", []):
+		return
+	var spell: Dictionary = Catalog.spell_for(target, "wisp")
+	var shield_hp := int(round(float(target.get("int", 0)) * float(spell.get("shield_int", 0.3))))
+	target["shield"] = maxi(int(target.get("shield", 0)), shield_hp)
+	target["shield_caster"] = str(target.get("cid", target.get("id", "")))
+	_play_sfx(str(SFX["shield"]))
+	_log("%s cast Wisp. Shield %d." % [target["name"], int(target["shield"])])
+
+
+func _apply_cold_front(actor: Dictionary, spell: Dictionary, result: Dictionary) -> void:
+	if spell.is_empty() or int(spell.get("kill_agi", 0)) <= 0:
+		return
+	if not bool(result.get("killed", false)):
+		return
+	if int(actor.get("cold_front_turns", 0)) <= 0:
+		actor["agi"] = int(actor["agi"]) + int(spell["kill_agi"])
+	actor["cold_front_agi"] = int(spell["kill_agi"])
+	actor["cold_front_turns"] = int(spell.get("kill_agi_turns", 2))
+	_log("%s gains +2 AGI for 2 turns." % actor["name"])
+
+
+func _apply_fairy_shot_buff(actor: Dictionary) -> void:
+	if bool(actor.get("fairy_buff", false)):
+		return
+	actor["wil"] = int(actor["wil"]) + 2
+	actor["ins"] = int(actor["ins"]) + 3
+	actor["fairy_buff"] = true
+	actor["fairy_turns"] = 1
+	_log("%s gains +2 WIL and +3 INS for 1 turn." % actor["name"])
+
+
+func _behind_hex(attacker: Dictionary, target: Dictionary) -> Vector2i:
+	var delta: Vector2i = target["pos"] - attacker["pos"]
+	var step := Vector2i(signi(delta.x), signi(delta.y))
+	if step == Vector2i.ZERO:
+		return target["pos"]
+	return target["pos"] + step
+
+
+func _apply_flat_damage(target: Dictionary, amount: int) -> int:
+	var dmg := maxi(0, amount)
+	if int(target.get("shield", 0)) > 0:
+		var absorbed := mini(int(target["shield"]), dmg)
+		target["shield"] = int(target["shield"]) - absorbed
+		dmg -= absorbed
+	target["hp"] = int(target["hp"]) - dmg
+	if int(target["hp"]) <= 0:
+		target["hp"] = 0
+		target["alive"] = false
+		if str(target.get("side", "")) == "player":
+			target["retreated"] = true
+	return dmg
+
+
+func _apply_archer_skill_after(actor: Dictionary, target: Dictionary, spell: Dictionary, result: Dictionary) -> void:
+	if spell.is_empty():
+		return
+	var skill_name := str(spell.get("name", ""))
+	var dealt := int(result.get("damage", 0))
+	var shots: Array = result.get("shots", [])
+	if shots.size() > 0:
+		dealt = int(shots[0].get("damage", dealt))
+	if skill_name == "Evasive shot":
+		actor["avoid_temp"] = 30
+		actor["avoid_turns"] = 1
+		_log("%s gains +30 avoid for 1 turn." % actor["name"])
+	if not bool(result.get("hit", false)):
+		return
+	if skill_name == "Piercing shot":
+		var behind := _unit_at(_behind_hex(actor, target))
+		if not behind.is_empty() and behind.get("alive", true) and behind["id"] != actor["id"]:
+			var pierce := int(round(float(Combat.calculated_attack(actor, behind, _attack_opts(actor, behind, false, spell))) * 0.8))
+			var applied := _apply_flat_damage(behind, pierce)
+			_log("Piercing shot hits %s for %d." % [behind["name"], applied])
+			_note_retreat(behind, {"retreated": behind.get("retreated", false), "killed": not behind.get("alive", true)})
+	if skill_name == "Pin down":
+		for _i in 2:
+			if not target.get("alive", true):
+				break
+			var fdmg := Combat.follow_up_damage_amount(actor, target, dealt)
+			var applied_follow := _apply_flat_damage(target, fdmg)
+			_play_sfx(_arrow_sound_path())
+			_log("Pin down extra arrow hits %s for %d." % [target["name"], applied_follow])
+		if target.get("alive", true):
+			target["rooted_turns"] = 1
+			_log("%s is rooted and cannot move for 1 turn." % target["name"])
+		_note_retreat(target, {"retreated": target.get("retreated", false), "killed": not target.get("alive", true)})
+	if skill_name == "Falling Star":
+		var splashed := 0
+		for other in battle.get("units", []):
+			if splashed >= 2:
+				break
+			if other["id"] == target["id"] or not other.get("alive", true):
+				continue
+			if other["side"] != target["side"]:
+				continue
+			if Combat.manhattan(target["pos"], other["pos"]) != 1:
+				continue
+			var splash := int(round(float(dealt) * 0.5))
+			var applied_splash := _apply_flat_damage(other, splash)
+			_log("Falling Star hits %s for %d." % [other["name"], applied_splash])
+			_note_retreat(other, {"retreated": other.get("retreated", false), "killed": not other.get("alive", true)})
+			splashed += 1
+
+
+func _tick_unit_buffs(unit: Dictionary, after_action: bool) -> void:
+	if int(unit.get("avoid_turns", 0)) > 0:
+		unit["avoid_turns"] = int(unit["avoid_turns"]) - 1
+		if int(unit["avoid_turns"]) <= 0:
+			unit["avoid_temp"] = 0
+	if bool(unit.get("fairy_buff", false)):
+		unit["fairy_turns"] = int(unit.get("fairy_turns", 1)) - 1
+		if int(unit.get("fairy_turns", 0)) <= 0:
+			unit["wil"] = int(unit["wil"]) - 2
+			unit["ins"] = int(unit["ins"]) - 3
+			unit["fairy_buff"] = false
+	if after_action and int(unit.get("rooted_turns", 0)) > 0:
+		unit["rooted_turns"] = int(unit["rooted_turns"]) - 1
+	if after_action:
+		Combat.tick_stat_drop(unit)
+		Combat.tick_move_down(unit)
+		Combat.tick_cold_front(unit)
+		var wither := Combat.apply_end_turn_wither(unit)
+		if wither != "":
+			_log(wither)
+			_note_retreat(unit)
 
 
 func _grant_boss_gael(enemy: Dictionary) -> void:
@@ -3193,7 +3926,9 @@ func _play_retaliation() -> void:
 	var ret := Combat.resolve_attack(target, actor, _attack_opts(target, actor, true, spell))
 	await _play_attack_visual(target, actor, ret, spell, target_hp, actor_hp)
 	_note_retreat(actor, ret)
+	_note_essence_attack(target, actor, ret, actor.get("side", "") == "player")
 	if target.get("side", "") == "player":
+		_note_essence_counter_kill(target, actor, ret)
 		await _grant_combat_exp(target, actor, ret)
 	if ret.get("killed", false) and actor.get("boss", false):
 		battle["boss_dead_turn"] = battle["turn"]
@@ -3229,6 +3964,17 @@ func _finish_combat_seq() -> void:
 		if player_initiated:
 			await _try_open_tile(actor)
 			_sync_roster_unit(actor)
+			if str(actor.get("promoted", "")) == "hussar" and actor.get("alive", true) and int(actor.get("rooted_turns", 0)) <= 0:
+				actor["acted"] = false
+				actor["moved"] = false
+				selected_id = str(actor["id"])
+				awaiting = "hussar_move"
+				board.selected = actor["pos"]
+				_recompute_ranges(actor)
+				_log("%s can move at most 2 hexes." % actor["name"])
+				_refresh_battle_buttons()
+				board.queue_redraw()
+				return
 			actor["acted"] = true
 	selected_id = ""
 	board.selected = Vector2i(-1, -1)
@@ -3301,6 +4047,7 @@ func _try_heal(target: Dictionary) -> void:
 	await _play_heal_visual(actor, target, healer_hp, target_hp_before, target_hp_after)
 	target["hp"] = target_hp_after
 	_log("%s healed %s for %d. %s HP %d." % [actor["name"], target["name"], amount, target["name"], target["hp"]])
+	_note_essence_heal(actor, target)
 	if actor["name"] == "Resa":
 		await _grant_exp_now(actor, int(round(float(Combat.exp_for_hit(1, 1, chapter)) * 1.2)), true)
 	_hide_combat_view()
@@ -3353,10 +4100,28 @@ func _begin_spell() -> void:
 func _try_spell(pos: Vector2i, target: Dictionary) -> void:
 	var actor := _unit_by_id(selected_id)
 	var sid: String = actor.get("pending_spell", "")
-	if sid == "" or target.is_empty():
+	if sid == "":
 		awaiting = "spell"
 		return
-	var spell: Dictionary = Catalog.spells[sid]
+	var spell: Dictionary = Catalog.spell_for(actor, sid)
+	if str(spell.get("kind", "")) == "terrain":
+		if pos not in _stonecrack_hexes(actor):
+			awaiting = "spell"
+			return
+		awaiting = ""
+		await _cast_stonecrack(actor, pos, sid, spell)
+		return
+	if target.is_empty():
+		awaiting = "spell"
+		return
+	if str(spell.get("area", "")) == "front_1x3":
+		if pos not in _tide_hexes(actor):
+			awaiting = "spell"
+			return
+		awaiting = ""
+		_start_skill_cooldown(actor, sid)
+		await _cast_tide(actor, spell)
+		return
 	if not _skill_can_target(actor, target):
 		awaiting = "spell"
 		return
@@ -3366,6 +4131,10 @@ func _try_spell(pos: Vector2i, target: Dictionary) -> void:
 		return
 	if spell.get("kind", "") == "heal":
 		await _try_heal(target)
+		return
+	if spell.get("kind", "") == "curse":
+		_start_skill_cooldown(actor, sid)
+		await _cast_wither(actor, target, spell)
 		return
 	_start_skill_cooldown(actor, sid)
 	await _player_attack(actor, target, spell)
@@ -3380,7 +4149,13 @@ func _cast_shield(actor: Dictionary, target: Dictionary, sid: String, spell: Dic
 		combat_view.skip_anim = _headless()
 		combat_view.show_shield(actor, target, caster_hp, target_hp)
 	_play_sfx(str(SFX["shield"]))
-	target["shield"] = maxi(int(target.get("shield", 0)), int(spell["power"]))
+	var shield_hp := _light_coat_amount(actor, spell)
+	target["shield"] = maxi(int(target.get("shield", 0)), shield_hp)
+	target["shield_caster"] = str(actor.get("cid", actor.get("id", "")))
+	if float(spell.get("self_shield_ratio", 0.0)) > 0.0 and str(actor.get("id", "")) != str(target.get("id", "")):
+		var self_shield := int(round(float(shield_hp) * float(spell["self_shield_ratio"])))
+		actor["shield"] = maxi(int(actor.get("shield", 0)), self_shield)
+		actor["shield_caster"] = str(actor.get("cid", actor.get("id", "")))
 	if combat_view:
 		combat_view.set_receiver_shield(int(target["shield"]))
 	_start_skill_cooldown(actor, sid)
@@ -3439,6 +4214,8 @@ func _use_potion() -> void:
 func _end_player_turn() -> void:
 	if battle.get("phase", "") != "player" or level_busy or combat_busy or not combat_seq.is_empty():
 		return
+	if awaiting == "hussar_move" and selected_id != "":
+		await _end_hussar_move(_unit_by_id(selected_id))
 	move_undo = {}
 	_hide_action_popup()
 	_clear_battle_log()
@@ -3458,6 +4235,7 @@ func _run_enemy_phase() -> void:
 		enemy["acted_this_phase"] = true
 		_tick_skill_cooldowns(enemy)
 		var started := await _enemy_act(enemy)
+		_tick_unit_buffs(enemy, true)
 		if started:
 			return
 		if _players_alive() == 0:
@@ -3468,13 +4246,16 @@ func _run_enemy_phase() -> void:
 		enemy["acted_this_phase"] = false
 	battle["turn"] = int(battle["turn"]) + 1
 	battle["phase"] = "player"
+	_tick_cracks()
 	_spawn_for_turn(int(battle["turn"]))
+	_resolve_essence_turn()
 	for unit in battle["units"]:
 		if unit["side"] == "player":
 			unit["acted"] = false
 			unit["moved"] = false
 			unit["defending"] = false
 			_tick_skill_cooldowns(unit)
+			_tick_unit_buffs(unit, true)
 	title_label.text = deploy_map["title"] + "  Turn %d" % battle["turn"]
 	_clear_battle_log()
 	board.queue_redraw()
@@ -3511,9 +4292,14 @@ func _enemy_attack(enemy: Dictionary, target: Dictionary) -> bool:
 	combat_busy = true
 	var enemy_hp := int(enemy["hp"])
 	var target_hp := int(target["hp"])
+	var hp_before := int(target.get("hp", 0))
+	var max_hp := maxi(1, int(target.get("max_hp", 1)))
+	_try_wisp(target)
 	var result := Combat.resolve_attack(enemy, target, _attack_opts(enemy, target, false, spell))
 	await _play_attack_visual(enemy, target, result, spell, enemy_hp, target_hp)
 	_note_retreat(target, result)
+	_note_essence_attack(enemy, target, result, true)
+	_note_essence_initiated(target, enemy, result, hp_before, max_hp)
 	_begin_combat_seq(enemy, target, result, spell, false)
 	await _auto_retaliate_if_needed()
 	combat_busy = false
@@ -3631,6 +4417,7 @@ func _animate_unit_path(unit: Dictionary, path: Array) -> void:
 			board.units = battle["units"]
 			board.queue_redraw()
 	unit["pos"] = path[path.size() - 1]
+	_refresh_crack_avoid()
 	if board:
 		board.unit_draw.erase(uid)
 		board.units = battle["units"]
@@ -4032,13 +4819,15 @@ func _sync_roster_unit(unit: Dictionary) -> void:
 	data["gear"] = unit["gear"]
 	data["known_spells"] = unit.get("known_spells", [])
 	data["equipped_spells"] = unit.get("equipped_spells", [])
+	data["spell_levels"] = unit.get("spell_levels", data.get("spell_levels", {}))
 	data["school"] = unit.get("school", "")
 	data["school_points"] = int(unit.get("school_points", data.get("school_points", 0)))
 	data["school_point_granted"] = bool(unit.get("school_point_granted", data.get("school_point_granted", false)))
 	data["promotions"] = unit.get("promotions", 0)
 	data["promoted"] = unit.get("promoted", "")
-	data["essence_owned"] = unit.get("essence_owned", [])
-	data["essence_equipped"] = unit.get("essence_equipped", [])
+	data["essence_owned"] = data.get("essence_owned", unit.get("essence_owned", []))
+	data["essence_equipped"] = data.get("essence_equipped", unit.get("essence_equipped", []))
+	Catalog.ensure_essence_state(data)
 	if bool(unit.get("retreated", false)) or (not unit.get("alive", true) and unit.get("side", "") == "player"):
 		data["retreated"] = true
 		unit["hp"] = 0
@@ -4452,6 +5241,7 @@ func _clear_container(box: Node) -> void:
 
 func _open_rest() -> void:
 	_stop_chapter_music()
+	_stop_lore_music()
 	_hide_retreat_banner()
 	_hide_turn_banner()
 	mode = "rest"
@@ -4494,7 +5284,10 @@ func _open_rest() -> void:
 		_add_rest_button(_framed_rest_button("Consume elixir", _consume_elixir_menu, false))
 	_add_rest_button(_framed_rest_button("Equip inventory", _equip_menu, false))
 	_add_rest_button(_framed_rest_button("School / promotion", _growth_menu, false, _promotion_is_new()))
-	_add_rest_button(_gray_button("Essence"))
+	if Catalog.essence_menu_open(roster):
+		_add_rest_button(_framed_rest_button("Essence", _essence_menu, false))
+	else:
+		_add_rest_button(_gray_button("Essence"))
 	_add_rest_button(_framed_rest_button("Next chapter", _leave_rest, false))
 	_refresh_option_menu()
 	_save_game()
@@ -4585,7 +5378,7 @@ func _draw_spell_management(cid: String) -> void:
 		slot_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		if slot_i < equipped_list.size():
 			var equipped_id := str(equipped_list[slot_i])
-			slot_label.text = "Slot %d  %s" % [slot_i + 1, str(Catalog.spells[equipped_id]["name"])]
+			slot_label.text = "Slot %d  %s" % [slot_i + 1, str(Catalog.spell_for(data, equipped_id)["name"])]
 		else:
 			slot_label.text = "Slot %d  Empty" % [slot_i + 1]
 		slot_row.add_child(slot_label)
@@ -4598,7 +5391,7 @@ func _draw_spell_management(cid: String) -> void:
 		row.alignment = BoxContainer.ALIGNMENT_CENTER
 		row.add_theme_constant_override("separation", 8)
 		var name_btn := Button.new()
-		name_btn.text = str(Catalog.spells[spell_id]["name"])
+		name_btn.text = str(Catalog.spell_for(data, spell_id)["name"])
 		name_btn.custom_minimum_size = Vector2(180, 36)
 		name_btn.add_theme_color_override("font_color", Color(1.0, 0.9, 0.42))
 		name_btn.add_theme_font_size_override("font_size", 18)
@@ -4623,7 +5416,7 @@ func _equip_party_spell(cid: String, spell_id: String) -> void:
 	if not roster.has(cid):
 		return
 	if Catalog.try_equip_spell(roster[cid], spell_id):
-		_log("%s equipped %s." % [roster[cid]["name"], Catalog.spells[spell_id]["name"]])
+		_log("%s equipped %s." % [roster[cid]["name"], Catalog.spell_for(roster[cid], spell_id)["name"]])
 		_save_game()
 	_show_party()
 
@@ -4632,7 +5425,7 @@ func _unequip_party_spell(cid: String, spell_id: String) -> void:
 	if not roster.has(cid):
 		return
 	Catalog.unequip_spell(roster[cid], spell_id)
-	_log("%s unequipped %s." % [roster[cid]["name"], Catalog.spells[spell_id]["name"]])
+	_log("%s unequipped %s." % [roster[cid]["name"], Catalog.spell_for(roster[cid], spell_id)["name"]])
 	_save_game()
 	_show_party()
 
@@ -5282,13 +6075,15 @@ func _show_spell_prompt(spell_id: String) -> void:
 	if not Catalog.spells.has(spell_id):
 		return
 	_clear_prompt_box()
-	var spell_lines := Catalog.spell_stat_lines(spell_id)
+	var prompt_data: Dictionary = roster[party_pick] if party_pick != "" and roster.has(party_pick) else {}
+	var spell_lines := Catalog.spell_stat_lines(spell_id, prompt_data)
 	for line_i in spell_lines.size():
 		if line_i == 0:
 			rest_item_prompt_box.add_child(_name_line(str(spell_lines[line_i])))
 		else:
 			rest_item_prompt_box.add_child(_prompt_line(str(spell_lines[line_i]), true))
-	var description := str(Catalog.spells[spell_id].get("description", ""))
+	var shown: Dictionary = Catalog.spell_for(prompt_data, spell_id) if not prompt_data.is_empty() else Catalog.spells[spell_id]
+	var description := str(shown.get("description", ""))
 	if description != "":
 		rest_item_prompt_box.add_child(_prompt_line(description, true))
 	rest_item_prompt.visible = true
@@ -5298,6 +6093,7 @@ func _show_school_prompt(school: String) -> void:
 	_clear_prompt_box()
 	rest_item_prompt_box.add_child(_name_line(school))
 	var spell_ids: Array = Catalog.school_spell_ids(school)
+	spell_ids.append_array(Catalog.school_lv2_spell_ids(school))
 	for i in spell_ids.size():
 		var spell_id := str(spell_ids[i])
 		if not Catalog.spells.has(spell_id):
@@ -5731,7 +6527,7 @@ func _growth_menu() -> void:
 	mode = "school"
 	_hide_item_prompt()
 	title_label.text = "School and promotion"
-	body_label.text = "Sorcerer can choose a school at level 3. After the first promotion, an archer can learn another skill from a school."
+	body_label.text = "Sorcerer can choose a school at level 3. After the first promotion, a sorcerer can learn that school's new level 2 spell, and an archer can learn one shooting skill."
 	board.visible = false
 	side_box.visible = false
 	shop_center.visible = false
@@ -5780,9 +6576,11 @@ func _draw_school_panel() -> void:
 		if class_id == "sorcerer" and int(data.get("level", 1)) >= 3 and str(data.get("school", "")) == "" and int(data.get("school_points", 0)) > 0:
 			school_learn_open = true
 			_add_school_choice_buttons()
-		if class_id == "archer" and int(data.get("promotions", 0)) >= 1 and str(data.get("school", "")) == "":
+		if class_id == "archer" and int(data.get("promotions", 0)) >= 1 and int(data.get("level", 1)) >= 6 and Catalog.learned_archer_school_skill(data) == "":
 			school_learn_open = true
-			_add_school_choice_buttons()
+			_add_archer_skill_buttons(data)
+		if class_id == "sorcerer" and str(data.get("school", "")) != "" and (int(data.get("promotions", 0)) >= 1 or int(data.get("level", 1)) >= 6):
+			_add_sorcerer_lv2_spell_buttons(data)
 		if int(data.get("promotions", 0)) == 0 and int(data.get("level", 1)) >= Catalog.promotion_unlock_level(data):
 			if promote_confirm and promote_route != "" and promote_route != "choosing":
 				_draw_promotion_confirm(data)
@@ -5807,6 +6605,84 @@ func _add_school_choice_buttons() -> void:
 		button.mouse_entered.connect(_show_school_prompt.bind(school))
 		button.mouse_exited.connect(_hide_item_prompt)
 		flow.add_child(button)
+
+
+func _add_archer_skill_buttons(data: Dictionary) -> void:
+	for sid in Catalog.archer_school_skills(str(data.get("promoted", ""))):
+		var spell_id := str(sid)
+		if not Catalog.spells.has(spell_id):
+			continue
+		var button := _hover_box(str(Catalog.spells[spell_id]["name"]), Vector2(220, 40))
+		button.pressed.connect(_choose_archer_skill.bind(school_pick, spell_id))
+		button.mouse_entered.connect(_show_spell_prompt.bind(spell_id))
+		button.mouse_exited.connect(_hide_item_prompt)
+		rest_list.add_child(button)
+
+
+func _add_sorcerer_lv2_spell_buttons(data: Dictionary) -> void:
+	var offered := false
+	for sid in Catalog.school_lv2_spell_ids(str(data.get("school", ""))):
+		var spell_id := str(sid)
+		if not Catalog.spells.has(spell_id):
+			continue
+		if spell_id in data.get("known_spells", []):
+			continue
+		if spell_id == "stonecrack":
+			if int(data.get("level", 1)) < 6:
+				continue
+		elif int(data.get("promotions", 0)) < 1:
+			continue
+		offered = true
+		var button := _hover_box(str(Catalog.spells[spell_id]["name"]), Vector2(220, 40))
+		button.pressed.connect(_choose_sorcerer_lv2_spell.bind(school_pick, spell_id))
+		button.mouse_entered.connect(_show_spell_prompt.bind(spell_id))
+		button.mouse_exited.connect(_hide_item_prompt)
+		rest_list.add_child(button)
+	if offered:
+		school_learn_open = true
+
+
+func _choose_sorcerer_lv2_spell(cid: String, spell_id: String) -> void:
+	if not roster.has(cid):
+		return
+	var data: Dictionary = roster[cid]
+	if str(data.get("class", "")) != "sorcerer":
+		return
+	if spell_id == "stonecrack":
+		if int(data.get("level", 1)) < 6:
+			return
+	elif int(data.get("promotions", 0)) < 1:
+		return
+	if spell_id not in Catalog.school_lv2_spell_ids(str(data.get("school", ""))):
+		return
+	if spell_id in data.get("known_spells", []):
+		return
+	Catalog.learn_spell(data, spell_id)
+	_log("%s learned %s." % [data["name"], Catalog.spells[spell_id]["name"]])
+	school_pick = cid
+	_draw_school_panel()
+	_save_game()
+	_show_new_spell_popup(data, [spell_id])
+
+
+func _choose_archer_skill(cid: String, spell_id: String) -> void:
+	if not roster.has(cid):
+		return
+	var data: Dictionary = roster[cid]
+	if str(data.get("class", "")) != "archer":
+		return
+	if int(data.get("promotions", 0)) < 1 or int(data.get("level", 1)) < 6:
+		return
+	if Catalog.learned_archer_school_skill(data) != "":
+		return
+	if spell_id not in Catalog.archer_school_skills(str(data.get("promoted", ""))):
+		return
+	Catalog.learn_spell(data, spell_id)
+	_log("%s learned %s." % [data["name"], Catalog.spells[spell_id]["name"]])
+	school_pick = cid
+	_draw_school_panel()
+	_save_game()
+	_show_new_spell_popup(data, [spell_id])
 
 func _school_back() -> void:
 	if promote_confirm or promote_route != "":
@@ -5844,8 +6720,7 @@ func _choose_school(cid: String, school: String) -> void:
 			return
 		data["school_points"] = int(data["school_points"]) - 1
 	elif class_id == "archer":
-		if int(data.get("promotions", 0)) < 1:
-			return
+		return
 	else:
 		return
 	data["school"] = school
@@ -5896,10 +6771,13 @@ func _draw_promotion_choices() -> void:
 		var ready := Catalog.promotion_route_ready(data, route)
 		var button := _hover_box(str(route["name"]), Vector2(260, 40))
 		button.disabled = not ready
+		if str(route.get("id", "")) == "spellbow":
+			button.disabled = true
+			_gray_deploy_name(button)
 		if ready:
 			button.pressed.connect(_choose_promotion_route.bind(str(route["id"])))
-			button.mouse_entered.connect(_show_promotion_hover.bind(route))
-			button.mouse_exited.connect(_hide_item_prompt)
+		button.mouse_entered.connect(_show_promotion_hover.bind(route))
+		button.mouse_exited.connect(_hide_item_prompt)
 		rest_list.add_child(button)
 	promote_route = "choosing"
 
@@ -5980,9 +6858,15 @@ func _apply_promotion(cid: String, route_id: String) -> void:
 			await get_tree().create_timer(0.28).timeout
 	d["promotions"] = 1
 	d["promoted"] = str(route["id"])
+	var upgraded: Array = Catalog.upgrade_learned_spells(d)
+	Catalog.upgrade_taplen_gear(d)
+	if upgraded.size() > 0:
+		var names: PackedStringArray = []
+		for sid in upgraded:
+			names.append(str(Catalog.spell_for(d, str(sid))["name"]))
+		_log("%s upgraded %s." % [d["name"], ", ".join(names)])
 	if d["name"] == "Feil":
 		for _step in 2:
-			d["stats"][2] = int(d["stats"][2]) + 1
 			shown[2] = int(shown[2]) + 1
 			boosted["TAL"] = int(boosted.get("TAL", 0)) + 1
 			_show_promotion_result(d, route, shown, move_shown, boosted)
@@ -5991,13 +6875,19 @@ func _apply_promotion(cid: String, route_id: String) -> void:
 				await get_tree().create_timer(0.28).timeout
 	if d["name"] in ["Bryon", "Rossven"]:
 		for _step in 3:
-			d["stats"][0] = int(d["stats"][0]) + 1
 			shown[0] = int(shown[0]) + 1
 			boosted["HP"] = int(boosted.get("HP", 0)) + 1
 			_show_promotion_result(d, route, shown, move_shown, boosted)
 			_play_sfx(str(SFX["stat_boost"]))
 			if not _headless():
 				await get_tree().create_timer(0.28).timeout
+	if d["name"] in ["Resa", "Taplen", "Norton"]:
+		shown[4] = int(shown[4]) + 1
+		boosted["INT"] = int(boosted.get("INT", 0)) + 1
+		_show_promotion_result(d, route, shown, move_shown, boosted)
+		_play_sfx(str(SFX["stat_boost"]))
+		if not _headless():
+			await get_tree().create_timer(0.28).timeout
 	_show_promotion_result(d, route, shown, move_shown, boosted)
 	_log("%s promoted to %s." % [d["name"], route["name"]])
 	promote_route = ""
@@ -6020,18 +6910,355 @@ func _promote(cid: String) -> void:
 	_begin_promote(cid)
 
 
+func _end_hussar_move(actor: Dictionary) -> void:
+	if actor.is_empty():
+		awaiting = ""
+		return
+	awaiting = ""
+	actor["acted"] = true
+	actor["moved"] = true
+	_tick_unit_buffs(actor, true)
+	_sync_roster_unit(actor)
+	selected_id = ""
+	board.selected = Vector2i(-1, -1)
+	board.reachable = {}
+	board.attackable = {}
+	_hide_action_popup()
+	board.queue_redraw()
+	_refresh_battle_buttons()
+	_after_player_action()
+
+
+func _light_coat_amount(actor: Dictionary, spell: Dictionary) -> int:
+	var amount := int(spell.get("power", 6))
+	if spell.has("shield_int"):
+		amount += int(round(float(actor.get("int", 0)) * float(spell["shield_int"])))
+	if "light" in actor.get("essence_equipped", []):
+		amount += 4
+	return amount
+
+
+func _apply_gale_heal(actor: Dictionary, spell: Dictionary, result: Dictionary) -> void:
+	if spell.is_empty() or not bool(spell.get("gale_heal", false)):
+		return
+	if not bool(result.get("hit", false)):
+		return
+	var heal := int(round(float(result.get("damage", 0)) * 0.3))
+	if heal <= 0:
+		return
+	var healed: Array = [actor]
+	for other in battle.get("units", []):
+		if other["id"] == actor["id"] or not other.get("alive", true):
+			continue
+		if other.get("side", "") != actor.get("side", ""):
+			continue
+		if Combat.manhattan(actor["pos"], other["pos"]) == 1:
+			healed.append(other)
+	for unit in healed:
+		unit["hp"] = mini(int(unit["max_hp"]), int(unit["hp"]) + heal)
+		_log("Gentle Gale lv2 heals %s for %d." % [unit["name"], heal])
+
+
+func _essence_data(unit: Dictionary) -> Dictionary:
+	if unit.is_empty() or not unit.has("cid") or not roster.has(unit["cid"]):
+		return {}
+	var data: Dictionary = roster[unit["cid"]]
+	Catalog.ensure_essence_state(data)
+	return data
+
+
+func _essence_progress(data: Dictionary) -> Dictionary:
+	Catalog.ensure_essence_state(data)
+	return data["essence_progress"]
+
+
+func _reset_essence_chapter_progress() -> void:
+	for cid in roster:
+		var data: Dictionary = roster[cid]
+		Catalog.ensure_essence_state(data)
+		var progress: Dictionary = data["essence_progress"]
+		for key in ["wisdom_levels", "phantom_backs", "death_crits", "life_hits", "light_blocks", "precision_hits", "precision_miss", "intuition_kill", "intuition_crit", "intuition_dodge", "intuition_follow"]:
+			progress[key] = 0
+
+
+func _reset_essence_level_progress(cid: String) -> void:
+	if not roster.has(cid):
+		return
+	var data: Dictionary = roster[cid]
+	Catalog.ensure_essence_state(data)
+	var progress: Dictionary = data["essence_progress"]
+	progress["trickster_dodges"] = 0
+	progress["learning_attacks"] = 0
+	progress["mercy_heals"] = {}
+	progress["swiftness_kills"] = 0
+	progress["resilience_hits"] = 0
+
+
+func _check_intuition(data: Dictionary) -> void:
+	var progress := _essence_progress(data)
+	if int(progress.get("intuition_kill", 0)) > 0 and int(progress.get("intuition_crit", 0)) > 0 and int(progress.get("intuition_dodge", 0)) > 0 and int(progress.get("intuition_follow", 0)) > 0:
+		Catalog.mark_essence_ready(data, "intuition")
+
+
+func _note_essence_level(unit: Dictionary) -> void:
+	var data := _essence_data(unit)
+	if data.is_empty():
+		return
+	var progress := _essence_progress(data)
+	progress["wisdom_levels"] = int(progress.get("wisdom_levels", 0)) + 1
+	if int(progress["wisdom_levels"]) >= 2:
+		Catalog.mark_essence_ready(data, "wisdom")
+
+
+func _note_essence_heal(healer: Dictionary, target: Dictionary) -> void:
+	var data := _essence_data(healer)
+	if data.is_empty():
+		return
+	var progress := _essence_progress(data)
+	if typeof(progress.get("mercy_heals", {})) != TYPE_DICTIONARY:
+		progress["mercy_heals"] = {}
+	var key := str(target.get("cid", target.get("id", "")))
+	progress["mercy_heals"][key] = int(progress["mercy_heals"].get(key, 0)) + 1
+	if int(progress["mercy_heals"][key]) >= 4:
+		Catalog.mark_essence_ready(data, "mercy")
+
+
+func _note_essence_attack(attacker: Dictionary, defender: Dictionary, result: Dictionary, initiated_on_player: bool) -> void:
+	if attacker.get("side", "") == "player":
+		var data := _essence_data(attacker)
+		if not data.is_empty():
+			var progress := _essence_progress(data)
+			progress["learning_attacks"] = int(progress.get("learning_attacks", 0)) + 1
+			if int(progress["learning_attacks"]) >= 10:
+				Catalog.mark_essence_ready(data, "learning")
+			if bool(result.get("hit", false)):
+				if int(progress.get("precision_miss", 0)) <= 0:
+					progress["precision_hits"] = int(progress.get("precision_hits", 0)) + 1
+					if int(progress["precision_hits"]) >= 5:
+						Catalog.mark_essence_ready(data, "precision")
+			else:
+				progress["precision_miss"] = 1
+			if bool(result.get("crit", false)):
+				progress["death_crits"] = int(progress.get("death_crits", 0)) + 1
+				progress["intuition_crit"] = 1
+				if int(progress["death_crits"]) >= 2:
+					Catalog.mark_essence_ready(data, "death")
+			if bool(result.get("follow_up", false)):
+				progress["intuition_follow"] = 1
+			if bool(result.get("killed", false)):
+				progress["intuition_kill"] = 1
+				progress["swiftness_kills"] = int(progress.get("swiftness_kills", 0)) + 1
+				if int(progress["swiftness_kills"]) >= 2:
+					Catalog.mark_essence_ready(data, "swiftness")
+				if bool(result.get("follow_up", false)):
+					progress["spark_kills"] = int(progress.get("spark_kills", 0)) + 1
+					if int(progress["spark_kills"]) >= 3:
+						Catalog.mark_essence_ready(data, "spark")
+				if _is_behind(attacker, defender):
+					progress["phantom_backs"] = int(progress.get("phantom_backs", 0)) + 1
+					if int(progress["phantom_backs"]) >= 4:
+						Catalog.mark_essence_ready(data, "phantom")
+			_check_intuition(data)
+	if defender.get("side", "") == "player":
+		var def_data := _essence_data(defender)
+		if not def_data.is_empty():
+			var def_progress := _essence_progress(def_data)
+			if bool(result.get("dodge", false)):
+				def_progress["trickster_dodges"] = int(def_progress.get("trickster_dodges", 0)) + 1
+				def_progress["intuition_dodge"] = 1
+				if int(def_progress["trickster_dodges"]) >= 4:
+					Catalog.mark_essence_ready(def_data, "trickster")
+				_check_intuition(def_data)
+			if bool(result.get("hit", false)) and int(result.get("damage", 0)) > 0 and defender.get("alive", true):
+				def_progress["life_hits"] = int(def_progress.get("life_hits", 0)) + 1
+				if int(def_progress["life_hits"]) >= 8:
+					Catalog.mark_essence_ready(def_data, "life")
+			if int(result.get("shield_absorbed", 0)) > 0:
+				var caster_id := str(result.get("shield_caster", defender.get("shield_caster", "")))
+				if caster_id != "" and roster.has(caster_id):
+					var caster: Dictionary = roster[caster_id]
+					Catalog.ensure_essence_state(caster)
+					var caster_progress: Dictionary = caster["essence_progress"]
+					caster_progress["light_blocks"] = int(caster_progress.get("light_blocks", 0)) + 1
+					if int(caster_progress["light_blocks"]) >= 5:
+						Catalog.mark_essence_ready(caster, "light")
+	if initiated_on_player:
+		pass
+
+
+func _note_essence_initiated(defender: Dictionary, attacker: Dictionary, result: Dictionary, hp_before: int, max_hp: int) -> void:
+	var data := _essence_data(defender)
+	if data.is_empty():
+		return
+	var progress := _essence_progress(data)
+	progress["resilience_hits"] = int(progress.get("resilience_hits", 0)) + 1
+	if float(hp_before) / float(max_hp) < 0.3 and bool(result.get("killed", false)) == false:
+		pass
+	if float(hp_before) / float(maxi(1, max_hp)) < 0.3:
+		# Retaliation kill is noted after the counter if the enemy falls.
+		defender["vengeance_window"] = true
+		defender["vengeance_enemy"] = str(attacker.get("id", ""))
+
+
+func _note_essence_counter_kill(player: Dictionary, enemy: Dictionary, result: Dictionary) -> void:
+	if not bool(player.get("vengeance_window", false)):
+		return
+	if str(player.get("vengeance_enemy", "")) != str(enemy.get("id", "")):
+		return
+	if bool(result.get("killed", false)):
+		var data := _essence_data(player)
+		if not data.is_empty():
+			Catalog.mark_essence_ready(data, "vengeance")
+	player["vengeance_window"] = false
+
+
+func _resolve_essence_turn() -> void:
+	for unit in battle.get("units", []):
+		if unit.get("side", "") != "player":
+			continue
+		var data := _essence_data(unit)
+		if data.is_empty():
+			continue
+		var progress := _essence_progress(data)
+		if int(progress.get("resilience_hits", 0)) >= 3 and unit.get("alive", true):
+			Catalog.mark_essence_ready(data, "resilience")
+		progress["resilience_hits"] = 0
+		progress["swiftness_kills"] = 0
+		unit["vengeance_window"] = false
+
+
 func _essence_menu() -> void:
-	return
+	mode = "essence"
+	title_label.text = "Essence"
+	body_label.text = "A condition can be met before promotion. Essence can be bought only after the first promotion."
+	board.visible = false
+	side_box.visible = false
+	shop_center.visible = false
+	rest_menu.visible = false
+	if inventory_center:
+		inventory_center.visible = false
+	rest_center.visible = true
+	_clear_container(rest_party_row)
+	_clear_container(rest_action_row)
+	_clear_container(rest_list)
+	_clear_rest_detail()
+	var ids := _party_member_ids()
+	for cid in ids:
+		var unpromoted := int(roster[cid].get("promotions", 0)) < 1
+		var button := _profile_frame(str(cid), unpromoted, _select_essence_character.bind(str(cid)))
+		rest_party_row.add_child(button)
+	if party_pick != "" and roster.has(party_pick):
+		_draw_essence_list(party_pick)
+	_sync_rest_action_row()
+	_show_rest_back(_open_rest)
+	_refresh_option_menu()
+
+
+func _select_essence_character(cid: String) -> void:
+	party_pick = cid
+	_essence_menu()
+
+
+func _draw_essence_list(cid: String) -> void:
+	var data: Dictionary = roster[cid]
+	Catalog.ensure_essence_state(data)
+	var header := Label.new()
+	header.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	header.text = "%s Essence" % data["name"]
+	rest_list.add_child(header)
+	if int(data.get("promotions", 0)) < 1:
+		var note := Label.new()
+		note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		note.text = "Promote first. Saved conditions stay ready."
+		rest_list.add_child(note)
+	for ess in Catalog.essence:
+		var eid := str(ess["id"])
+		var row := HBoxContainer.new()
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+		row.add_theme_constant_override("separation", 8)
+		var name_btn := Button.new()
+		name_btn.text = str(ess["name"])
+		name_btn.custom_minimum_size = Vector2(220, 36)
+		var ready: bool = Catalog.essence_condition_met(data, eid)
+		var owned: bool = eid in data["essence_owned"]
+		var promoted: bool = int(data.get("promotions", 0)) >= 1
+		if not promoted or (not ready and not owned):
+			name_btn.disabled = true
+			_gray_retreated_name(name_btn)
+		row.add_child(name_btn)
+		var action := Button.new()
+		action.custom_minimum_size = Vector2(140, 32)
+		if owned:
+			if eid in data["essence_equipped"]:
+				action.text = "Unequip"
+				action.pressed.connect(_unequip_essence.bind(cid, eid))
+			else:
+				action.text = "Equip"
+				action.disabled = data["essence_equipped"].size() >= Catalog.essence_equip_limit(data)
+				action.pressed.connect(_equip_essence.bind(cid, eid))
+		elif Catalog.essence_can_buy(data, eid):
+			action.text = "Buy %d" % int(ess["cost"])
+			action.pressed.connect(_buy_essence.bind(cid, eid))
+		else:
+			action.text = "Locked"
+			action.disabled = true
+		row.add_child(action)
+		rest_list.add_child(row)
+		var detail := Label.new()
+		detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		detail.text = "%s  %s" % [str(ess.get("criterion", "")), str(ess.get("effect", ""))]
+		rest_list.add_child(detail)
+
+
+func _buy_essence(cid: String, eid: String) -> void:
+	if not roster.has(cid):
+		return
+	var data: Dictionary = roster[cid]
+	var ess := Catalog.essence_by_id(eid)
+	if ess.is_empty() or not Catalog.essence_can_buy(data, eid):
+		return
+	if gael < int(ess["cost"]):
+		_log("Not enough gael.")
+		body_label.text = "Not enough gael."
+		return
+	gael -= int(ess["cost"])
+	data["essence_owned"].append(eid)
+	if data["essence_equipped"].size() < Catalog.essence_equip_limit(data):
+		data["essence_equipped"].append(eid)
+	_play_sfx(str(SFX["purchase"]))
+	_log("%s acquired %s for %d gael." % [data["name"], ess["name"], int(ess["cost"])])
+	_save_game()
+	_refresh_wallet()
+	_essence_menu()
+
+
+func _equip_essence(cid: String, eid: String) -> void:
+	if not roster.has(cid):
+		return
+	var data: Dictionary = roster[cid]
+	Catalog.ensure_essence_state(data)
+	if eid not in data["essence_owned"]:
+		return
+	if data["essence_equipped"].size() >= Catalog.essence_equip_limit(data):
+		return
+	if eid not in data["essence_equipped"]:
+		data["essence_equipped"].append(eid)
+	_save_game()
+	_essence_menu()
+
+
+func _unequip_essence(cid: String, eid: String) -> void:
+	if not roster.has(cid):
+		return
+	var data: Dictionary = roster[cid]
+	Catalog.ensure_essence_state(data)
+	data["essence_equipped"].erase(eid)
+	_save_game()
+	_essence_menu()
 
 
 func _unlock_essence(ess: Dictionary) -> void:
-	if gael < int(ess["cost"]):
-		_log("Not enough gael.")
-		return
-	gael -= int(ess["cost"])
-	inventory.append(ess["id"])
-	_log("Unlocked %s. STUB: requirement checks are not fully simulated." % ess["name"])
-	_essence_menu()
+	_buy_essence(party_pick, str(ess.get("id", "")))
 
 
 func _chapter_place_name() -> String:
@@ -6043,6 +7270,8 @@ func _chapter_place_name() -> String:
 
 
 func _show_chapter_intro() -> void:
+	_hide_lore_panel()
+	_stop_lore_music()
 	_hide_retreat_banner()
 	_hide_recruit_confirm()
 	rest_menu.visible = false
@@ -6594,7 +7823,7 @@ func _option_load() -> void:
 func _refresh_option_menu() -> void:
 	if option_panel == null:
 		return
-	var show := mode in ["rest", "party", "inventory", "school", "elixir", "shop", "recruit", "deploy", "battle"]
+	var show := mode in ["rest", "party", "inventory", "school", "elixir", "shop", "recruit", "essence", "deploy", "battle"]
 	option_panel.visible = show
 	var tall := volume_box != null and volume_box.visible
 	option_panel.set_anchors_preset(PRESET_TOP_RIGHT)
@@ -6765,7 +7994,7 @@ func _slot_summary(slot: int) -> String:
 	if data.is_empty():
 		return "Slot %d\nEmpty" % slot
 	var saved_mode := str(data.get("mode", "deploy"))
-	var place := "Rest" if saved_mode in ["rest", "party", "inventory", "school", "elixir", "shop", "recruit"] else "Chapter"
+	var place := "Rest" if saved_mode in ["rest", "party", "inventory", "school", "elixir", "shop", "recruit", "essence"] else "Chapter"
 	var names: PackedStringArray = []
 	var saved_roster: Dictionary = data.get("roster", {})
 	for cid in saved_roster:

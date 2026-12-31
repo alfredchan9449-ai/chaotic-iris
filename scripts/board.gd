@@ -17,6 +17,7 @@ var slot_marks: Dictionary = {}
 var unit_draw: Dictionary = {}
 var map_font: Font
 var opened_tiles: Array = []
+var cracks: Array = []
 var shine_t := 0.0
 const MAP_FONT_PATH := "res://fonts/Cinzel-SemiBold.ttf"
 
@@ -101,6 +102,9 @@ func _draw() -> void:
 				var pulse := 0.45 + 0.35 * (0.5 + 0.5 * sin(shine_t * 4.0))
 				draw_rect(rect, Color(1.0, 0.92, 0.35, pulse))
 				draw_rect(rect, Color(1.0, 0.98, 0.7, 0.95), false, 2.0)
+			if Vector2i(x, y) in cracks:
+				draw_rect(rect, Color(0.42, 0.32, 0.22, 0.72))
+				draw_rect(rect, Color(0.78, 0.62, 0.38, 0.95), false, 2.0)
 			if reachable.has(Vector2i(x, y)):
 				draw_rect(rect, Color(0.3, 0.55, 0.95, 0.35))
 			if attackable.has(Vector2i(x, y)):
