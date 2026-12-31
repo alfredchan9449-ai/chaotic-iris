@@ -16,12 +16,22 @@ var origin: Vector2 = Vector2(8, 8)
 var slot_marks: Dictionary = {}
 var unit_draw: Dictionary = {}
 var map_font: Font
+var opened_tiles: Array = []
+var shine_t := 0.0
 const MAP_FONT_PATH := "res://fonts/Cinzel-SemiBold.ttf"
 
 
 func _ready() -> void:
 	if ResourceLoader.exists(MAP_FONT_PATH):
 		map_font = load(MAP_FONT_PATH)
+	set_process(true)
+
+
+func _process(delta: float) -> void:
+	shine_t += delta
+	if map_data.is_empty():
+		return
+	queue_redraw()
 
 
 func setup(data: Dictionary) -> void:
@@ -84,7 +94,13 @@ func _draw() -> void:
 		for x in w:
 			var rect := Rect2(origin + Vector2(x * tile_size, y * tile_size), Vector2(tile_size - 1, tile_size - 1))
 			var ch := str(grid[y]).substr(x, 1)
-			draw_rect(rect, _tile_color(ch))
+			var tile_id := _tile_id(Vector2i(x, y))
+			var treasure_open := tile_id != "" and tile_id in opened_tiles
+			draw_rect(rect, _tile_color(ch if not treasure_open else "."))
+			if ch in ["T", "V"] and not treasure_open:
+				var pulse := 0.45 + 0.35 * (0.5 + 0.5 * sin(shine_t * 4.0))
+				draw_rect(rect, Color(1.0, 0.92, 0.35, pulse))
+				draw_rect(rect, Color(1.0, 0.98, 0.7, 0.95), false, 2.0)
 			if reachable.has(Vector2i(x, y)):
 				draw_rect(rect, Color(0.3, 0.55, 0.95, 0.35))
 			if attackable.has(Vector2i(x, y)):
@@ -95,7 +111,7 @@ func _draw() -> void:
 				draw_rect(rect, Color(1, 1, 0.4, 0.35))
 			if hover == Vector2i(x, y):
 				draw_rect(rect, Color(1, 1, 1, 0.12))
-			if ch in ["T", "V", "J", "D"]:
+			if ch in ["T", "V", "J", "D"] and not treasure_open:
 				draw_string(_map_font(), rect.position + Vector2(4, 14), ch, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1, 0.95, 0.6))
 			if slot_marks.has(Vector2i(x, y)):
 				draw_rect(rect, Color(0.95, 0.85, 0.25, 0.28))
@@ -124,9 +140,19 @@ func _draw() -> void:
 		var label_size := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
 		draw_string(font, center + Vector2(-label_size.x * 0.5, 5), label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, label_col)
 		var hp_w := tile_size - 8
-		var ratio := float(unit["hp"]) / float(maxi(1, unit["max_hp"]))
-		draw_rect(Rect2(origin + Vector2(tile_pos.x * tile_size + 4, tile_pos.y * tile_size + tile_size - 7), Vector2(hp_w, 4)), Color(0.1, 0.1, 0.1))
-		draw_rect(Rect2(origin + Vector2(tile_pos.x * tile_size + 4, tile_pos.y * tile_size + tile_size - 7), Vector2(hp_w * ratio, 4)), Color(0.3, 0.85, 0.4))
+		var max_hp := float(maxi(1, unit["max_hp"]))
+		var ratio := float(unit["hp"]) / max_hp
+		var bar_pos := origin + Vector2(tile_pos.x * tile_size + 4, tile_pos.y * tile_size + tile_size - 7)
+		draw_rect(Rect2(bar_pos, Vector2(hp_w, 4)), Color(0.1, 0.1, 0.1))
+		draw_rect(Rect2(bar_pos, Vector2(hp_w * ratio, 4)), Color(0.3, 0.85, 0.4))
+		var shield := int(unit.get("shield", 0))
+		if shield > 0:
+			var shield_ratio := clampf(float(shield) / max_hp, 0.0, 1.0)
+			var shield_w := hp_w * shield_ratio
+			var shield_x := bar_pos.x + hp_w * ratio - shield_w
+			if shield_x < bar_pos.x:
+				shield_x = bar_pos.x
+			draw_rect(Rect2(Vector2(shield_x, bar_pos.y), Vector2(shield_w, 4)), Color(0.95, 0.96, 0.98, 0.95))
 
 
 func _unit_tile_pos(unit: Dictionary) -> Vector2:
@@ -135,6 +161,17 @@ func _unit_tile_pos(unit: Dictionary) -> Vector2:
 		return unit_draw[uid]
 	var p: Vector2i = unit["pos"]
 	return Vector2(p.x, p.y)
+
+
+func _tile_id(pos: Vector2i) -> String:
+	if map_data.is_empty():
+		return ""
+	var height := int(map_data.get("height", 0))
+	if height <= 0:
+		return ""
+	var letter := char("A".unicode_at(0) + pos.x)
+	var row := height - pos.y
+	return "%s%d" % [letter, row]
 
 
 func _map_font() -> Font:
