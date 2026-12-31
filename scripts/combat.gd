@@ -174,7 +174,10 @@ func follow_up_possible(attacker: Dictionary, defender: Dictionary, opts: Dictio
 		return true
 	if attacker.get("double_follow", false):
 		return true
-	# STUB: notes lock a follow-up band, but not the chance. Initiator follow-up stays possible.
+	# Follow-up needs the attacker to be faster. Equal or lower AGI cannot follow up.
+	if int(attacker["agi"]) <= int(defender["agi"]):
+		return false
+	# STUB: notes lock a follow-up band, but not the chance. A faster initiator can still follow up.
 	return true
 
 
@@ -255,6 +258,8 @@ func resolve_attack(attacker: Dictionary, defender: Dictionary, opts: Dictionary
 		"hp_after": int(defender["hp"]),
 		"log": "",
 		"killed": false,
+		"retreated": false,
+		"nullified": false,
 		"summary": "",
 		"hit_chance": 0,
 		"crit_chance": 0,
@@ -307,6 +312,7 @@ func resolve_attack(attacker: Dictionary, defender: Dictionary, opts: Dictionary
 	if defender.get("guard_next", false):
 		defender["guard_next"] = false
 	result["damage"] = dmg
+	result["nullified"] = dmg <= 0
 	defender["hp"] = int(defender["hp"]) - dmg
 	if attacker["class"] == "magic_tank" and weapon["kind"] == "mace":
 		var drain := int(round(dmg * 0.5))
@@ -346,9 +352,14 @@ func resolve_attack(attacker: Dictionary, defender: Dictionary, opts: Dictionary
 		defender["hp"] = 0
 		defender["alive"] = false
 		result["killed"] = true
+		if str(defender.get("side", "")) == "player":
+			defender["retreated"] = true
+			result["retreated"] = true
 	result["hp_after"] = int(defender["hp"])
 	var bits := "Damage %d" % result["damage"]
-	if result["crit"]:
+	if result["nullified"]:
+		bits = "nullified"
+	elif result["crit"]:
 		bits = "Crit. Damage %d" % result["damage"]
 	if result["follow_up"]:
 		bits += "\nFollow-up %d" % result["follow_damage"]
@@ -360,14 +371,18 @@ func resolve_attack(attacker: Dictionary, defender: Dictionary, opts: Dictionary
 		attacker["name"], defender["name"], bits, defender["name"], defender["hp"]
 	]
 	var log_bits := "%s hit %s. Damage %d" % [attacker["name"], defender["name"], result["damage"]]
-	if result["crit"]:
+	if result["nullified"]:
+		log_bits = "%s hit %s. nullified" % [attacker["name"], defender["name"]]
+	if result["crit"] and not result["nullified"]:
 		log_bits += ". Crit"
 	if result["follow_up"]:
 		log_bits += ". Follow-up %d" % result["follow_damage"]
 	log_bits += ". Hit %d%%. Crit %d%%. %s HP %d" % [
 		preview_data["hit"], preview_data["crit"], defender["name"], defender["hp"]
 	]
-	if result["killed"]:
+	if result.get("retreated", false):
+		log_bits += ". %s has retreated" % defender["name"]
+	elif result["killed"]:
 		log_bits += ". %s fell" % defender["name"]
 	result["log"] = log_bits + "."
 	return result
@@ -381,6 +396,9 @@ func apply_end_action_bleed(unit: Dictionary) -> String:
 	if int(unit["hp"]) <= 0:
 		unit["hp"] = 0
 		unit["alive"] = false
+		if str(unit.get("side", "")) == "player":
+			unit["retreated"] = true
+			return "%s has retreated." % unit["name"]
 		return "%s died from bleed." % unit["name"]
 	return "%s bleeds for 2 HP." % unit["name"]
 
