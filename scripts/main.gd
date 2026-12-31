@@ -533,10 +533,11 @@ func _build_ui() -> void:
 	rest_center = CenterContainer.new()
 	rest_center.visible = false
 	rest_center.set_anchors_preset(PRESET_FULL_RECT)
+	rest_center.offset_top = 108
 	rest_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(rest_center)
 	rest_frame = PanelContainer.new()
-	rest_frame.custom_minimum_size = Vector2(760, 600)
+	rest_frame.custom_minimum_size = Vector2(760, 580)
 	rest_frame.mouse_filter = Control.MOUSE_FILTER_STOP
 	rest_frame.add_theme_stylebox_override("panel", _frame_style(Color(0.11, 0.12, 0.16, 0.97), Color(0.78, 0.8, 0.86)))
 	rest_center.add_child(rest_frame)
@@ -870,17 +871,17 @@ func _build_rest_detail() -> void:
 	rest_detail.add_child(rest_treat_btn)
 	var prompt_dock := CenterContainer.new()
 	prompt_dock.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	prompt_dock.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
-	prompt_dock.offset_left = -460
-	prompt_dock.offset_top = -220
-	prompt_dock.offset_right = -16
-	prompt_dock.offset_bottom = 220
+	prompt_dock.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	prompt_dock.offset_left = -400
+	prompt_dock.offset_top = -560
+	prompt_dock.offset_right = -12
+	prompt_dock.offset_bottom = -8
 	add_child(prompt_dock)
 	rest_item_prompt = PanelContainer.new()
 	rest_item_prompt.visible = false
 	rest_item_prompt.z_index = 24
 	rest_item_prompt.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	rest_item_prompt.custom_minimum_size = Vector2(420, 0)
+	rest_item_prompt.custom_minimum_size = Vector2(380, 0)
 	rest_item_prompt.add_theme_stylebox_override("panel", _frame_style(Color(0.13, 0.14, 0.2, 0.98), Color(0.86, 0.88, 0.94)))
 	prompt_dock.add_child(rest_item_prompt)
 	rest_item_prompt_box = VBoxContainer.new()
@@ -1032,6 +1033,8 @@ func _show_play_ui() -> void:
 	title_label.visible = true
 	body_label.visible = true
 	button_box.visible = true
+	if ui_root:
+		ui_root.offset_right = -12
 	_hide_action_popup()
 	_hide_reward_panel()
 	_hide_rest_overlays()
@@ -3965,6 +3968,8 @@ func _refresh_wallet() -> void:
 		wallet_label.text = "GAEL %d\nPotions %d\nSeeds of life %d" % [gael, potions, seeds_of_life]
 	if wallet_panel:
 		wallet_panel.visible = true
+	if ui_root:
+		ui_root.offset_right = -240
 
 
 func _gray_button(text: String, cb: Callable = Callable(), clickable: bool = false) -> Button:
@@ -4861,8 +4866,6 @@ func _show_school_prompt(school: String) -> void:
 		var description := str(Catalog.spells[spell_id].get("description", ""))
 		if description != "":
 			rest_item_prompt_box.add_child(_prompt_line(description, true))
-		if str(Catalog.spells[spell_id].get("kind", "")) == "shield":
-			rest_item_prompt_box.add_child(_prompt_line("Special: shield on ally or self", true))
 	rest_item_prompt.visible = true
 
 
@@ -4877,6 +4880,9 @@ func _clear_prompt_box() -> void:
 func _prompt_line(text: String, lit: bool = false) -> Label:
 	var label := Label.new()
 	label.text = text
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.custom_minimum_size = Vector2(360, 0)
+	label.add_theme_font_size_override("font_size", 14)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if lit:
 		label.add_theme_color_override("font_color", Color(1.0, 0.9, 0.35))
@@ -5253,6 +5259,7 @@ func _unequip_item(item: String) -> void:
 
 func _growth_menu() -> void:
 	mode = "school"
+	_hide_item_prompt()
 	title_label.text = "School and promotion"
 	body_label.text = "Sorcerer can choose a school at level 3. After the first promotion, an archer can learn another skill from a school."
 	board.visible = false
@@ -5534,6 +5541,8 @@ func _show_chapter_intro() -> void:
 		shop_center.visible = false
 	if wallet_panel:
 		wallet_panel.visible = false
+	if ui_root:
+		ui_root.offset_right = -12
 	chapter_banner_title.text = "Chapter %d" % chapter
 	chapter_banner_name.text = _chapter_place_name()
 	chapter_banner.visible = true
@@ -5766,6 +5775,11 @@ func _show_consume_result(char_name: String, boosted: String) -> void:
 	if consume_popup == null:
 		return
 	consume_popup_label.text = "%s\n%s" % [char_name, boosted]
+	consume_popup.set_anchors_preset(PRESET_CENTER)
+	consume_popup.offset_left = -240
+	consume_popup.offset_top = -220
+	consume_popup.offset_right = 240
+	consume_popup.offset_bottom = 220
 	consume_popup_dim.visible = true
 	consume_popup.visible = true
 	consume_popup.move_to_front()
@@ -5784,12 +5798,21 @@ func _dismiss_consume_popup() -> void:
 		consume_popup.visible = false
 	if consume_popup_dim:
 		consume_popup_dim.visible = false
+	if mode == "school" and school_pick != "":
+		_draw_school_panel()
 
 
 func _show_promotion_result(data: Dictionary, route: Dictionary, gained: PackedStringArray) -> void:
 	if consume_popup == null:
 		return
+	_clear_rest_detail()
+	_hide_item_prompt()
 	consume_popup_label.text = "%s promoted to %s.\n%s" % [str(data["name"]), str(route["name"]), "\n".join(gained)]
+	consume_popup.set_anchors_preset(PRESET_CENTER)
+	consume_popup.offset_left = -240
+	consume_popup.offset_top = -250
+	consume_popup.offset_right = 240
+	consume_popup.offset_bottom = 90
 	consume_popup_dim.visible = true
 	consume_popup.visible = true
 	consume_popup.move_to_front()
