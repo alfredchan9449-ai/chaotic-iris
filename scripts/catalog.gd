@@ -460,10 +460,11 @@ func enemy_stat_floor(chapter: int) -> int:
 
 
 func _apply_enemy_balance(unit: Dictionary, chapter: int, spec: Dictionary) -> void:
-	# HP: +20% for every enemy, then boss grade gets another +50% on that raised HP.
+	# HP: +20% for every enemy, then boss grade gets another +20% on that raised HP.
+	# Chapter 1 boss lands at 30 HP. Later bosses use the same projection.
 	var raised_hp := int(round(float(unit["max_hp"]) * 1.2))
 	if bool(spec.get("boss", false)):
-		raised_hp = int(round(float(raised_hp) * 1.5))
+		raised_hp = int(round(float(raised_hp) * 1.2))
 	unit["max_hp"] = maxi(1, raised_hp)
 	unit["hp"] = unit["max_hp"]
 	var floor_stat := enemy_stat_floor(chapter)
@@ -483,6 +484,9 @@ func _apply_enemy_balance(unit: Dictionary, chapter: int, spec: Dictionary) -> v
 	if str(unit.get("class", "")) == "sorcerer" and not bool(spec.get("boss", false)):
 		var int_cut := 1 if level <= 3 else 2
 		unit["int"] = maxi(floor_stat, int(unit["int"]) - int_cut)
+	# Chapter 1 boss avoid is AGI plus vest. Drop AGI by 1 so avoid falls from 5 to 4.
+	if chapter == 1 and bool(spec.get("boss", false)):
+		unit["agi"] = maxi(floor_stat, int(unit["agi"]) - 1)
 
 
 func _apply_inborn_and_gear(unit: Dictionary) -> void:
