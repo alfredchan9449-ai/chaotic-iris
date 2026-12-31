@@ -442,6 +442,33 @@ func play_exp_gain(from_level: int, from_exp: int, to_level: int, to_exp: int, g
 	_set_phase("exp_settled")
 
 
+func show_heal(healer: Dictionary, target: Dictionary, healer_hp: int, target_hp: int) -> void:
+	var healer_side := {
+		"attack_text": "Heal",
+		"hit": 100,
+		"crit": 0,
+	}
+	var target_side := {
+		"attack_text": "HP",
+		"hit": 0,
+		"crit": 0,
+	}
+	show_fighters(healer, target, healer_side, target_side, healer_hp, target_hp)
+	player_weapon_label.text = "Heal"
+	enemy_weapon_label.text = str(target.get("name", ""))
+	player_attack_label.text = "Healer"
+	enemy_attack_label.text = "Target"
+	player_hit_label.text = ""
+	enemy_hit_label.text = ""
+	player_crit_label.text = ""
+	enemy_crit_label.text = ""
+	_set_phase("heal")
+
+
+func play_heal_hp(healer_hp: int, target_hp: int) -> void:
+	await set_hp_values(healer_hp, target_hp, true)
+
+
 func set_hp_values(player_hp: int, enemy_hp: int, animate: bool) -> void:
 	var player_target := clampi(player_hp, 0, player_max_hp)
 	var enemy_target := clampi(enemy_hp, 0, enemy_max_hp)

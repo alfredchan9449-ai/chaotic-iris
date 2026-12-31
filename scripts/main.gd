@@ -412,7 +412,7 @@ func _build_ui() -> void:
 	rest_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(rest_center)
 	rest_frame = PanelContainer.new()
-	rest_frame.custom_minimum_size = Vector2(760, 680)
+	rest_frame.custom_minimum_size = Vector2(760, 600)
 	rest_frame.mouse_filter = Control.MOUSE_FILTER_STOP
 	rest_frame.add_theme_stylebox_override("panel", _frame_style(Color(0.11, 0.12, 0.16, 0.97), Color(0.78, 0.8, 0.86)))
 	rest_center.add_child(rest_frame)
@@ -605,7 +605,7 @@ func _build_inventory_panel() -> void:
 	inventory_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(inventory_center)
 	inventory_frame = PanelContainer.new()
-	inventory_frame.custom_minimum_size = Vector2(980, 620)
+	inventory_frame.custom_minimum_size = Vector2(980, 600)
 	inventory_frame.mouse_filter = Control.MOUSE_FILTER_STOP
 	inventory_frame.add_theme_stylebox_override("panel", _frame_style(Color(0.11, 0.12, 0.16, 0.97), Color(0.78, 0.8, 0.86)))
 	inventory_center.add_child(inventory_frame)
@@ -791,6 +791,16 @@ func _restore_roster(data: Dictionary) -> Dictionary:
 	return out
 
 
+func _migrate_inventory_weapons() -> void:
+	var cleaned: Array = []
+	for item in inventory:
+		var item_id := str(item)
+		if item_id == "magic_spear":
+			item_id = "squire_spellbook"
+		cleaned.append(item_id)
+	inventory = cleaned
+
+
 func _load_game() -> void:
 	if not FileAccess.file_exists(SAVE_PATH):
 		title_status.visible = true
@@ -810,6 +820,7 @@ func _load_game() -> void:
 	chapter = int(data.get("chapter", 1))
 	gael = int(data.get("gael", Catalog.STARTING_GAEL))
 	inventory = data.get("inventory", [])
+	_migrate_inventory_weapons()
 	roster = _restore_roster(data.get("roster", {}))
 	joined = data.get("joined", [])
 	companion = str(data.get("companion", ""))
@@ -1137,7 +1148,7 @@ func _on_tile(pos: Vector2i) -> void:
 	if mode == "deploy":
 		_deploy_click(pos)
 	elif mode == "battle":
-		_battle_click(pos)
+		await _battle_click(pos)
 
 
 func _on_hover(pos: Vector2i) -> void:
@@ -1473,7 +1484,7 @@ func _battle_click(pos: Vector2i) -> void:
 		return
 	var clicked := _unit_at(pos)
 	if awaiting == "heal":
-		_try_heal(clicked)
+		await _try_heal(clicked)
 		return
 	if awaiting == "spell":
 		_try_spell(pos, clicked)
@@ -2155,8 +2166,6 @@ func _begin_combat_seq(actor: Dictionary, target: Dictionary, result: Dictionary
 func _player_attack(actor: Dictionary, target: Dictionary, spell: Dictionary = {}) -> void:
 	move_undo = {}
 	_hide_action_popup()
-	if spell.is_empty() and str(actor.get("weapon", "")) == "magic_spear" and str(actor.get("school", "")) == "":
-		spell = Catalog.spells["magic_spear"]
 	combat_busy = true
 	var actor_hp := int(actor["hp"])
 	var target_hp := int(target["hp"])
@@ -2298,10 +2307,18 @@ func _try_heal(target: Dictionary) -> void:
 	if Combat.manhattan(actor["pos"], target["pos"]) > 1:
 		return
 	var amount := Combat.heal_amount(actor)
-	target["hp"] = mini(int(target["max_hp"]), int(target["hp"]) + amount)
+	var healer_hp := int(actor["hp"])
+	var target_hp_before := int(target["hp"])
+	var target_hp_after := mini(int(target["max_hp"]), target_hp_before + amount)
+	combat_busy = true
+	_refresh_battle_buttons()
+	await _play_heal_visual(actor, target, healer_hp, target_hp_before, target_hp_after)
+	target["hp"] = target_hp_after
 	_log("%s healed %s for %d. %s HP %d." % [actor["name"], target["name"], amount, target["name"], target["hp"]])
 	if actor["name"] == "Resa":
-		await _grant_exp_now(actor, int(round(18 * 1.2)))
+		await _grant_exp_now(actor, int(round(18 * 1.2)), true)
+	_hide_combat_view()
+	combat_busy = false
 	actor["acted"] = true
 	move_undo = {}
 	selected_id = ""
@@ -2310,6 +2327,22 @@ func _try_heal(target: Dictionary) -> void:
 	_refresh_battle_buttons()
 	_clear_battle_log()
 	_check_end()
+
+
+func _play_heal_visual(healer: Dictionary, target: Dictionary, healer_hp: int, target_hp_before: int, target_hp_after: int) -> void:
+	if combat_view == null:
+		return
+	combat_view.skip_anim = _headless()
+	combat_view.show_heal(healer, target, healer_hp, target_hp_before)
+	body_label.text = ""
+	hover_label.text = ""
+	_hide_hover_exp()
+	if not _headless():
+		await get_tree().create_timer(0.28).timeout
+	await combat_view.play_heal_hp(healer_hp, target_hp_after)
+	if not _headless():
+		await get_tree().create_timer(0.22).timeout
+	board.queue_redraw()
 
 
 func _begin_spell() -> void:
@@ -2484,7 +2517,7 @@ func _enemy_act(enemy: Dictionary) -> bool:
 	if target.is_empty():
 		return false
 	if not _enemy_in_weapon_range(enemy, target):
-		_enemy_step_toward(enemy, target["pos"])
+		await _enemy_step_toward(enemy, target["pos"])
 		target = _nearest_player(enemy)
 		if target.is_empty():
 			return false
@@ -2497,17 +2530,96 @@ func _enemy_act(enemy: Dictionary) -> bool:
 
 
 func _enemy_step_toward(enemy: Dictionary, goal: Vector2i) -> void:
+	var path := _enemy_path_toward(enemy, goal)
+	if path.size() <= 1:
+		return
+	await _animate_unit_path(enemy, path)
+
+
+func _enemy_path_toward(enemy: Dictionary, goal: Vector2i) -> Array:
+	var start: Vector2i = enemy["pos"]
 	var reach := _reachable(enemy)
-	var best: Vector2i = enemy["pos"]
-	var best_d := Combat.manhattan(enemy["pos"], goal)
+	var best: Vector2i = start
+	var best_d := Combat.manhattan(start, goal)
 	for pos in reach:
 		var d := Combat.manhattan(pos, goal)
 		if d < best_d:
 			best_d = d
 			best = pos
-	if best != enemy["pos"]:
-		enemy["facing"] = best - enemy["pos"]
-		enemy["pos"] = best
+	if best == start:
+		return [start]
+	var frontier: Array = [[start, 0]]
+	var parent := {start: start}
+	var seen := {start: 0}
+	while not frontier.is_empty():
+		var item: Array = frontier.pop_front()
+		var pos: Vector2i = item[0]
+		var dist: int = item[1]
+		if pos == best:
+			break
+		if dist >= int(enemy["move"]):
+			continue
+		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var nxt: Vector2i = pos + d
+			if not _in_bounds(nxt) or _blocked_move(nxt):
+				continue
+			var occ := _unit_at(nxt)
+			if not occ.is_empty() and occ["side"] != enemy["side"]:
+				continue
+			if seen.has(nxt) and int(seen[nxt]) <= dist + 1:
+				continue
+			seen[nxt] = dist + 1
+			parent[nxt] = pos
+			frontier.append([nxt, dist + 1])
+	if not parent.has(best):
+		return [start, best]
+	var path: Array = []
+	var walk: Vector2i = best
+	while true:
+		path.push_front(walk)
+		if walk == start:
+			break
+		walk = parent[walk]
+	return path
+
+
+func _animate_unit_path(unit: Dictionary, path: Array) -> void:
+	if path.size() <= 1:
+		return
+	var uid := str(unit.get("id", ""))
+	combat_busy = true
+	_refresh_battle_buttons()
+	for i in range(1, path.size()):
+		var from_pos: Vector2i = path[i - 1]
+		var to_pos: Vector2i = path[i]
+		unit["facing"] = to_pos - from_pos
+		if _headless():
+			unit["pos"] = to_pos
+			if board:
+				board.units = battle["units"]
+				board.queue_redraw()
+			continue
+		var elapsed := 0.0
+		var duration := 0.38
+		while elapsed < duration:
+			elapsed += get_process_delta_time()
+			var t := clampf(elapsed / duration, 0.0, 1.0)
+			if board:
+				board.unit_draw[uid] = Vector2(from_pos).lerp(Vector2(to_pos), t)
+				board.queue_redraw()
+			await get_tree().process_frame
+		unit["pos"] = to_pos
+		if board:
+			board.unit_draw.erase(uid)
+			board.units = battle["units"]
+			board.queue_redraw()
+	unit["pos"] = path[path.size() - 1]
+	if board:
+		board.unit_draw.erase(uid)
+		board.units = battle["units"]
+		board.queue_redraw()
+	combat_busy = false
+	_refresh_battle_buttons()
 
 
 func _nearest_player(enemy: Dictionary) -> Dictionary:
@@ -3327,6 +3439,21 @@ func _draw_spell_management(cid: String) -> void:
 	header.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	header.text = "%s spells  %d / %d equipped" % [data["name"], data["equipped_spells"].size(), Catalog.SPELL_EQUIP_LIMIT]
 	rest_list.add_child(header)
+	var equipped_list: Array = data["equipped_spells"]
+	for slot_i in Catalog.SPELL_EQUIP_LIMIT:
+		var slot_row := HBoxContainer.new()
+		slot_row.alignment = BoxContainer.ALIGNMENT_CENTER
+		slot_row.add_theme_constant_override("separation", 8)
+		var slot_label := Label.new()
+		slot_label.custom_minimum_size = Vector2(180, 28)
+		slot_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		if slot_i < equipped_list.size():
+			var equipped_id := str(equipped_list[slot_i])
+			slot_label.text = "Slot %d  %s" % [slot_i + 1, str(Catalog.spells[equipped_id]["name"])]
+		else:
+			slot_label.text = "Slot %d  Empty" % [slot_i + 1]
+		slot_row.add_child(slot_label)
+		rest_list.add_child(slot_row)
 	for sid in data["known_spells"]:
 		var spell_id := str(sid)
 		if not Catalog.is_managed_spell(spell_id):
@@ -3766,6 +3893,34 @@ func _inventory_character_frame(cid: String) -> PanelContainer:
 	return frame
 
 
+func _inventory_stat_block(unit: Dictionary) -> GridContainer:
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 16)
+	grid.add_theme_constant_override("v_separation", 4)
+	var values: Array = [
+		"%d/%d" % [int(unit["hp"]), int(unit["max_hp"])],
+		str(int(unit["str"])),
+		str(int(unit["tal"])),
+		str(int(unit["agi"])),
+		str(int(unit["int"])),
+		str(int(unit["def"])),
+		str(int(unit["wil"])),
+		str(int(unit["ins"])),
+	]
+	for i in STAT_ABBR.size():
+		var cell := Label.new()
+		cell.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		cell.add_theme_font_size_override("font_size", 14)
+		_apply_ui_font(cell, UI_FONT_SEMIBOLD)
+		if i == 0:
+			cell.text = "HP  %s" % values[i]
+		else:
+			cell.text = "%s  %s" % [STAT_ABBR[i], values[i]]
+		grid.add_child(cell)
+	return grid
+
+
 func _inventory_slot_label(text: String) -> Label:
 	var label := Label.new()
 	label.text = text
@@ -3824,12 +3979,14 @@ func _fill_inventory_loadout() -> void:
 		return
 	rest_stats_cid = inventory_pick
 	var data: Dictionary = roster[inventory_pick]
+	var unit := Catalog.make_unit_from_character(data)
 	var name_label := Label.new()
-	name_label.text = str(data.get("name", inventory_pick))
+	name_label.text = "%s  Lv %d" % [str(unit.get("name", inventory_pick)), int(unit.get("level", 1))]
 	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	name_label.add_theme_font_size_override("font_size", 20)
 	_apply_ui_font(name_label, UI_FONT_BOLD)
 	inventory_loadout.add_child(name_label)
+	inventory_loadout.add_child(_inventory_stat_block(unit))
 	inventory_loadout.add_child(_inventory_slot_label("Weapon"))
 	var weapon_id := str(data.get("weapon", ""))
 	var weapon_text := _item_label(weapon_id) if weapon_id != "" else "None"
@@ -4013,6 +4170,11 @@ func _draw_school_panel() -> void:
 		var class_id := str(roster[cid].get("class", ""))
 		var selectable := class_id == "sorcerer" or class_id == "archer"
 		rest_party_row.add_child(_profile_frame(cid, not selectable, _pick_school_character.bind(cid)))
+	var back := Button.new()
+	back.text = "Back"
+	back.custom_minimum_size = Vector2(160, 36)
+	back.pressed.connect(_open_rest)
+	rest_action_row.add_child(back)
 	if school_pick != "":
 		_show_rest_stats(school_pick)
 		var data: Dictionary = roster[school_pick]
