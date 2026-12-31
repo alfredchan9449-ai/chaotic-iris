@@ -79,33 +79,48 @@ func _build_spells() -> void:
 	spells = {
 		"heal": {"name": "Heal", "kind": "heal", "range": 1, "power": 0, "hit": 100, "description": "Heal an ally or self. Amount follows INT."},
 		"magic_spear": {"name": "Magic spear", "kind": "magic", "school": "", "range": 2, "power": 1, "hit": 70, "description": "Inborn magic attack."},
-		"water_splash": {"name": "Water Splash", "kind": "magic", "school": "Water", "range": 2, "power": 3, "hit": 70, "stub": true, "description": "Basic water school spell. Deals water damage to one enemy."},
-		"flicker": {"name": "Flicker", "kind": "magic", "school": "Fire", "range": 2, "power": 3, "hit": 70, "stub": true, "description": "Basic fire school spell. Deals fire damage to one enemy."},
-		"gentle_gale": {"name": "Gentle Gale", "kind": "magic", "school": "Wind", "range": 2, "power": 3, "hit": 70, "stub": true, "description": "Basic wind school spell. Deals wind damage to one enemy."},
-		"stone_spear": {"name": "Stone Spear", "kind": "magic", "school": "Earth", "range": 2, "power": 3, "hit": 70, "stub": true, "description": "Basic earth school spell. Deals earth damage to one enemy."},
+		"water_splash": {"name": "Water Splash", "kind": "magic", "school": "Water", "range": 2, "power": 3, "hit": 80, "cooldown": 1, "description": "Basic water school spell. Deals water damage to one enemy."},
+		"flicker": {"name": "Flicker", "kind": "magic", "school": "Fire", "range": 2, "power": 3, "hit": 70, "cooldown": 1, "description": "Basic fire school spell. Deals fire damage to one enemy."},
+		"gentle_gale": {"name": "Gentle Gale", "kind": "magic", "school": "Wind", "range": 2, "power": 3, "hit": 90, "cooldown": 1, "description": "Basic wind school spell. Deals wind damage to one enemy."},
+		"stone_spear": {"name": "Stone Spear", "kind": "magic", "school": "Earth", "range": 2, "power": 3, "hit": 75, "cooldown": 1, "description": "Basic earth school spell. Deals earth damage to one enemy."},
 		"light_coat": {"name": "Light Coat", "kind": "shield", "school": "Light", "range": 2, "min_range": 1, "power": 6, "hit": 100, "cooldown": 1, "description": "Buff spell. Places a 6 HP shield on an ally or self. Cannot be cast on an enemy."},
 		"blind": {"name": "Blind", "kind": "magic", "school": "Light", "range": 2, "power": 3, "hit": 85, "cooldown": 1, "description": "Light damage spell. Hits one enemy."},
 		"cauldron": {"name": "Cauldron", "kind": "magic", "school": "Dark", "range": 2, "power": 5, "hit": 55, "cooldown": 1, "drain": true, "move_down": 1, "description": "Dark damage spell. The caster restores HP equal to the damage dealt, and the enemy's movement drops by 1. A miss still deals 70% damage."},
-		"aimed_shot": {"name": "Aimed shot", "kind": "physical", "school": "", "range": 0, "power": 0, "hit": 0, "power_bonus": 3, "hit_bonus": 10, "cooldown": 2, "follow_up": true, "use_weapon_range": true, "description": "Follow-up possible. Uses weapon range."},
+		"tide": {"name": "Tide", "kind": "magic", "school": "Water", "power": 2, "hit": 75, "cooldown": 2, "area": "front_1x3", "description": "Water damage. Hits 1 horizontal by 3 vertical hexes in front. The first target takes full damage. Later targets take 50% damage."},
+		"firework": {"name": "Firework", "kind": "magic", "school": "Fire", "range": 2, "min_range": 1, "power": 2, "hit": 65, "cooldown": 2, "follow_up": true, "follow_ratio": 0.4, "guaranteed_follow": true, "description": "Fire damage. Guaranteed follow-up damage of 40%."},
+		"cold_front": {"name": "Cold Front", "kind": "magic", "school": "Wind", "range": 2, "min_range": 1, "power": 4, "hit": 80, "cooldown": 2, "kill_agi": 2, "kill_agi_turns": 2, "description": "Wind damage. Single target. If the enemy is killed, +2 AGI for 2 turns."},
+		"tanglethorn": {"name": "Tanglethorn", "kind": "magic", "school": "Earth", "range": 2, "min_range": 1, "power": 1, "hit": 70, "cooldown": 1, "root_tal": 1.5, "root_turns": 2, "description": "Earth damage. Power 1. (TAL x 1.5)% chance to root the enemy for 2 turns."},
+		"stonecrack": {"name": "Stonecrack", "kind": "terrain", "school": "Earth", "range": 1, "hit": 100, "cooldown": 5, "crack_turns": 3, "description": "Creates a 1x1 crack on an adjacent hex. The crack lasts 3 turns. Units cannot walk through it. Ranged attacks can pass through it. Allies adjacent to the crack have +5 avoid. Enemies adjacent to the crack have -5 avoid."},
+		"wisp": {"name": "Wisp", "kind": "shield", "school": "Light", "hit": 80, "cooldown": 0, "no_cooldown": true, "shield_int": 0.3, "reactive": true, "always_trigger": true, "description": "Always triggers. When an enemy starts combat, shields self for 30% INT before damage. Shields do not stack. A new shield refreshes to the highest shield cast or left."},
+		"tarnish": {"name": "Tarnish", "kind": "magic", "school": "Dark", "range": 2, "min_range": 1, "power": 5, "hit": 60, "cooldown": 2, "crit_bonus": 18, "description": "Dark damage. Power 5. Crit +18."},
+		"wither": {"name": "Wither", "kind": "curse", "school": "Dark", "range": 2, "min_range": 1, "hit": 75, "cooldown": 4, "wither_str": 4, "wither_int": 4, "wither_agi": 2, "wither_turns": 2, "wither_hp": 0.2, "description": "Curse spell. Enemy STR -4, INT -4, AGI -2, and loses 20% HP at the end of each of 2 turns."},
+		"aimed_shot": {"name": "Aimed shot", "kind": "physical", "school": "", "range": 0, "power": 0, "hit": 0, "power_bonus": 3, "hit_bonus": 10, "cooldown": 2, "follow_up": true, "use_weapon_range": true, "arrow": true, "description": "Follow-up possible. Uses weapon range."},
+		"longshot": {"name": "Longshot", "kind": "physical", "school": "", "range": 0, "power": 0, "hit": 0, "cooldown": 2, "use_weapon_range": true, "arrow": true, "description": "Bonus damage +2 at range 2 and +3 at range 3."},
+		"piercing_shot": {"name": "Piercing shot", "kind": "physical", "school": "", "range": 0, "power": 0, "hit": 0, "cooldown": 1, "use_weapon_range": true, "arrow": true, "no_follow": true, "pierce": true, "description": "Deal 80% damage to the unit 1 hex behind the target. Cannot follow up."},
+		"evasive_shot": {"name": "Evasive shot", "kind": "physical", "school": "", "range": 0, "power": 0, "hit": 0, "cooldown": 2, "use_weapon_range": true, "arrow": true, "description": "Shoot as if normally, then gain +30 avoid for 1 turn."},
+		"pin_down": {"name": "Pin down", "kind": "physical", "school": "", "range": 0, "power": 0, "hit": 0, "cooldown": 3, "use_weapon_range": true, "arrow": true, "description": "Shoot as if normally, then 2 extra arrows that deal only follow-up damage. The target is rooted and cannot move for 1 turn."},
+		"falling_star": {"name": "Falling Star", "kind": "physical", "school": "", "range": 0, "power": 0, "hit": 0, "cooldown": 2, "use_weapon_range": true, "arrow": true, "description": "Deal 50% of the arrow's damage to at most 2 targets adjacent to the target."},
+		"fairy_shot": {"name": "Fairy Shot", "kind": "physical", "school": "", "range": 0, "power": 0, "hit": 0, "cooldown": 1, "use_weapon_range": true, "arrow": true, "description": "Gain +2 WIL and +3 INS for 1 turn, then shoot."},
+		"whisper": {"name": "Whisper", "kind": "physical", "school": "", "range": 0, "power": 0, "hit": 0, "cooldown": 2, "use_weapon_range": true, "arrow": true, "pure_magic": true, "crit_bonus": 30, "wil_ignore": 0.25, "description": "The shot becomes purely magical. This shot has +30 crit and ignores 25% of the target's WIL."},
 	}
 
 
 func _build_essence() -> void:
 	essence = [
-		{"id": "spark", "name": "Essence of Spark", "cost": 750, "effect": "Follow-up damage +1 and crit chance +5."},
-		{"id": "wisdom", "name": "Essence of Wisdom", "cost": 1500, "effect": "Magic damage dealt +2."},
-		{"id": "trickster", "name": "Essence of Trickster", "cost": 1500, "effect": "Avoid +10."},
-		{"id": "phantom", "name": "Essence of Phantom", "cost": 2500, "effect": "STR +1, AGI +1, crit +5, avoid +5."},
-		{"id": "learning", "name": "Essence of Learning", "cost": 2000, "effect": "15% more EXP from every combat source, hit or kill."},
-		{"id": "mercy", "name": "Essence of Mercy", "cost": 800, "effect": "Heal or heal received 20% more."},
-		{"id": "intuition", "name": "Essence of Intuition", "cost": 1500, "effect": "INS +4."},
-		{"id": "resilience", "name": "Essence of Resilience", "cost": 2000, "effect": "Damage received -2."},
-		{"id": "precision", "name": "Essence of Precision", "cost": 1000, "effect": "Hit rate +10."},
-		{"id": "death", "name": "Essence of Death", "cost": 1250, "effect": "Crit +10."},
-		{"id": "life", "name": "Essence of Life", "cost": 1000, "effect": "Max HP +8."},
-		{"id": "light", "name": "Essence of Light", "cost": 1000, "effect": "Shield value +4."},
-		{"id": "vengeance", "name": "Essence of Vengeance", "cost": 2500, "effect": "After dealing damage, restore 15% of this damage as HP."},
-		{"id": "swiftness", "name": "Essence of Swiftness", "cost": 2000, "effect": "AGI +2."},
+		{"id": "spark", "name": "Essence of Spark", "cost": 750, "effect": "Follow-up damage +1 and crit chance +5.", "criterion": "Kill an enemy with follow-up damage 3 times."},
+		{"id": "wisdom", "name": "Essence of Wisdom", "cost": 1500, "effect": "Magic damage dealt +2.", "criterion": "Level up 2 times in a chapter."},
+		{"id": "trickster", "name": "Essence of Trickster", "cost": 1500, "effect": "Avoid +10.", "criterion": "Dodge 4 attacks in 1 level."},
+		{"id": "phantom", "name": "Essence of Phantom", "cost": 2500, "effect": "STR +1, AGI +1, crit +5, avoid +5.", "criterion": "Kill from the back 4 times in 1 chapter."},
+		{"id": "learning", "name": "Essence of Learning", "cost": 2000, "effect": "15% more EXP from every combat source, hit or kill.", "criterion": "Attack 10 times in a level."},
+		{"id": "mercy", "name": "Essence of Mercy", "cost": 800, "effect": "Heal or heal received 20% more.", "criterion": "Heal the same ally 4 times in a level."},
+		{"id": "intuition", "name": "Essence of Intuition", "cost": 1500, "effect": "INS +4.", "criterion": "In a chapter, kill, crit, dodge, and follow-up damage at least 1 time."},
+		{"id": "resilience", "name": "Essence of Resilience", "cost": 2000, "effect": "Damage received -2.", "criterion": "Get initiated on 3 times in a turn and survive."},
+		{"id": "precision", "name": "Essence of Precision", "cost": 1000, "effect": "Hit rate +10.", "criterion": "Attack 5 times in a chapter and hit all of them."},
+		{"id": "death", "name": "Essence of Death", "cost": 1250, "effect": "Crit +10.", "criterion": "Crit 2 times in a chapter."},
+		{"id": "life", "name": "Essence of Life", "cost": 1000, "effect": "Max HP +8.", "criterion": "Survive 8 instances of damage in a chapter."},
+		{"id": "light", "name": "Essence of Light", "cost": 1000, "effect": "Shield value +4.", "criterion": "Shield this character casts blocks damage 5 times in a chapter."},
+		{"id": "vengeance", "name": "Essence of Vengeance", "cost": 2500, "effect": "After dealing damage, restore 15% of this damage as HP.", "criterion": "With less than 30% max HP, get initiated on and kill the enemy."},
+		{"id": "swiftness", "name": "Essence of Swiftness", "cost": 2000, "effect": "AGI +2.", "criterion": "Kill 2 enemies in 1 turn."},
 	]
 
 
@@ -351,7 +366,10 @@ func make_unit_from_character(data: Dictionary) -> Dictionary:
 		"gear": data["gear"].duplicate(),
 		"known_spells": data.get("known_spells", []).duplicate(),
 		"equipped_spells": data.get("equipped_spells", []).duplicate(),
+		"spell_levels": data.get("spell_levels", {}).duplicate(),
 		"school": data.get("school", ""),
+		"shelter_used": bool(data.get("shelter_used", false)),
+		"warden_energy": int(data.get("warden_energy", 0)),
 		"side": "player",
 		"boss": false,
 		"alive": true,
@@ -364,9 +382,10 @@ func make_unit_from_character(data: Dictionary) -> Dictionary:
 		"shield_turns": 0,
 		"guard_next": false,
 		"expose_hits": {},
-		"essence_ready": [],
+		"essence_ready": data.get("essence_ready", []).duplicate(),
 		"essence_owned": data.get("essence_owned", []).duplicate(),
 		"essence_equipped": data.get("essence_equipped", []).duplicate(),
+		"essence_progress": data.get("essence_progress", {}).duplicate(true),
 		"promotions": data.get("promotions", 0),
 		"skill_cooldowns": data.get("skill_cooldowns", {}).duplicate(),
 		"chapter_flags": {},
@@ -490,13 +509,19 @@ func _apply_enemy_balance(unit: Dictionary, chapter: int, spec: Dictionary) -> v
 
 
 func _apply_inborn_and_gear(unit: Dictionary) -> void:
+	var promotions := int(unit.get("promotions", 0))
 	if unit["name"] == "Feil":
-		unit["tal"] += 2
+		unit["tal"] += 2 + 2 * promotions
 	if unit["name"] in ["Bryon", "Rossven"]:
-		unit["max_hp"] += 3
-		unit["hp"] += 3
+		var bravery := 3 + 3 * promotions
+		unit["max_hp"] += bravery
+		unit["hp"] += bravery
 	if unit["class"] == "sorcerer":
-		unit["int"] += 1
+		unit["int"] += 1 + promotions
+	if str(unit.get("promoted", "")) == "guardian":
+		unit["def"] += 1
+	if str(unit.get("promoted", "")) == "warden":
+		unit["wil"] += 1
 	for slot in unit["gear"]:
 		if slot == "" or not armor.has(slot):
 			continue
@@ -546,10 +571,15 @@ func _apply_essence(unit: Dictionary, eid: String) -> void:
 
 func weapon_of(unit: Dictionary) -> Dictionary:
 	var wid := str(unit.get("weapon", ""))
+	var weapon: Dictionary
 	if wid != "" and weapons.has(wid):
-		return weapons[wid]
-	var magic: bool = str(unit.get("class", "")) in ["sorcerer", "magic_tank"]
-	return {"name": "None", "kind": "none", "grade": "", "power": 0, "hit": 50, "min_range": 1, "max_range": 1, "crit": 0, "magic": magic}
+		weapon = weapons[wid].duplicate(true)
+	else:
+		var magic: bool = str(unit.get("class", "")) in ["sorcerer", "magic_tank"]
+		weapon = {"name": "None", "kind": "none", "grade": "", "power": 0, "hit": 50, "min_range": 1, "max_range": 1, "crit": 0, "magic": magic}
+	if str(unit.get("promoted", "")) == "juggler" and str(weapon.get("kind", "")) == "dagger":
+		weapon["max_range"] = 2
+	return weapon
 
 
 func weapon_classes(weapon_id: String) -> Array:
@@ -573,7 +603,17 @@ func weapon_classes(weapon_id: String) -> Array:
 
 
 func can_equip_weapon(unit: Dictionary, weapon_id: String) -> bool:
-	return str(unit.get("class", "")) in weapon_classes(weapon_id)
+	if not weapons.has(weapon_id):
+		return false
+	var kind := str(weapons[weapon_id].get("kind", ""))
+	var class_id := str(unit.get("class", ""))
+	var promoted := str(unit.get("promoted", ""))
+	var promotions := int(unit.get("promotions", 0))
+	if class_id == "tank" and promotions >= 1:
+		return kind in ["lance", "axe", "mace"]
+	if promoted == "hussar":
+		return kind in ["lance", "sword"]
+	return class_id in weapon_classes(weapon_id)
 
 
 func hit_bonus(unit: Dictionary) -> int:
@@ -608,6 +648,8 @@ func avoid_bonus(unit: Dictionary) -> int:
 		bonus += 10
 	if "phantom" in unit.get("essence_equipped", []):
 		bonus += 5
+	bonus += int(unit.get("avoid_temp", 0))
+	bonus += int(unit.get("crack_avoid", 0))
 	return bonus
 
 
@@ -621,6 +663,8 @@ func crit_bonus(unit: Dictionary) -> int:
 		bonus += 5
 	if "death" in unit.get("essence_equipped", []):
 		bonus += 10
+	if str(unit.get("promoted", "")) == "assassin":
+		bonus += 5
 	return bonus
 
 
@@ -826,8 +870,38 @@ func gear_stat_lines(piece_id: String) -> PackedStringArray:
 	return lines
 
 
+const ARCHER_SKILL_IDS := [
+	"aimed_shot", "longshot", "piercing_shot", "evasive_shot", "pin_down",
+	"falling_star", "fairy_shot", "whisper",
+]
+
+
+func is_archer_skill(spell_id: String) -> bool:
+	return spell_id in ARCHER_SKILL_IDS
+
+
 func is_managed_spell(spell_id: String) -> bool:
-	return spells.has(spell_id) and spell_id != "aimed_shot"
+	return spells.has(spell_id) and not is_archer_skill(spell_id)
+
+
+func archer_school_skills(promoted: String) -> Array:
+	match promoted:
+		"longbowman":
+			return ["longshot", "piercing_shot"]
+		"crossbowman":
+			return ["evasive_shot", "pin_down"]
+		"spellbow":
+			return ["falling_star", "fairy_shot", "whisper"]
+		_:
+			return []
+
+
+func learned_archer_school_skill(data: Dictionary) -> String:
+	for sid in data.get("known_spells", []):
+		var spell_id := str(sid)
+		if spell_id != "aimed_shot" and is_archer_skill(spell_id):
+			return spell_id
+	return ""
 
 
 func _ensure_sorcerer_inborn(data: Dictionary) -> void:
@@ -853,6 +927,8 @@ func ensure_spell_loadout(data: Dictionary) -> void:
 	for sid in data["known_spells"]:
 		var known_id := str(sid)
 		if is_managed_spell(known_id) and known_id not in cleaned_known:
+			cleaned_known.append(known_id)
+		elif str(data.get("class", "")) == "archer" and is_archer_skill(known_id) and known_id not in cleaned_known:
 			cleaned_known.append(known_id)
 	if str(data.get("class", "")) == "archer" and "aimed_shot" not in cleaned_known:
 		cleaned_known.append("aimed_shot")
@@ -909,26 +985,123 @@ func usable_skill_ids(unit: Dictionary) -> Array:
 	return ids
 
 
-func spell_stat_lines(spell_id: String) -> PackedStringArray:
+func spell_level(data: Dictionary, spell_id: String) -> int:
+	return int(data.get("spell_levels", {}).get(spell_id, 1))
+
+
+func spell_for(data: Dictionary, spell_id: String) -> Dictionary:
+	if not spells.has(spell_id):
+		return {}
+	var spell: Dictionary = spells[spell_id].duplicate(true)
+	if spell_level(data, spell_id) < 2:
+		return spell
+	spell["name"] = "%s lv2" % str(spell["name"])
+	spell["level"] = 2
+	match spell_id:
+		"water_splash", "flicker":
+			spell["power"] = int(spell.get("power", 0)) + 1
+			spell["hit"] = int(spell.get("hit", 0)) + 5
+			spell["description"] = "%s Power +1. Hit +5." % str(spells[spell_id].get("description", ""))
+		"gentle_gale":
+			spell["hit"] = int(spell.get("hit", 0)) + 8
+			spell["gale_heal"] = true
+			spell["description"] = "Wind damage. Hit +8. Heals self and adjacent allies for 30% of damage dealt."
+		"stone_spear":
+			spell["power"] = int(spell.get("power", 0)) + 1
+			spell["hit"] = int(spell.get("hit", 0)) + 3
+			spell["description"] = "Earth damage. Power +1. Hit +3."
+		"light_coat":
+			spell["shield_int"] = 0.15
+			spell["self_shield_ratio"] = 0.5
+			spell["description"] = "Shield equals 6 HP plus 15% INT. Also shields the caster for 50% of that shield."
+		"blind":
+			spell["power"] = int(spell.get("power", 0)) + 1
+			spell["hit"] = int(spell.get("hit", 0)) + 10
+			spell["description"] = "Light damage. Power +1. Hit +10."
+		"cauldron":
+			spell["power"] = int(spell.get("power", 0)) + 1
+			spell["move_down_turns"] = 2
+			spell["description"] = "Dark damage. Power +1. Drain HP. Enemy movement -1 for 2 turns."
+		"heal":
+			spell["heal_ratio"] = 1.3
+			spell["description"] = "Heal an ally or self. Amount is 130% INT."
+	return spell
+
+
+func upgrade_learned_spells(data: Dictionary) -> Array:
+	if str(data.get("class", "")) != "sorcerer":
+		return []
+	if not data.has("spell_levels") or typeof(data["spell_levels"]) != TYPE_DICTIONARY:
+		data["spell_levels"] = {}
+	var upgraded: Array = []
+	for sid in data.get("known_spells", []):
+		var spell_id := str(sid)
+		if spell_id in ["water_splash", "flicker", "gentle_gale", "stone_spear", "light_coat", "blind", "cauldron", "heal"]:
+			if int(data["spell_levels"].get(spell_id, 1)) < 2:
+				data["spell_levels"][spell_id] = 2
+				upgraded.append(spell_id)
+	return upgraded
+
+
+func upgrade_taplen_gear(data: Dictionary) -> void:
+	if str(data.get("name", "")) != "Taplen":
+		return
+	var gear: Array = data.get("gear", [])
+	var mapping := {
+		"special_squire_robe": "adventurer_robe",
+		"special_squire_sash": "adventurer_sash",
+		"special_squire_brooch": "adventurer_brooch",
+		"squire_robe": "adventurer_robe",
+		"squire_sash": "adventurer_sash",
+		"squire_brooch": "adventurer_brooch",
+	}
+	for i in gear.size():
+		var piece := str(gear[i])
+		if mapping.has(piece):
+			gear[i] = mapping[piece]
+	data["gear"] = gear
+
+
+func spell_stat_lines(spell_id: String, data: Dictionary = {}) -> PackedStringArray:
 	var lines: PackedStringArray = []
 	if not spells.has(spell_id):
 		return lines
-	var spell: Dictionary = spells[spell_id]
+	var spell: Dictionary = spell_for(data, spell_id) if not data.is_empty() else spells[spell_id]
 	lines.append(str(spell["name"]))
 	var kind := str(spell.get("kind", ""))
 	if kind == "heal":
-		lines.append("Heal follows INT")
+		if float(spell.get("heal_ratio", 1.0)) > 1.0:
+			lines.append("Heal 130% INT")
+		else:
+			lines.append("Heal follows INT")
 		lines.append("Range %d" % int(spell.get("range", 1)))
 		lines.append("Hit %d" % int(spell.get("hit", 100)))
 	elif kind == "shield":
-		lines.append("Shield %d HP" % int(spell.get("power", 0)))
-		var min_range := int(spell.get("min_range", 1))
-		var max_range := int(spell.get("range", 1))
-		if min_range != max_range:
-			lines.append("Range %d-%d" % [min_range, max_range])
+		if bool(spell.get("reactive", false)):
+			lines.append("Shield 30% INT on self")
+			lines.append("Always triggers when an enemy starts combat")
+			lines.append("Shields before damage")
+			lines.append("Hit %d" % int(spell.get("hit", 0)))
+			lines.append("No cooldown")
+		elif spell.has("shield_int"):
+			lines.append("Shield %d HP + 15%% INT" % int(spell.get("power", 0)))
+			lines.append("Caster also gains 50% of the shield")
+			var min_range := int(spell.get("min_range", 1))
+			var max_range := int(spell.get("range", 1))
+			if min_range != max_range:
+				lines.append("Range %d-%d" % [min_range, max_range])
+			else:
+				lines.append("Range %d" % max_range)
+			lines.append("Ally or self")
 		else:
-			lines.append("Range %d" % max_range)
-		lines.append("Ally or self")
+			lines.append("Shield %d HP" % int(spell.get("power", 0)))
+			var min_range := int(spell.get("min_range", 1))
+			var max_range := int(spell.get("range", 1))
+			if min_range != max_range:
+				lines.append("Range %d-%d" % [min_range, max_range])
+			else:
+				lines.append("Range %d" % max_range)
+			lines.append("Ally or self")
 	elif kind == "physical":
 		if spell.has("power_bonus"):
 			lines.append("Power %+d" % int(spell["power_bonus"]))
@@ -938,22 +1111,58 @@ func spell_stat_lines(spell_id: String) -> PackedStringArray:
 			lines.append("Follow-up possible")
 		if bool(spell.get("use_weapon_range", false)):
 			lines.append("Uses weapon range")
-	else:
-		lines.append("Power %d" % int(spell.get("power", 0)))
+	elif kind == "terrain":
 		lines.append("Hit %d" % int(spell.get("hit", 0)))
 		lines.append("Range %d" % int(spell.get("range", 1)))
+		lines.append("Adjacent hex")
+		lines.append("Lasts %d turns" % int(spell.get("crack_turns", 3)))
+	elif kind == "curse":
+		lines.append("Hit %d" % int(spell.get("hit", 0)))
+		var curse_min := int(spell.get("min_range", 1))
+		var curse_max := int(spell.get("range", 1))
+		if curse_min != curse_max:
+			lines.append("Range %d-%d" % [curse_min, curse_max])
+		else:
+			lines.append("Range %d" % curse_max)
+	else:
+		if spell.has("power"):
+			lines.append("Power %d" % int(spell.get("power", 0)))
+		else:
+			lines.append("Power unset")
+		lines.append("Hit %d" % int(spell.get("hit", 0)))
+		if str(spell.get("area", "")) == "front_1x3":
+			lines.append("Area 1 horizontal by 3 vertical hexes in front")
+		elif spell.has("range"):
+			var min_range := int(spell.get("min_range", 1))
+			var max_range := int(spell.get("range", 1))
+			if min_range != max_range:
+				lines.append("Range %d-%d" % [min_range, max_range])
+			else:
+				lines.append("Range %d" % max_range)
+		else:
+			lines.append("Range unset")
 	if str(spell.get("school", "")) != "":
 		lines.append("School %s" % str(spell["school"]))
-	if int(spell.get("cooldown", 0)) > 0:
+	if bool(spell.get("no_cooldown", false)):
+		if "No cooldown" not in lines:
+			lines.append("No cooldown")
+	elif int(spell.get("cooldown", 0)) > 0:
 		var turns := int(spell["cooldown"])
 		if turns == 1:
 			lines.append("Cooldown 1 turn")
 		else:
 			lines.append("Cooldown %d turns" % turns)
+	elif not spell.has("cooldown") and str(spell.get("school", "")) != "":
+		lines.append("Cooldown unset")
 	if bool(spell.get("drain", false)):
 		lines.append("Drains HP")
 	if int(spell.get("move_down", 0)) > 0:
-		lines.append("Enemy movement -%d" % int(spell["move_down"]))
+		if int(spell.get("move_down_turns", 0)) > 0:
+			lines.append("Enemy movement -%d for %d turns" % [int(spell["move_down"]), int(spell["move_down_turns"])])
+		else:
+			lines.append("Enemy movement -%d" % int(spell["move_down"]))
+	if bool(spell.get("gale_heal", false)):
+		lines.append("Heals self and adjacent allies 30% of damage")
 	return lines
 
 
@@ -964,9 +1173,9 @@ func character_skills(data: Dictionary) -> Array:
 		var spell_id := str(sid)
 		if not spells.has(spell_id):
 			continue
-		if spell_id != "aimed_shot" and not is_managed_spell(spell_id):
+		if not is_archer_skill(spell_id) and not is_managed_spell(spell_id):
 			continue
-		var spell: Dictionary = spells[spell_id]
+		var spell: Dictionary = spell_for(data, spell_id)
 		skills.append({
 			"id": spell_id,
 			"name": str(spell["name"]),
@@ -989,8 +1198,22 @@ func _passive_skills(data: Dictionary) -> Array:
 			out.append(_passive("wisdom", "Wisdom", "INT +1. Extra +1 for each promotion."))
 		"archer":
 			out.append(_passive("precision", "Precision", "Hit +5. Extra +5 for each promotion."))
+			match str(data.get("promoted", "")):
+				"longbowman":
+					out.append(_passive("patience", "Patience", "Never follow-up damage. Instead, the shot gains bonus damage equal to 50% TAL."))
+				"crossbowman":
+					out.append(_passive("multishot", "Multishot", "Shoot twice. Each shot deals 70% of the original damage. Both shots have (TAL*2)% chance of follow-up damage."))
+				"spellbow":
+					out.append(_passive("magic_shot", "Magic Shot", "30% of the shot is physical and 70% is magic. The magic part has ((INT + TAL)*2) bonus crit chance. Crit deals 1.3 times damage."))
 		"tank":
 			out.append(_passive("resistance", "Resistance", "Lower of DEF or WIL +1. Extra +1 for each promotion."))
+			match str(data.get("promoted", "")):
+				"guardian":
+					out.append(_passive("shelter", "Shelter", "DEF +1. Once per map, take the damage an adjacent ally receives if that damage would kill the ally."))
+				"warden":
+					out.append(_passive("strong_willed", "Strong-willed", "WIL +1. Receiving magic damage stores 20% of that damage as energy. The next attack spends all energy as bonus magic damage."))
+				"juggernaut":
+					out.append(_passive("berserk", "Berserk", "HP 100%: STR +2. 70-99%: STR +1, AGI +1. 50-69%: AGI +1, avoid +5. 30-49%: DEF +2, WIL +2. Below 30%: the next attack restores 80% of that damage as HP."))
 		"magic_tank":
 			var drain_level := 1 + int(data.get("promotions", 0))
 			var drain_pct := 20
@@ -1028,6 +1251,62 @@ func _passive(id: String, name: String, description: String) -> Dictionary:
 	return {"id": id, "name": name, "kind": "passive", "description": description}
 
 
+func ensure_essence_state(data: Dictionary) -> void:
+	if not data.has("essence_ready") or typeof(data["essence_ready"]) != TYPE_ARRAY:
+		data["essence_ready"] = []
+	if not data.has("essence_owned") or typeof(data["essence_owned"]) != TYPE_ARRAY:
+		data["essence_owned"] = []
+	if not data.has("essence_equipped") or typeof(data["essence_equipped"]) != TYPE_ARRAY:
+		data["essence_equipped"] = []
+	if not data.has("essence_progress") or typeof(data["essence_progress"]) != TYPE_DICTIONARY:
+		data["essence_progress"] = {}
+
+
+func essence_by_id(eid: String) -> Dictionary:
+	for ess in essence:
+		if str(ess.get("id", "")) == eid:
+			return ess
+	return {}
+
+
+func mark_essence_ready(data: Dictionary, eid: String) -> void:
+	ensure_essence_state(data)
+	if eid != "" and eid not in data["essence_ready"]:
+		data["essence_ready"].append(eid)
+
+
+func essence_condition_met(data: Dictionary, eid: String) -> bool:
+	ensure_essence_state(data)
+	return eid in data["essence_ready"]
+
+
+func essence_can_buy(data: Dictionary, eid: String) -> bool:
+	ensure_essence_state(data)
+	if int(data.get("promotions", 0)) < 1:
+		return false
+	if eid in data["essence_owned"]:
+		return false
+	return essence_condition_met(data, eid)
+
+
+func essence_menu_open(roster: Dictionary) -> bool:
+	for cid in roster:
+		var data: Dictionary = roster[cid]
+		ensure_essence_state(data)
+		if int(data.get("promotions", 0)) < 1:
+			continue
+		if data["essence_owned"].size() > 0:
+			return true
+		for eid in data["essence_ready"]:
+			if str(eid) not in data["essence_owned"]:
+				return true
+	return false
+
+
+func essence_equip_limit(data: Dictionary) -> int:
+	return 1 if int(data.get("promotions", 0)) >= 1 else 0
+
+
 func spell_role_label(spell_id: String) -> String:
 	if not spells.has(spell_id):
 		return ""
@@ -1039,6 +1318,10 @@ func spell_role_label(spell_id: String) -> String:
 			return "buff spell"
 		"magic", "physical":
 			return "damage spell"
+		"curse":
+			return "curse spell"
+		"terrain":
+			return "terrain spell"
 		_:
 			return "buff spell"
 
@@ -1059,6 +1342,28 @@ func school_spell_ids(school: String) -> Array:
 			return ["cauldron"]
 		_:
 			return []
+
+
+func school_lv2_spell_ids(school: String) -> Array:
+	match school:
+		"Water":
+			return ["tide"]
+		"Fire":
+			return ["firework"]
+		"Wind":
+			return ["cold_front"]
+		"Earth":
+			return ["tanglethorn", "stonecrack"]
+		"Light":
+			return ["wisp"]
+		"Dark":
+			return ["tarnish", "wither"]
+		_:
+			return []
+
+
+func spell_has_range(spell: Dictionary) -> bool:
+	return spell.has("range") or bool(spell.get("use_weapon_range", false)) or str(spell.get("area", "")) != "" or bool(spell.get("reactive", false))
 
 
 func elixir_effect(item_id: String) -> String:
@@ -1107,9 +1412,9 @@ func promotion_routes(data: Dictionary) -> Array:
 			]
 		"tank":
 			return [
-				{"id": "guardian", "name": "Guardian", "boosts": [3, 1, 1, 1, 1, 3, 2, 2, 1]},
-				{"id": "warden", "name": "Warden", "boosts": [3, 1, 1, 1, 1, 2, 3, 2, 1]},
-				{"id": "juggernaut", "name": "Juggernaut", "boosts": [6, 2, 1, 1, 1, 2, 2, 1, 1]},
+				{"id": "guardian", "name": "Guardian", "boosts": [3, 1, 1, 1, 1, 3, 2, 2, 1], "uses": "lance, axe, or mace"},
+				{"id": "warden", "name": "Warden", "boosts": [3, 1, 1, 1, 1, 2, 3, 2, 1], "uses": "lance, axe, or mace"},
+				{"id": "juggernaut", "name": "Juggernaut", "boosts": [6, 2, 1, 1, 1, 2, 2, 1, 1], "uses": "lance, axe, or mace"},
 			]
 		"magic_tank":
 			return [
@@ -1124,7 +1429,7 @@ func promotion_routes(data: Dictionary) -> Array:
 		"jockey":
 			return [
 				{"id": "knight", "name": "Knight", "boosts": [3, 2, 1, 1, 0, 2, 1, 1, 1], "uses": "lance"},
-				{"id": "hussar", "name": "Hussar", "boosts": [3, 2, 1, 2, 0, 2, 1, 1, 1], "uses": "sword"},
+				{"id": "hussar", "name": "Hussar", "boosts": [3, 2, 1, 2, 0, 2, 1, 1, 1], "uses": "lance or sword"},
 			]
 		_:
 			return []
@@ -1134,6 +1439,8 @@ func promotion_route_ready(data: Dictionary, route: Dictionary) -> bool:
 	if int(data.get("level", 1)) < promotion_unlock_level(data):
 		return false
 	if int(data.get("promotions", 0)) > 0:
+		return false
+	if str(route.get("id", "")) == "spellbow":
 		return false
 	if route.has("school") and str(data.get("school", "")) != str(route["school"]):
 		return false
@@ -1169,17 +1476,17 @@ func promotion_passive_text(route_id: String) -> String:
 		"conjurer":
 			return "Wisdom. Dark school damage and drain."
 		"longbowman":
-			return "Precision. Longbow range 2-3."
+			return "Patience. Never follow-up damage. Instead, bonus damage equal to 50% TAL."
 		"crossbowman":
-			return "Precision. Crossbow range 1-2."
+			return "Multishot. Two shots at 70% damage. Each has (TAL*2)% follow-up chance."
 		"spellbow":
-			return "Magic Shot. 30% of the shot is physical and 70% is magic."
+			return "Magic Shot. 30% physical and 70% magic. Magic crit bonus ((INT + TAL)*2). Crit deals 1.3 times damage."
 		"guardian":
-			return "Resistance. Lower of DEF or WIL rises."
+			return "Shelter. DEF +1. Once per map, take lethal damage for an adjacent ally."
 		"warden":
-			return "Resistance. Magic defense focus."
+			return "Strong-willed. WIL +1. Magic damage stores energy for the next attack."
 		"juggernaut":
-			return "Resistance. HP focus."
+			return "Berserk. Bonuses change with current HP."
 		"sentinel":
 			return "Soul crushing. Mace hit +2, and the enemy has STR -2 and WIL -2 for 2 turns."
 		"purifier":
