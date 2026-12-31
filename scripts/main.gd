@@ -29,6 +29,8 @@ var elixir_pick := ""
 var elixir_consumed := false
 var elixir_target := ""
 var treat_pick := ""
+var shop_category := ""
+var recruit_pick := ""
 var pending_manual := false
 var iris_taken := false
 var log_lines: Array = []
@@ -99,11 +101,18 @@ var map_bottom_exp: ProgressBar
 var turn_banner: Label
 var turn_banner_tween: Tween
 var retreat_banner: Label
+var chapter_banner: VBoxContainer
+var chapter_banner_title: Label
+var chapter_banner_name: Label
+var recruit_confirm: PanelContainer
+var recruit_confirm_label: Label
 var exp_box: VBoxContainer
 var level_panel: PanelContainer
 var level_label: Label
 var level_dim: ColorRect
 var level_continue: Button
+var level_promo_label: Label
+var level_promo_tween: Tween
 var level_awaiting_dismiss := false
 var level_dismissed := false
 var exp_skip := false
@@ -361,7 +370,7 @@ func _build_ui() -> void:
 	level_panel.offset_left = -280
 	level_panel.offset_top = -230
 	level_panel.offset_right = 280
-	level_panel.offset_bottom = 230
+	level_panel.offset_bottom = 250
 	level_panel.z_index = 20
 	level_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	var level_style := StyleBoxFlat.new()
@@ -384,6 +393,14 @@ func _build_ui() -> void:
 	level_continue.custom_minimum_size = Vector2(160, 36)
 	level_continue.pressed.connect(_dismiss_level_up)
 	level_stack.add_child(level_continue)
+	level_promo_label = Label.new()
+	level_promo_label.visible = false
+	level_promo_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	level_promo_label.text = "promotion available"
+	level_promo_label.add_theme_font_size_override("font_size", 20)
+	_apply_ui_font(level_promo_label, UI_FONT_BOLD)
+	level_promo_label.add_theme_color_override("font_color", Color(1.0, 0.92, 0.45))
+	level_stack.add_child(level_promo_label)
 	_build_spell_popup()
 	button_box = HBoxContainer.new()
 	button_box.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -575,6 +592,63 @@ func _build_ui() -> void:
 	retreat_banner.z_index = 17
 	_apply_ui_font(retreat_banner, UI_FONT_BOLD)
 	add_child(retreat_banner)
+	chapter_banner = VBoxContainer.new()
+	chapter_banner.visible = false
+	chapter_banner.alignment = BoxContainer.ALIGNMENT_CENTER
+	chapter_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	chapter_banner.set_anchors_preset(PRESET_CENTER)
+	chapter_banner.offset_left = -320
+	chapter_banner.offset_top = -70
+	chapter_banner.offset_right = 320
+	chapter_banner.offset_bottom = 70
+	chapter_banner.z_index = 18
+	add_child(chapter_banner)
+	chapter_banner_title = Label.new()
+	chapter_banner_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	chapter_banner_title.add_theme_font_size_override("font_size", 48)
+	_apply_ui_font(chapter_banner_title, UI_FONT_BOLD)
+	chapter_banner_title.add_theme_color_override("font_color", Color(0.96, 0.97, 0.99))
+	chapter_banner.add_child(chapter_banner_title)
+	chapter_banner_name = Label.new()
+	chapter_banner_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	chapter_banner_name.add_theme_font_size_override("font_size", 28)
+	_apply_ui_font(chapter_banner_name, UI_FONT_SEMIBOLD)
+	chapter_banner_name.add_theme_color_override("font_color", Color(0.9, 0.91, 0.95))
+	chapter_banner.add_child(chapter_banner_name)
+	recruit_confirm = PanelContainer.new()
+	recruit_confirm.visible = false
+	recruit_confirm.set_anchors_preset(PRESET_CENTER)
+	recruit_confirm.offset_left = -180
+	recruit_confirm.offset_top = -80
+	recruit_confirm.offset_right = 180
+	recruit_confirm.offset_bottom = 80
+	recruit_confirm.z_index = 22
+	recruit_confirm.mouse_filter = Control.MOUSE_FILTER_STOP
+	recruit_confirm.add_theme_stylebox_override("panel", _frame_style(Color(0.13, 0.14, 0.2, 0.98), Color(0.86, 0.88, 0.94)))
+	add_child(recruit_confirm)
+	var recruit_stack := VBoxContainer.new()
+	recruit_stack.alignment = BoxContainer.ALIGNMENT_CENTER
+	recruit_stack.add_theme_constant_override("separation", 12)
+	recruit_confirm.add_child(recruit_stack)
+	recruit_confirm_label = Label.new()
+	recruit_confirm_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	recruit_confirm_label.add_theme_font_size_override("font_size", 22)
+	_apply_ui_font(recruit_confirm_label, UI_FONT_BOLD)
+	recruit_stack.add_child(recruit_confirm_label)
+	var recruit_actions := HBoxContainer.new()
+	recruit_actions.alignment = BoxContainer.ALIGNMENT_CENTER
+	recruit_actions.add_theme_constant_override("separation", 12)
+	recruit_stack.add_child(recruit_actions)
+	var yes_btn := Button.new()
+	yes_btn.text = "Yes"
+	yes_btn.custom_minimum_size = Vector2(120, 36)
+	yes_btn.pressed.connect(_confirm_recruit)
+	recruit_actions.add_child(yes_btn)
+	var reconsider_btn := Button.new()
+	reconsider_btn.text = "Reconsider"
+	reconsider_btn.custom_minimum_size = Vector2(140, 36)
+	reconsider_btn.pressed.connect(_hide_recruit_confirm)
+	recruit_actions.add_child(reconsider_btn)
 
 
 func _make_map_card(is_top: bool) -> Dictionary:
@@ -773,10 +847,11 @@ func _build_inventory_panel() -> void:
 	inventory_center = CenterContainer.new()
 	inventory_center.visible = false
 	inventory_center.set_anchors_preset(PRESET_FULL_RECT)
+	inventory_center.offset_right = -230
 	inventory_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(inventory_center)
 	inventory_frame = PanelContainer.new()
-	inventory_frame.custom_minimum_size = Vector2(980, 600)
+	inventory_frame.custom_minimum_size = Vector2(820, 600)
 	inventory_frame.mouse_filter = Control.MOUSE_FILTER_STOP
 	inventory_frame.add_theme_stylebox_override("panel", _frame_style(Color(0.11, 0.12, 0.16, 0.97), Color(0.78, 0.8, 0.86)))
 	inventory_center.add_child(inventory_frame)
@@ -1775,6 +1850,12 @@ func _show_retreat_banner(text: String) -> void:
 		if retreat_banner:
 			retreat_banner.visible = false
 	)
+
+
+func _hide_retreat_banner() -> void:
+	if retreat_banner:
+		retreat_banner.visible = false
+		retreat_banner.modulate = Color.WHITE
 
 
 func _fit_board() -> void:
@@ -3254,12 +3335,40 @@ func _fill_exp_bar(unit: Dictionary, bar: ProgressBar, label: Label) -> void:
 
 func _hide_level_up() -> void:
 	level_awaiting_dismiss = false
+	_hide_promotion_available()
 	if level_continue:
 		level_continue.visible = false
 	if level_panel:
 		level_panel.visible = false
 	if level_dim:
 		level_dim.visible = false
+
+
+func _hide_promotion_available() -> void:
+	if level_promo_tween and level_promo_tween.is_valid():
+		level_promo_tween.kill()
+	level_promo_tween = null
+	if level_promo_label:
+		level_promo_label.visible = false
+		level_promo_label.modulate = Color.WHITE
+
+
+func _show_promotion_available(unit: Dictionary) -> void:
+	_hide_promotion_available()
+	if level_promo_label == null:
+		return
+	if int(unit.get("level", 1)) != 6:
+		return
+	if int(unit.get("promotions", 0)) > 0:
+		return
+	level_promo_label.visible = true
+	level_promo_label.modulate = Color(1.0, 0.95, 0.55)
+	if _headless():
+		return
+	level_promo_tween = create_tween()
+	level_promo_tween.set_loops()
+	level_promo_tween.tween_property(level_promo_label, "modulate", Color(1.0, 1.0, 0.82), 0.45)
+	level_promo_tween.tween_property(level_promo_label, "modulate", Color(1.0, 0.78, 0.22), 0.45)
 
 
 func _dismiss_level_up() -> void:
@@ -3323,6 +3432,7 @@ func _show_level_up(unit: Dictionary) -> void:
 		_play_sfx(str(SFX["stat_boost"]))
 		if not _headless():
 			await get_tree().create_timer(0.45).timeout
+	_show_promotion_available(unit)
 	_log("%s reached level %d." % [unit["name"], unit["level"]])
 	_grant_school_point(unit)
 	await _wait_level_up_dismiss()
@@ -3471,8 +3581,14 @@ func _reward_weapon_hover_text(weapon_id: String) -> String:
 
 
 func _reward_pair_hover_text(piece_a: String, piece_b: String) -> String:
-	var lines: PackedStringArray = [_reward_class_line(piece_a)]
+	var lines: PackedStringArray = [
+		str(Catalog.armor[piece_a]["name"]),
+		_reward_class_line(piece_a),
+	]
 	lines.append_array(_reward_who_lines(_party_equip_names(piece_a)))
+	lines.append(str(Catalog.armor[piece_b]["name"]))
+	lines.append(_reward_class_line(piece_b))
+	lines.append_array(_reward_who_lines(_party_equip_names(piece_b)))
 	return "\n".join(lines)
 
 
@@ -3511,10 +3627,10 @@ func _reward_weapon_choice(weapon_id: String, row: HBoxContainer) -> void:
 	row.add_child(button)
 
 
-func _reward_pair_choice(piece_a: String, piece_b: String, label: String, row: HBoxContainer) -> void:
+func _reward_pair_choice(piece_a: String, piece_b: String, _label: String, row: HBoxContainer) -> void:
 	var button := Button.new()
-	button.text = label
-	button.custom_minimum_size = Vector2(180, 56)
+	button.text = "%s\n%s" % [str(Catalog.armor[piece_a]["name"]), str(Catalog.armor[piece_b]["name"])]
+	button.custom_minimum_size = Vector2(200, 72)
 	button.pressed.connect(_take_two.bind(piece_a, piece_b))
 	button.mouse_entered.connect(_show_reward_pair_hover.bind(piece_a, piece_b))
 	row.add_child(button)
@@ -3557,6 +3673,7 @@ func _show_rewards() -> void:
 	mode = "reward"
 	board.visible = false
 	side_box.visible = false
+	_hide_retreat_banner()
 	_hide_hover_exp()
 	exp_box.visible = false
 	_hide_level_up()
@@ -3578,9 +3695,9 @@ func _show_rewards() -> void:
 			_show_prize_panel()
 			body_label.text = "After the boss, choose 2 Squire gears."
 			reward_kind = "two_squire"
-			_reward_pair_choice("squire_vest", "squire_pants", "Vest + pants", reward_row)
-			_reward_pair_choice("squire_mail", "squire_pauldron", "Mail + pauldron", reward_row)
-			_reward_pair_choice("squire_robe", "squire_sash", "Robe + sash", reward_row)
+			_reward_pair_choice("squire_vest", "squire_pants", "", reward_row)
+			_reward_pair_choice("squire_mail", "squire_pauldron", "", reward_row)
+			_reward_pair_choice("squire_robe", "squire_sash", "", reward_row)
 		4:
 			_show_prize_panel()
 			body_label.text = "After the boss, choose an Adventurer weapon, sword or mace."
@@ -3653,6 +3770,10 @@ func _hide_rest_overlays() -> void:
 		shop_center.visible = false
 	if rest_menu:
 		rest_menu.visible = false
+	if recruit_confirm:
+		recruit_confirm.visible = false
+	if chapter_banner:
+		chapter_banner.visible = false
 	inventory_pick = ""
 	inventory_mode = ""
 	school_pick = ""
@@ -3716,6 +3837,7 @@ func _clear_container(box: Node) -> void:
 
 func _open_rest() -> void:
 	_stop_chapter_music()
+	_hide_retreat_banner()
 	mode = "rest"
 	_play_rest_music()
 	_show_play_ui()
@@ -3740,12 +3862,10 @@ func _open_rest() -> void:
 	party_page = 0
 	party_pick = ""
 	party_spell_manage = false
+	_hide_recruit_confirm()
 	_add_rest_button(_framed_rest_button("Party", _show_party, false))
 	if chapter == 3 and not recruited:
-		_add_rest_button(_framed_rest_button("Recruit Loreina", func(): _try_recruit("loreina"), false))
-		_add_rest_button(_framed_rest_button("Recruit Rossven", func(): _try_recruit("rossven"), false))
-		_add_rest_button(_framed_rest_button("Recruit Ignar", func(): _try_recruit("ignar"), false))
-		_add_rest_button(_framed_rest_button("Recruit no one", func(): _skip_recruit(), false))
+		_add_rest_button(_framed_rest_button("Recruitment", _recruit_menu, false))
 	else:
 		_add_rest_button(_gray_button("Recruitment"))
 	if chapter >= 3:
@@ -3923,6 +4043,98 @@ func _party_prev_page() -> void:
 		_show_party()
 
 
+func _recruit_menu() -> void:
+	mode = "recruit"
+	title_label.text = "Recruitment"
+	body_label.text = "Recruitment costs 1000 gael."
+	rest_menu.visible = false
+	rest_center.visible = true
+	_hide_recruit_confirm()
+	_clear_container(rest_party_row)
+	_clear_container(rest_action_row)
+	_clear_container(rest_list)
+	_clear_rest_detail()
+	for cid in ["loreina", "rossven", "ignar"]:
+		rest_party_row.add_child(_recruit_card(cid))
+	var none := Button.new()
+	none.text = "Recruit no one"
+	none.custom_minimum_size = Vector2(180, 36)
+	none.pressed.connect(_skip_recruit)
+	rest_action_row.add_child(none)
+	var back := Button.new()
+	back.text = "Back"
+	back.custom_minimum_size = Vector2(160, 36)
+	back.pressed.connect(_open_rest)
+	rest_action_row.add_child(back)
+
+
+func _recruit_card(cid: String) -> PanelContainer:
+	var data := Catalog.character_template(cid)
+	var unit := Catalog.make_unit_from_character(data)
+	var frame := PanelContainer.new()
+	frame.custom_minimum_size = Vector2(220, 280)
+	frame.mouse_filter = Control.MOUSE_FILTER_STOP
+	frame.add_theme_stylebox_override("panel", _frame_style(Color(0.14, 0.16, 0.22), Color(0.78, 0.8, 0.86)))
+	frame.gui_input.connect(_on_recruit_card_input.bind(cid))
+	var stack := VBoxContainer.new()
+	stack.alignment = BoxContainer.ALIGNMENT_CENTER
+	stack.add_theme_constant_override("separation", 4)
+	stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame.add_child(stack)
+	var name_label := Label.new()
+	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	name_label.add_theme_font_size_override("font_size", 20)
+	_apply_ui_font(name_label, UI_FONT_BOLD)
+	name_label.text = "%s\nLv %d\n%s" % [str(unit["name"]), int(unit["level"]), _occupation_label(unit)]
+	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stack.add_child(name_label)
+	var stats := Label.new()
+	stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	stats.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stats.text = "HP %d  STR %d  TAL %d  AGI %d\nINT %d  DEF %d  WIL %d  INS %d" % [
+		int(unit["max_hp"]), int(unit["str"]), int(unit["tal"]), int(unit["agi"]),
+		int(unit["int"]), int(unit["def"]), int(unit["wil"]), int(unit["ins"]),
+	]
+	stack.add_child(stats)
+	var gear: Array = data.get("gear", ["", "", ""])
+	var gear_label := Label.new()
+	gear_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	gear_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gear_label.text = "%s\n%s\n%s\n%s" % [
+		Catalog.weapon_of(unit)["name"],
+		_gear_piece_name(str(gear[0]) if gear.size() > 0 else ""),
+		_gear_piece_name(str(gear[1]) if gear.size() > 1 else ""),
+		_gear_piece_name(str(gear[2]) if gear.size() > 2 else ""),
+	]
+	stack.add_child(gear_label)
+	return frame
+
+
+func _on_recruit_card_input(event: InputEvent, cid: String) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		_ask_recruit(cid)
+
+
+func _ask_recruit(cid: String) -> void:
+	recruit_pick = cid
+	var data := Catalog.character_template(cid)
+	recruit_confirm_label.text = "Recruit %s?" % str(data["name"])
+	recruit_confirm.visible = true
+
+
+func _hide_recruit_confirm() -> void:
+	recruit_pick = ""
+	if recruit_confirm:
+		recruit_confirm.visible = false
+
+
+func _confirm_recruit() -> void:
+	var cid := recruit_pick
+	_hide_recruit_confirm()
+	if cid != "":
+		_try_recruit(cid)
+
+
 func _try_recruit(id: String) -> void:
 	if gael < 1000:
 		_log("Need 1000 gael.")
@@ -3946,6 +4158,7 @@ func _open_shop() -> void:
 	if chapter < 3:
 		return
 	mode = "shop"
+	shop_category = ""
 	title_label.text = "Falcon's shop"
 	body_label.text = ""
 	board.visible = false
@@ -3956,6 +4169,11 @@ func _open_shop() -> void:
 	rest_menu.visible = false
 	_refresh_wallet()
 	shop_center.visible = true
+	_draw_shop()
+	_clear_buttons()
+
+
+func _draw_shop() -> void:
 	_clear_shop_stack()
 	if shop_body.get_parent() != shop_stack:
 		shop_stack.add_child(shop_body)
@@ -3973,14 +4191,70 @@ func _open_shop() -> void:
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	list.add_theme_constant_override("separation", 6)
 	scroll.add_child(list)
-	for item_id in Catalog.shop_stock(chapter):
-		var price := Catalog.item_price(str(item_id))
-		var buy := Button.new()
-		buy.text = "Buy %s (%d GAEL)" % [_shop_item_name(str(item_id)), price]
-		buy.pressed.connect(_buy_shop_item.bind(str(item_id)))
-		list.add_child(buy)
+	if shop_category == "":
+		var grid := GridContainer.new()
+		grid.columns = 2
+		grid.add_theme_constant_override("h_separation", 8)
+		grid.add_theme_constant_override("v_separation", 8)
+		list.add_child(grid)
+		for category in _shop_categories():
+			var pick := Button.new()
+			pick.text = str(category)
+			pick.custom_minimum_size = Vector2(240, 36)
+			pick.pressed.connect(_pick_shop_category.bind(str(category)))
+			grid.add_child(pick)
+	else:
+		for item_id in Catalog.shop_stock(chapter):
+			if _shop_item_category(str(item_id)) != shop_category:
+				continue
+			var price := Catalog.item_price(str(item_id))
+			var buy := Button.new()
+			buy.text = "Buy %s (%d GAEL)" % [_shop_item_name(str(item_id)), price]
+			buy.pressed.connect(_buy_shop_item.bind(str(item_id)))
+			list.add_child(buy)
+		var back := Button.new()
+		back.text = "Categories"
+		back.pressed.connect(_pick_shop_category.bind(""))
+		list.add_child(back)
 	shop_stack.add_child(_gray_button("Close", _open_rest, true))
-	_clear_buttons()
+
+
+func _pick_shop_category(category: String) -> void:
+	shop_category = category
+	_draw_shop()
+
+
+func _shop_categories() -> Array:
+	var found: Array = []
+	for item_id in Catalog.shop_stock(chapter):
+		var category := _shop_item_category(str(item_id))
+		if category != "" and category not in found:
+			found.append(category)
+	var order := ["Potion", "Sword", "Axe", "Lance", "Mace", "Bow", "Longbow", "Crossbow", "Dagger", "Spellbook", "Heavy armor", "Light armor", "Robes"]
+	var ordered: Array = []
+	for category in order:
+		if category in found:
+			ordered.append(category)
+	for category in found:
+		if category not in ordered:
+			ordered.append(category)
+	return ordered
+
+
+func _shop_item_category(item_id: String) -> String:
+	if item_id == "potion":
+		return "Potion"
+	if Catalog.weapons.has(item_id):
+		return str(Catalog.weapons[item_id].get("kind", "")).capitalize()
+	if Catalog.armor.has(item_id):
+		var set_name := str(Catalog.armor[item_id].get("set", ""))
+		if set_name == "mail":
+			return "Heavy armor"
+		if set_name == "vest":
+			return "Light armor"
+		if set_name == "robe":
+			return "Robes"
+	return ""
 
 
 func _clear_shop_stack() -> void:
@@ -4013,7 +4287,8 @@ func _buy_shop_item(item_id: String) -> void:
 	else:
 		inventory.append(item_id)
 	_log("Bought %s for %d gael." % [_shop_item_name(item_id), price])
-	_open_shop()
+	_refresh_wallet()
+	_draw_shop()
 
 
 func _buy_potion() -> void:
@@ -4439,7 +4714,7 @@ func _equip_menu() -> void:
 	_refresh_wallet()
 	inventory_center.visible = true
 	if inventory_pick == "" or not roster.has(inventory_pick):
-		var ids := _roster_ids_for_chapter()
+		var ids := _party_member_ids()
 		inventory_pick = str(ids[0]) if not ids.is_empty() else ""
 	inventory_mode = ""
 	_draw_inventory_panel()
@@ -4465,8 +4740,9 @@ func _inventory_character_frame(cid: String) -> PanelContainer:
 func _inventory_stat_block(unit: Dictionary) -> GridContainer:
 	var grid := GridContainer.new()
 	grid.columns = 4
-	grid.add_theme_constant_override("h_separation", 16)
+	grid.add_theme_constant_override("h_separation", 8)
 	grid.add_theme_constant_override("v_separation", 4)
+	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	var values: Array = [
 		"%d/%d" % [int(unit["hp"]), int(unit["max_hp"])],
 		str(int(unit["str"])),
@@ -4479,13 +4755,14 @@ func _inventory_stat_block(unit: Dictionary) -> GridContainer:
 	]
 	for i in STAT_ABBR.size():
 		var cell := Label.new()
-		cell.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		cell.custom_minimum_size = Vector2(84, 22)
+		cell.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		cell.add_theme_font_override("font", _rest_mono())
 		cell.add_theme_font_size_override("font_size", 14)
-		_apply_ui_font(cell, UI_FONT_SEMIBOLD)
 		if i == 0:
-			cell.text = "HP  %s" % values[i]
+			cell.text = "HP  %5s" % values[i]
 		else:
-			cell.text = "%s  %s" % [STAT_ABBR[i], values[i]]
+			cell.text = "%s  %2s" % [STAT_ABBR[i], values[i]]
 		grid.add_child(cell)
 	return grid
 
@@ -4528,7 +4805,7 @@ func _draw_inventory_panel() -> void:
 	_clear_container(inventory_loadout)
 	_clear_container(inventory_shared_list)
 	_hide_item_prompt()
-	for cid in _roster_ids_for_chapter():
+	for cid in _party_member_ids():
 		if not roster.has(cid):
 			continue
 		if not roster[cid].has("carried_potions"):
@@ -4867,16 +5144,55 @@ func _unlock_essence(ess: Dictionary) -> void:
 	_essence_menu()
 
 
+func _chapter_place_name() -> String:
+	var title := str(Maps.chapter(chapter).get("title", ""))
+	var parts := title.split("—")
+	if parts.size() >= 2:
+		return str(parts[1]).strip_edges()
+	return title
+
+
+func _show_chapter_intro() -> void:
+	_hide_retreat_banner()
+	_hide_recruit_confirm()
+	rest_menu.visible = false
+	rest_center.visible = false
+	board.visible = false
+	side_box.visible = false
+	button_box.visible = false
+	title_label.visible = false
+	body_label.visible = false
+	if inventory_center:
+		inventory_center.visible = false
+	if shop_center:
+		shop_center.visible = false
+	if wallet_panel:
+		wallet_panel.visible = false
+	chapter_banner_title.text = "Chapter %d" % chapter
+	chapter_banner_name.text = _chapter_place_name()
+	chapter_banner.visible = true
+	chapter_banner.modulate = Color.WHITE
+	if _headless():
+		chapter_banner.visible = false
+		return
+	await get_tree().create_timer(1.2).timeout
+	var tween := create_tween()
+	tween.tween_property(chapter_banner, "modulate:a", 0.0, 0.45)
+	await tween.finished
+	chapter_banner.visible = false
+	chapter_banner.modulate = Color.WHITE
+	title_label.visible = true
+	body_label.visible = true
+
+
 func _leave_rest() -> void:
 	_stop_rest_music()
 	chapter += 1
 	if chapter > 6:
 		_show_story("ending", _show_title)
 		return
-	if chapter == 2:
-		_begin_chapter()
-	else:
-		_begin_chapter()
+	await _show_chapter_intro()
+	_begin_chapter()
 
 
 func _lose_fight() -> void:

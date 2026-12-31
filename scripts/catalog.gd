@@ -658,9 +658,9 @@ func weapon_extra_text(weapon: Dictionary) -> String:
 	return ", ".join(parts)
 
 
-const STARTING_GAEL := 2000
+const STARTING_GAEL := 1000
 const POTION_PRICE := 300
-const BOSS_KILL_GAEL := 2000
+const BOSS_KILL_GAEL := 1000
 const POTION_HEAL := 10
 const STARTING_SEEDS := 2
 const TREAT_GAEL := 1000
