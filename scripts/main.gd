@@ -60,6 +60,8 @@ const UI_FONT_BOLD := "res://fonts/Cinzel-Bold.ttf"
 const UI_FONT_SEMIBOLD := "res://fonts/Cinzel-SemiBold.ttf"
 var chapter_music: AudioStreamPlayer
 const CHAPTER1_MUSIC := "res://audio/chapter-1.wav"
+var rest_music: AudioStreamPlayer
+const REST_MUSIC := "res://audio/rest.wav"
 var last_sfx := ""
 var sfx_plays: Array = []
 const SFX := {
@@ -144,6 +146,7 @@ func _ready() -> void:
 	set_anchors_preset(PRESET_FULL_RECT)
 	_build_ui()
 	_setup_chapter_music()
+	_setup_rest_music()
 	_show_title()
 
 
@@ -171,6 +174,32 @@ func _play_chapter_music() -> void:
 func _stop_chapter_music() -> void:
 	if chapter_music and chapter_music.playing:
 		chapter_music.stop()
+
+
+func _setup_rest_music() -> void:
+	rest_music = AudioStreamPlayer.new()
+	rest_music.name = "RestMusic"
+	add_child(rest_music)
+	if ResourceLoader.exists(REST_MUSIC):
+		var stream = load(REST_MUSIC)
+		if stream is AudioStreamWAV:
+			stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+			stream.loop_begin = 0
+		rest_music.stream = stream
+
+
+func _play_rest_music() -> void:
+	if rest_music == null or rest_music.stream == null:
+		return
+	if rest_music.stream is AudioStreamWAV:
+		rest_music.stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	if not rest_music.playing:
+		rest_music.play()
+
+
+func _stop_rest_music() -> void:
+	if rest_music and rest_music.playing:
+		rest_music.stop()
 
 
 func _play_sfx(path: String) -> void:
@@ -710,6 +739,7 @@ func _clear_battle_log() -> void:
 
 func _show_title() -> void:
 	_stop_chapter_music()
+	_stop_rest_music()
 	mode = "title"
 	ui_root.visible = false
 	board.visible = false
@@ -870,6 +900,7 @@ func _hide_reward_panel() -> void:
 
 func _show_story(key: String, next: Callable) -> void:
 	_stop_chapter_music()
+	_stop_rest_music()
 	mode = "story"
 	_show_play_ui()
 	_hide_reward_panel()
@@ -935,6 +966,7 @@ func _begin_chapter() -> void:
 	_ensure_joins()
 	deploy_map = Maps.chapter(chapter)
 	mode = "deploy"
+	_stop_rest_music()
 	_play_chapter_music()
 	board.visible = true
 	_hide_map_hover()
@@ -3320,6 +3352,7 @@ func _clear_container(box: Node) -> void:
 func _open_rest() -> void:
 	_stop_chapter_music()
 	mode = "rest"
+	_play_rest_music()
 	_show_play_ui()
 	_ensure_joins()
 	if chapter == 4 and not roster.has("norton"):
@@ -4293,6 +4326,7 @@ func _unlock_essence(ess: Dictionary) -> void:
 
 
 func _leave_rest() -> void:
+	_stop_rest_music()
 	chapter += 1
 	if chapter > 6:
 		_show_story("ending", _show_title)
