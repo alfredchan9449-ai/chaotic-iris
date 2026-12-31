@@ -197,9 +197,19 @@ var reward_shield_row: HBoxContainer
 var reward_hover: Label
 var wallet_panel: PanelContainer
 var wallet_label: Label
-var rest_center: CenterContainer
+var rest_center: MarginContainer
 var rest_frame: PanelContainer
 var rest_stack: VBoxContainer
+var rest_scroll: ScrollContainer
+var rest_back_bar: CenterContainer
+var rest_back_btn: Button
+var rest_back_action: Callable
+var save_slot_dim: ColorRect
+var save_slot_panel: PanelContainer
+var save_slot_title: Label
+var save_slot_status: Label
+var save_slot_buttons: Array = []
+var save_slot_mode := ""
 var rest_party_row: HBoxContainer
 var rest_action_row: HBoxContainer
 var rest_list: VBoxContainer
@@ -264,6 +274,7 @@ const MAP_INFO_GAP := 12.0
 const MAP_INFO_WIDTH := 362.0
 var hover_prompt_owner: Control
 const SAVE_PATH := "user://chaotic_iris_save.json"
+const SAVE_SLOT_COUNT := 3
 
 
 func _ready() -> void:
@@ -271,6 +282,7 @@ func _ready() -> void:
 	set_anchors_preset(PRESET_FULL_RECT)
 	_ensure_audio_buses()
 	_load_settings()
+	_migrate_legacy_save()
 	_build_ui()
 	_setup_chapter_music()
 	_setup_rest_music()
@@ -728,7 +740,7 @@ func _build_ui() -> void:
 	var load_btn := Button.new()
 	load_btn.text = "Load game"
 	load_btn.custom_minimum_size = Vector2(220, 36)
-	load_btn.pressed.connect(_load_game)
+	load_btn.pressed.connect(_open_load_slots)
 	title_box.add_child(load_btn)
 	var exit_btn := Button.new()
 	exit_btn.text = "Exit game"
@@ -788,22 +800,38 @@ func _build_ui() -> void:
 	wallet_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	wallet_label.add_theme_font_size_override("font_size", 18)
 	wallet_panel.add_child(wallet_label)
-	rest_center = CenterContainer.new()
+	rest_center = MarginContainer.new()
 	rest_center.visible = false
 	rest_center.set_anchors_preset(PRESET_FULL_RECT)
-	rest_center.offset_top = 108
-	rest_center.offset_bottom = -52
+	rest_center.add_theme_constant_override("margin_left", 250)
+	rest_center.add_theme_constant_override("margin_top", 96)
+	rest_center.add_theme_constant_override("margin_right", 250)
+	rest_center.add_theme_constant_override("margin_bottom", 64)
 	rest_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(rest_center)
+	var rest_holder := CenterContainer.new()
+	rest_holder.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rest_holder.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	rest_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rest_center.add_child(rest_holder)
 	rest_frame = PanelContainer.new()
-	rest_frame.custom_minimum_size = Vector2(760, 520)
+	rest_frame.custom_minimum_size = Vector2(760, 552)
+	rest_frame.clip_contents = true
 	rest_frame.mouse_filter = Control.MOUSE_FILTER_STOP
-	rest_frame.add_theme_stylebox_override("panel", _frame_style(Color(0.11, 0.12, 0.16, 0.97), Color(0.78, 0.8, 0.86)))
-	rest_center.add_child(rest_frame)
+	var rest_style := _frame_style(Color(0.11, 0.12, 0.16, 0.97), Color(0.78, 0.8, 0.86))
+	rest_style.set_content_margin_all(8)
+	rest_frame.add_theme_stylebox_override("panel", rest_style)
+	rest_holder.add_child(rest_frame)
+	rest_scroll = ScrollContainer.new()
+	rest_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rest_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	rest_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	rest_frame.add_child(rest_scroll)
 	rest_stack = VBoxContainer.new()
 	rest_stack.alignment = BoxContainer.ALIGNMENT_BEGIN
-	rest_stack.add_theme_constant_override("separation", 12)
-	rest_frame.add_child(rest_stack)
+	rest_stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rest_stack.add_theme_constant_override("separation", 6)
+	rest_scroll.add_child(rest_stack)
 	rest_party_row = HBoxContainer.new()
 	rest_party_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	rest_party_row.add_theme_constant_override("separation", 12)
@@ -830,9 +858,15 @@ func _build_ui() -> void:
 	rest_exp_bar.custom_minimum_size = Vector2(280, 16)
 	rest_exp_bar.visible = false
 	rest_stack.add_child(rest_exp_bar)
+	rest_stack.move_child(rest_detail, 1)
+	rest_stack.move_child(rest_list, 2)
+	rest_stack.move_child(rest_exp_bar, 3)
+	_build_rest_back_bar()
+	_build_save_slot_window()
 	shop_center = CenterContainer.new()
 	shop_center.visible = false
 	shop_center.set_anchors_preset(PRESET_FULL_RECT)
+	shop_center.offset_bottom = -64
 	shop_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(shop_center)
 	shop_frame = PanelContainer.new()
@@ -1114,9 +1148,9 @@ func _rest_mono() -> Font:
 
 func _build_rest_detail() -> void:
 	rest_detail = VBoxContainer.new()
-	rest_detail.alignment = BoxContainer.ALIGNMENT_CENTER
-	rest_detail.add_theme_constant_override("separation", 6)
-	rest_detail.custom_minimum_size = Vector2(560, 300)
+	rest_detail.alignment = BoxContainer.ALIGNMENT_BEGIN
+	rest_detail.add_theme_constant_override("separation", 4)
+	rest_detail.custom_minimum_size = Vector2(560, 0)
 	rest_detail.visible = false
 	rest_stack.add_child(rest_detail)
 	rest_name_label = Label.new()
@@ -1145,31 +1179,43 @@ func _build_rest_detail() -> void:
 	rest_detail.add_child(rest_weapon_btn)
 	rest_gear_box = VBoxContainer.new()
 	rest_gear_box.alignment = BoxContainer.ALIGNMENT_CENTER
-	rest_gear_box.add_theme_constant_override("separation", 4)
+	rest_gear_box.add_theme_constant_override("separation", 2)
 	rest_detail.add_child(rest_gear_box)
 	rest_gear_rows.clear()
 	var gear_slot_names := ["Upper piece", "Lower piece", "Accessory or helmet"]
 	for i in 3:
+		var gear_line := HBoxContainer.new()
+		gear_line.alignment = BoxContainer.ALIGNMENT_CENTER
+		gear_line.add_theme_constant_override("separation", 8)
+		rest_gear_box.add_child(gear_line)
 		var slot_label := Label.new()
 		slot_label.text = gear_slot_names[i]
-		slot_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		slot_label.custom_minimum_size = Vector2(168, 22)
+		slot_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		slot_label.add_theme_font_size_override("font_size", 13)
 		slot_label.add_theme_color_override("font_color", Color(0.72, 0.74, 0.8))
-		rest_gear_box.add_child(slot_label)
+		gear_line.add_child(slot_label)
 		var row := _item_row_button("none")
+		row.custom_minimum_size = Vector2(220, 20)
 		row.mouse_entered.connect(_show_gear_prompt.bind(i))
 		row.mouse_exited.connect(_hide_item_prompt)
-		rest_gear_box.add_child(row)
+		gear_line.add_child(row)
 		rest_gear_rows.append(row)
+	var utility_line := HBoxContainer.new()
+	utility_line.alignment = BoxContainer.ALIGNMENT_CENTER
+	utility_line.add_theme_constant_override("separation", 8)
+	rest_gear_box.add_child(utility_line)
 	var utility_label := Label.new()
 	utility_label.text = "Utility item"
-	utility_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	utility_label.custom_minimum_size = Vector2(168, 22)
+	utility_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	utility_label.add_theme_font_size_override("font_size", 13)
 	utility_label.add_theme_color_override("font_color", Color(0.72, 0.74, 0.8))
-	rest_gear_box.add_child(utility_label)
+	utility_line.add_child(utility_label)
 	var utility_row := _item_row_button("Potion")
+	utility_row.custom_minimum_size = Vector2(220, 20)
 	utility_row.disabled = true
-	rest_gear_box.add_child(utility_row)
+	utility_line.add_child(utility_row)
 	rest_combat_label = Label.new()
 	rest_combat_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	rest_detail.add_child(rest_combat_label)
@@ -1218,6 +1264,7 @@ func _build_inventory_panel() -> void:
 	inventory_center.visible = false
 	inventory_center.set_anchors_preset(PRESET_FULL_RECT)
 	inventory_center.offset_right = -230
+	inventory_center.offset_bottom = -64
 	inventory_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(inventory_center)
 	inventory_frame = PanelContainer.new()
@@ -1342,6 +1389,8 @@ func _show_title() -> void:
 	_hide_combat_view()
 	_hide_deploy_hover()
 	_hide_option_menu()
+	_hide_rest_back()
+	_hide_save_slots()
 	title_box.visible = true
 	title_status.visible = false
 	title_status.text = ""
@@ -1368,11 +1417,30 @@ func _show_play_ui() -> void:
 	_hide_rest_overlays()
 
 
-func _save_game() -> void:
-	if roster.is_empty():
+func _slot_path(slot: int) -> String:
+	return "user://chaotic_iris_slot_%d.json" % slot
+
+
+func _migrate_legacy_save() -> void:
+	for slot in range(1, SAVE_SLOT_COUNT + 1):
+		if FileAccess.file_exists(_slot_path(slot)):
+			return
+	if not FileAccess.file_exists(SAVE_PATH):
 		return
-	var data := {
+	var src := FileAccess.open(SAVE_PATH, FileAccess.READ)
+	if src == null:
+		return
+	var dst := FileAccess.open(_slot_path(1), FileAccess.WRITE)
+	if dst:
+		dst.store_string(src.get_as_text())
+
+
+func _progress_payload() -> Dictionary:
+	if mode == "battle":
+		_sync_all_players()
+	return {
 		"chapter": chapter,
+		"mode": mode,
 		"gael": gael,
 		"inventory": inventory.duplicate(),
 		"roster": roster.duplicate(true),
@@ -1390,15 +1458,56 @@ func _save_game() -> void:
 		"seen_shop_adventurer": seen_shop_adventurer,
 		"seen_promotion_keys": seen_promotion_keys.duplicate(),
 	}
-	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
-	if file:
-		file.store_string(JSON.stringify(data))
+
+
+func _write_progress(path: String) -> bool:
+	if roster.is_empty():
+		return false
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	if file == null:
+		return false
+	file.store_string(JSON.stringify(_progress_payload()))
+	return true
+
+
+func _read_progress(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {}
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		return {}
+	var parsed: Variant = JSON.parse_string(file.get_as_text())
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return {}
+	return parsed
+
+
+func _save_game() -> void:
+	_write_progress(SAVE_PATH)
 
 
 func _json_int_array(values: Array) -> Array:
 	var out: Array = []
 	for value in values:
 		out.append(int(value))
+	return out
+
+
+func _json_string_array(values: Variant) -> Array:
+	var out: Array = []
+	if typeof(values) != TYPE_ARRAY:
+		return out
+	for value in values:
+		out.append(str(value))
+	return out
+
+
+func _json_int_dict(values: Variant) -> Dictionary:
+	var out := {}
+	if typeof(values) != TYPE_DICTIONARY:
+		return out
+	for key in values:
+		out[str(key)] = int(values[key])
 	return out
 
 
@@ -1414,12 +1523,25 @@ func _restore_roster(data: Dictionary) -> Dictionary:
 		entry["exp"] = int(entry.get("exp", 0))
 		entry["move"] = int(entry.get("move", 4))
 		entry["promotions"] = int(entry.get("promotions", 0))
+		entry["promoted"] = str(entry.get("promoted", ""))
 		entry["carried_potions"] = int(entry.get("carried_potions", 0))
 		entry["retreated"] = bool(entry.get("retreated", false))
-		if not entry.has("spell_levels") or typeof(entry["spell_levels"]) != TYPE_DICTIONARY:
-			entry["spell_levels"] = {}
+		entry["school"] = str(entry.get("school", ""))
+		entry["school_points"] = int(entry.get("school_points", 0))
+		entry["school_point_granted"] = bool(entry.get("school_point_granted", false))
+		entry["known_spells"] = _json_string_array(entry.get("known_spells", []))
+		entry["equipped_spells"] = _json_string_array(entry.get("equipped_spells", []))
+		var spell_levels := {}
+		if entry.has("spell_levels") and typeof(entry["spell_levels"]) == TYPE_DICTIONARY:
+			for spell_id in entry["spell_levels"]:
+				spell_levels[str(spell_id)] = int(entry["spell_levels"][spell_id])
+		entry["spell_levels"] = spell_levels
 		Catalog.ensure_spell_loadout(entry)
 		Catalog.ensure_essence_state(entry)
+		entry["essence_ready"] = _json_string_array(entry.get("essence_ready", []))
+		entry["essence_owned"] = _json_string_array(entry.get("essence_owned", []))
+		entry["essence_equipped"] = _json_string_array(entry.get("essence_equipped", []))
+		entry["essence_progress"] = _json_int_dict(entry.get("essence_progress", {}))
 		out[str(cid)] = entry
 	return out
 
@@ -1434,22 +1556,7 @@ func _migrate_inventory_weapons() -> void:
 	inventory = cleaned
 
 
-func _load_game() -> void:
-	if not FileAccess.file_exists(SAVE_PATH):
-		title_status.visible = true
-		title_status.text = "No save yet."
-		return
-	var file := FileAccess.open(SAVE_PATH, FileAccess.READ)
-	if file == null:
-		title_status.visible = true
-		title_status.text = "No save yet."
-		return
-	var parsed: Variant = JSON.parse_string(file.get_as_text())
-	if typeof(parsed) != TYPE_DICTIONARY:
-		title_status.visible = true
-		title_status.text = "No save yet."
-		return
-	var data: Dictionary = parsed
+func _apply_progress(data: Dictionary) -> void:
 	chapter = int(data.get("chapter", 1))
 	gael = int(data.get("gael", Catalog.STARTING_GAEL))
 	inventory = data.get("inventory", [])
@@ -1469,8 +1576,33 @@ func _load_game() -> void:
 	seen_shop_adventurer = bool(data.get("seen_shop_adventurer", false))
 	seen_promotion_keys = data.get("seen_promotion_keys", [])
 	log_lines = []
+
+
+func _resume_loaded_progress(data: Dictionary) -> void:
 	_show_play_ui()
+	var saved_mode := str(data.get("mode", "deploy"))
+	if saved_mode in ["rest", "party", "inventory", "school", "elixir", "shop", "recruit", "essence"]:
+		_open_rest()
+		return
 	_begin_chapter()
+
+
+func _load_game() -> void:
+	_open_load_slots()
+
+
+func _load_slot(slot: int) -> void:
+	var data := _read_progress(_slot_path(slot))
+	if data.is_empty():
+		if save_slot_status:
+			save_slot_status.text = "That slot is empty."
+		if mode == "title":
+			title_status.visible = true
+			title_status.text = "No save yet."
+		return
+	_hide_save_slots()
+	_apply_progress(data)
+	_resume_loaded_progress(data)
 
 
 func _new_game() -> void:
@@ -1656,6 +1788,7 @@ func _ensure_joins() -> void:
 func _begin_chapter() -> void:
 	_show_play_ui()
 	button_box.visible = true
+	_hide_rest_back()
 	_ensure_joins()
 	deploy_map = Maps.chapter(chapter)
 	mode = "deploy"
@@ -2513,6 +2646,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _cancel_or_back() -> void:
+	if save_slot_panel and save_slot_panel.visible:
+		_hide_save_slots()
+		return
 	if treasure_awaiting:
 		_dismiss_treasure_popup()
 		return
@@ -4984,6 +5120,8 @@ func _hide_rest_overlays() -> void:
 		shop_center.visible = false
 	if rest_menu:
 		rest_menu.visible = false
+	_hide_rest_back()
+	_hide_save_slots()
 	if recruit_confirm:
 		recruit_confirm.visible = false
 	if chapter_banner:
@@ -5123,6 +5261,7 @@ func _open_rest() -> void:
 	_refresh_wallet()
 	_clear_buttons()
 	button_box.visible = false
+	_hide_rest_back()
 	if exp_box:
 		exp_box.visible = false
 	_clear_rest_menu()
@@ -5195,10 +5334,8 @@ func _show_party() -> void:
 				manage.text = "Spell management"
 				manage.pressed.connect(_open_spell_management)
 				rest_action_row.add_child(manage)
-	var back := Button.new()
-	back.text = "Back"
-	back.pressed.connect(_party_back)
-	rest_action_row.add_child(back)
+	_sync_rest_action_row()
+	_show_rest_back(_party_back)
 
 
 func _select_party_character(cid: String) -> void:
@@ -5337,11 +5474,8 @@ func _recruit_menu() -> void:
 	none.custom_minimum_size = Vector2(180, 36)
 	none.pressed.connect(_skip_recruit)
 	rest_action_row.add_child(none)
-	var back := Button.new()
-	back.text = "Back"
-	back.custom_minimum_size = Vector2(160, 36)
-	back.pressed.connect(_open_rest)
-	rest_action_row.add_child(back)
+	_sync_rest_action_row()
+	_show_rest_back(_open_rest)
 
 
 func _recruit_card(cid: String) -> PanelContainer:
@@ -5463,6 +5597,7 @@ func _open_shop() -> void:
 	shop_center.visible = true
 	_draw_shop()
 	_clear_buttons()
+	_show_rest_back(_open_rest)
 
 
 func _draw_shop() -> void:
@@ -5510,7 +5645,7 @@ func _draw_shop() -> void:
 		back.text = "Categories"
 		back.pressed.connect(_pick_shop_category.bind(""))
 		list.add_child(back)
-	shop_stack.add_child(_gray_button("Close", _open_rest, true))
+	shop_stack.add_child(_gray_button("Back", _open_rest, true))
 
 
 func _pick_shop_category(category: String) -> void:
@@ -5618,7 +5753,7 @@ func _consume_elixir_menu() -> void:
 	rest_center.visible = true
 	_draw_elixir_panel()
 	_clear_buttons()
-	_btn("Back", _open_rest)
+	_show_rest_back(_open_rest)
 
 
 func _draw_elixir_panel() -> void:
@@ -5701,11 +5836,7 @@ func _draw_elixir_panel() -> void:
 		choices.add_child(int_btn)
 		choice_stack.add_child(choices)
 		left.add_child(choice_box)
-	var back := Button.new()
-	back.text = "Back"
-	back.custom_minimum_size = Vector2(160, 36)
-	back.pressed.connect(_open_rest)
-	rest_action_row.add_child(back)
+	_sync_rest_action_row()
 
 
 func _show_elixir_prompt(item_id: String) -> void:
@@ -5784,7 +5915,7 @@ func _treat_to_recover() -> void:
 
 func _profile_frame(cid: String, gray: bool, on_press: Callable) -> PanelContainer:
 	var frame := PanelContainer.new()
-	frame.custom_minimum_size = Vector2(112, 112)
+	frame.custom_minimum_size = Vector2(100, 100)
 	frame.mouse_filter = Control.MOUSE_FILTER_STOP
 	var border := Color(0.45, 0.47, 0.52) if gray else Color(0.78, 0.8, 0.86)
 	var bg := Color(0.16, 0.17, 0.2) if gray else Color(0.14, 0.16, 0.22)
@@ -5795,7 +5926,7 @@ func _profile_frame(cid: String, gray: bool, on_press: Callable) -> PanelContain
 	var button := Button.new()
 	var unit := Catalog.make_unit_from_character(roster[cid])
 	button.text = "%s\n%s" % [str(roster[cid]["name"]), _occupation_label(unit)]
-	button.custom_minimum_size = Vector2(104, 104)
+	button.custom_minimum_size = Vector2(92, 92)
 	button.disabled = gray
 	if _is_retreated(cid):
 		button.add_theme_color_override("font_color", Color(1.0, 0.55, 0.55))
@@ -5898,7 +6029,7 @@ func _show_rest_stats(cid: String) -> void:
 	_hide_item_prompt()
 	_fill_skill_panel(data)
 	_fill_treat_button(cid)
-	rest_exp_bar.visible = true
+	rest_exp_bar.visible = mode != "school"
 	rest_exp_bar.value = mini(100, int(data.get("exp", 0)))
 
 
@@ -5917,8 +6048,8 @@ func _fill_skill_panel(data: Dictionary) -> void:
 	for skill in skills:
 		var button := Button.new()
 		button.text = str(skill["name"])
-		button.custom_minimum_size = Vector2(160, 36)
-		button.add_theme_font_size_override("font_size", 18)
+		button.custom_minimum_size = Vector2(150, 30)
+		button.add_theme_font_size_override("font_size", 16)
 		button.mouse_filter = Control.MOUSE_FILTER_STOP
 		button.add_theme_color_override("font_color", Color(1.0, 0.9, 0.42))
 		button.add_theme_color_override("font_hover_color", Color(1, 0.95, 0.7))
@@ -6106,7 +6237,7 @@ func _equip_menu() -> void:
 	inventory_mode = ""
 	_draw_inventory_panel()
 	_clear_buttons()
-	_btn("Back", _open_rest)
+	_show_rest_back(_open_rest)
 
 
 func _inventory_character_frame(cid: String) -> PanelContainer:
@@ -6410,7 +6541,7 @@ func _growth_menu() -> void:
 	_mark_promotions_seen()
 	_draw_school_panel()
 	_clear_buttons()
-	_btn("Back", _school_back)
+	_show_rest_back(_school_back)
 	_refresh_option_menu()
 
 
@@ -6436,8 +6567,8 @@ func _draw_school_panel() -> void:
 	_clear_container(rest_list)
 	_clear_rest_detail()
 	school_learn_open = false
-	for cid in roster:
-		rest_party_row.add_child(_profile_frame(cid, false, _pick_school_character.bind(cid)))
+	for cid in _party_member_ids():
+		rest_party_row.add_child(_profile_frame(str(cid), false, _pick_school_character.bind(str(cid))))
 	if school_pick != "":
 		_show_rest_stats(school_pick)
 		var data: Dictionary = roster[school_pick]
@@ -6456,18 +6587,24 @@ func _draw_school_panel() -> void:
 			elif promote_route == "choosing":
 				pass
 			else:
-				var promote := _hover_box("Promote " + str(data["name"]), Vector2(220, 40))
+				var promote := _hover_box("Promote " + str(data["name"]), Vector2(220, 34))
 				promote.pressed.connect(_begin_promote.bind(school_pick))
 				rest_list.add_child(promote)
+	_sync_rest_action_row()
 
 
 func _add_school_choice_buttons() -> void:
+	var flow := HFlowContainer.new()
+	flow.alignment = FlowContainer.ALIGNMENT_CENTER
+	flow.add_theme_constant_override("h_separation", 8)
+	flow.add_theme_constant_override("v_separation", 8)
+	rest_list.add_child(flow)
 	for school in ["Water", "Fire", "Wind", "Earth", "Light", "Dark"]:
-		var button := _hover_box(school, Vector2(220, 40))
+		var button := _hover_box(school, Vector2(140, 36))
 		button.pressed.connect(_choose_school.bind(school_pick, school))
 		button.mouse_entered.connect(_show_school_prompt.bind(school))
 		button.mouse_exited.connect(_hide_item_prompt)
-		rest_list.add_child(button)
+		flow.add_child(button)
 
 
 func _add_archer_skill_buttons(data: Dictionary) -> void:
@@ -6994,6 +7131,10 @@ func _essence_menu() -> void:
 	mode = "essence"
 	title_label.text = "Essence"
 	body_label.text = "A condition can be met before promotion. Essence can be bought only after the first promotion."
+	board.visible = false
+	side_box.visible = false
+	shop_center.visible = false
+	rest_menu.visible = false
 	if inventory_center:
 		inventory_center.visible = false
 	rest_center.visible = true
@@ -7008,10 +7149,9 @@ func _essence_menu() -> void:
 		rest_party_row.add_child(button)
 	if party_pick != "" and roster.has(party_pick):
 		_draw_essence_list(party_pick)
-	var back := Button.new()
-	back.text = "Back"
-	back.pressed.connect(_open_rest)
-	rest_action_row.add_child(back)
+	_sync_rest_action_row()
+	_show_rest_back(_open_rest)
+	_refresh_option_menu()
 
 
 func _select_essence_character(cid: String) -> void:
@@ -7673,18 +7813,17 @@ func _toggle_volume_box() -> void:
 
 
 func _option_save() -> void:
-	_save_game()
-	_log("Game saved.")
+	_open_save_slots()
 
 
 func _option_load() -> void:
-	_load_game()
+	_open_load_slots()
 
 
 func _refresh_option_menu() -> void:
 	if option_panel == null:
 		return
-	var show := mode in ["rest", "party", "inventory", "school", "elixir", "shop", "recruit", "deploy", "battle"]
+	var show := mode in ["rest", "party", "inventory", "school", "elixir", "shop", "recruit", "essence", "deploy", "battle"]
 	option_panel.visible = show
 	var tall := volume_box != null and volume_box.visible
 	option_panel.set_anchors_preset(PRESET_TOP_RIGHT)
@@ -7715,4 +7854,168 @@ func _hide_option_menu() -> void:
 		option_panel.visible = false
 	if volume_box:
 		volume_box.visible = false
+
+
+func _build_rest_back_bar() -> void:
+	rest_back_bar = CenterContainer.new()
+	rest_back_bar.visible = false
+	rest_back_bar.set_anchors_preset(PRESET_BOTTOM_WIDE)
+	rest_back_bar.offset_left = 0
+	rest_back_bar.offset_top = -56
+	rest_back_bar.offset_right = 0
+	rest_back_bar.offset_bottom = -8
+	rest_back_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rest_back_bar.z_index = 18
+	add_child(rest_back_bar)
+	rest_back_btn = _framed_rest_button("Back", Callable(), false)
+	rest_back_btn.custom_minimum_size = Vector2(214, 44)
+	rest_back_btn.pressed.connect(_on_rest_back_pressed)
+	rest_back_bar.add_child(rest_back_btn)
+
+
+func _on_rest_back_pressed() -> void:
+	if rest_back_action.is_valid():
+		rest_back_action.call()
+
+
+func _show_rest_back(cb: Callable) -> void:
+	rest_back_action = cb
+	if rest_back_bar:
+		rest_back_bar.visible = true
+	if button_box:
+		button_box.visible = false
+
+
+func _hide_rest_back() -> void:
+	rest_back_action = Callable()
+	if rest_back_bar:
+		rest_back_bar.visible = false
+
+
+func _sync_rest_action_row() -> void:
+	if rest_action_row:
+		rest_action_row.visible = rest_action_row.get_child_count() > 0
+
+
+func _build_save_slot_window() -> void:
+	save_slot_dim = ColorRect.new()
+	save_slot_dim.visible = false
+	save_slot_dim.color = Color(0.04, 0.05, 0.07, 0.55)
+	save_slot_dim.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	save_slot_dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	save_slot_dim.z_index = 30
+	save_slot_dim.gui_input.connect(_on_save_slot_dim_input)
+	add_child(save_slot_dim)
+	save_slot_panel = PanelContainer.new()
+	save_slot_panel.visible = false
+	save_slot_panel.set_anchors_preset(PRESET_CENTER)
+	save_slot_panel.offset_left = -240
+	save_slot_panel.offset_top = -210
+	save_slot_panel.offset_right = 240
+	save_slot_panel.offset_bottom = 210
+	save_slot_panel.z_index = 31
+	save_slot_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	save_slot_panel.add_theme_stylebox_override("panel", _frame_style(Color(0.11, 0.12, 0.16, 0.97), Color(0.78, 0.8, 0.86)))
+	add_child(save_slot_panel)
+	var stack := VBoxContainer.new()
+	stack.alignment = BoxContainer.ALIGNMENT_CENTER
+	stack.add_theme_constant_override("separation", 10)
+	save_slot_panel.add_child(stack)
+	save_slot_title = Label.new()
+	save_slot_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	save_slot_title.add_theme_font_size_override("font_size", 22)
+	_apply_ui_font(save_slot_title, UI_FONT_BOLD)
+	stack.add_child(save_slot_title)
+	save_slot_status = Label.new()
+	save_slot_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	save_slot_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	stack.add_child(save_slot_status)
+	save_slot_buttons.clear()
+	for slot in range(1, SAVE_SLOT_COUNT + 1):
+		var button := _framed_rest_button("Slot %d" % slot, Callable(), false)
+		button.custom_minimum_size = Vector2(360, 56)
+		button.pressed.connect(_on_save_slot_pressed.bind(slot))
+		stack.add_child(button)
+		save_slot_buttons.append(button)
+	var cancel := _framed_rest_button("Cancel", _hide_save_slots, false)
+	cancel.custom_minimum_size = Vector2(180, 40)
+	stack.add_child(cancel)
+
+
+func _on_save_slot_dim_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
+		_hide_save_slots()
+
+
+func _open_save_slots() -> void:
+	if roster.is_empty():
+		return
+	save_slot_mode = "save"
+	_refresh_save_slot_window()
+
+
+func _open_load_slots() -> void:
+	save_slot_mode = "load"
+	_refresh_save_slot_window()
+
+
+func _refresh_save_slot_window() -> void:
+	if save_slot_panel == null:
+		return
+	save_slot_title.text = "Save" if save_slot_mode == "save" else "Load"
+	save_slot_status.text = "Choose a slot."
+	for i in save_slot_buttons.size():
+		var slot := i + 1
+		var button: Button = save_slot_buttons[i]
+		button.text = _slot_summary(slot)
+		button.disabled = save_slot_mode == "load" and _slot_is_empty(slot)
+	save_slot_dim.visible = true
+	save_slot_panel.visible = true
+
+
+func _hide_save_slots() -> void:
+	save_slot_mode = ""
+	if save_slot_dim:
+		save_slot_dim.visible = false
+	if save_slot_panel:
+		save_slot_panel.visible = false
+
+
+func _slot_is_empty(slot: int) -> bool:
+	return _read_progress(_slot_path(slot)).is_empty()
+
+
+func _slot_data(slot: int) -> Dictionary:
+	return _read_progress(_slot_path(slot))
+
+
+func _slot_summary(slot: int) -> String:
+	var data := _slot_data(slot)
+	if data.is_empty():
+		return "Slot %d\nEmpty" % slot
+	var saved_mode := str(data.get("mode", "deploy"))
+	var place := "Rest" if saved_mode in ["rest", "party", "inventory", "school", "elixir", "shop", "recruit", "essence"] else "Chapter"
+	var names: PackedStringArray = []
+	var saved_roster: Dictionary = data.get("roster", {})
+	for cid in saved_roster:
+		var entry: Dictionary = saved_roster[cid]
+		names.append("%s Lv %d" % [str(entry.get("name", cid)), int(entry.get("level", 1))])
+	var party := ", ".join(names)
+	if party.length() > 42:
+		party = party.substr(0, 39) + "..."
+	return "Slot %d  Chapter %d  %s\nGael %d   %s" % [
+		slot, int(data.get("chapter", 1)), place, int(data.get("gael", 0)), party
+	]
+
+
+func _on_save_slot_pressed(slot: int) -> void:
+	if save_slot_mode == "save":
+		if _write_progress(_slot_path(slot)):
+			_refresh_save_slot_window()
+			save_slot_status.text = "Saved to slot %d." % slot
+		else:
+			save_slot_status.text = "Could not save."
+		return
+	if save_slot_mode == "load":
+		_load_slot(slot)
 
