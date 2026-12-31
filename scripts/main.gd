@@ -67,6 +67,8 @@ const UI_FONT_BOLD := "res://fonts/Cinzel-Bold.ttf"
 const UI_FONT_SEMIBOLD := "res://fonts/Cinzel-SemiBold.ttf"
 var chapter_music: AudioStreamPlayer
 const CHAPTER1_MUSIC := "res://audio/chapter-1.wav"
+const CHAPTER2_MUSIC := "res://audio/chapter-2.wav"
+const CHAPTER3_MUSIC := "res://audio/chapter-3.wav"
 var rest_music: AudioStreamPlayer
 const REST_MUSIC := "res://audio/rest.wav"
 var last_sfx := ""
@@ -222,16 +224,43 @@ func _setup_chapter_music() -> void:
 	chapter_music = AudioStreamPlayer.new()
 	chapter_music.name = "ChapterMusic"
 	add_child(chapter_music)
-	if ResourceLoader.exists(CHAPTER1_MUSIC):
-		var stream = load(CHAPTER1_MUSIC)
-		if stream is AudioStreamWAV:
-			stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
-			stream.loop_begin = 0
-		chapter_music.stream = stream
+	_load_chapter_music_stream()
+
+
+func _chapter_music_path() -> String:
+	if chapter == 2:
+		return CHAPTER2_MUSIC
+	if chapter == 3:
+		return CHAPTER3_MUSIC
+	return CHAPTER1_MUSIC
+
+
+func _load_chapter_music_stream() -> void:
+	if chapter_music == null:
+		return
+	var path := _chapter_music_path()
+	if not ResourceLoader.exists(path):
+		chapter_music.stream = null
+		return
+	var stream = load(path)
+	if stream is AudioStreamWAV:
+		stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		stream.loop_begin = 0
+	chapter_music.stream = stream
 
 
 func _play_chapter_music() -> void:
-	if chapter_music == null or chapter_music.stream == null:
+	if chapter_music == null:
+		return
+	var path := _chapter_music_path()
+	var current_path := ""
+	if chapter_music.stream:
+		current_path = str(chapter_music.stream.resource_path)
+	if current_path != path:
+		if chapter_music.playing:
+			chapter_music.stop()
+		_load_chapter_music_stream()
+	if chapter_music.stream == null:
 		return
 	if chapter_music.stream is AudioStreamWAV:
 		chapter_music.stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
