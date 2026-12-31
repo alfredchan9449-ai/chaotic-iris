@@ -1785,6 +1785,7 @@ func _setup_battle() -> void:
 		"turn": 1,
 		"phase": "player",
 		"opened": [],
+		"cracks": [],
 		"ch5_failed": false,
 		"boss_dead_turn": 0,
 		"dialogue": false,
@@ -1800,10 +1801,12 @@ func _setup_battle() -> void:
 	_fit_board()
 	call_deferred("_fit_board")
 	_refresh_battle_buttons()
+	_refresh_crack_avoid()
 	board.queue_redraw()
 	_show_turn_banner("Player's turn")
 	if board:
 		board.opened_tiles = battle.get("opened", []).duplicate()
+		board.cracks = battle.get("cracks", []).duplicate()
 	_refresh_option_menu()
 	_save_game()
 
@@ -2226,7 +2229,9 @@ func _tile_char(pos: Vector2i) -> String:
 
 func _blocked_move(pos: Vector2i) -> bool:
 	var ch := _tile_char(pos)
-	return ch == "*" or ch == "#"
+	if ch == "*" or ch == "#":
+		return true
+	return pos in battle.get("cracks", [])
 
 
 func _in_bounds(pos: Vector2i) -> bool:
@@ -2633,6 +2638,9 @@ func _recompute_ranges(unit: Dictionary) -> void:
 			if str(spell.get("area", "")) == "front_1x3":
 				for hex in _tide_hexes(unit):
 					board.attackable[hex] = true
+			elif str(spell.get("kind", "")) == "terrain":
+				for hex in _stonecrack_hexes(unit):
+					board.attackable[hex] = true
 			else:
 				for other in battle["units"]:
 					if other.get("alive", true) and _skill_can_target(unit, other):
@@ -2742,6 +2750,7 @@ func _move_unit(unit: Dictionary, pos: Vector2i) -> void:
 	unit["facing"] = pos - from
 	unit["pos"] = pos
 	unit["moved"] = true
+	_refresh_crack_avoid()
 	var bleed := Combat.apply_end_action_bleed(unit)
 	if bleed != "":
 		_log(bleed)
@@ -3200,6 +3209,56 @@ func _tide_targets(actor: Dictionary) -> Array:
 	return found
 
 
+func _stonecrack_hexes(actor: Dictionary) -> Array:
+	var hexes: Array = []
+	var origin: Vector2i = actor["pos"]
+	for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+		var hex: Vector2i = origin + d
+		if not _in_bounds(hex):
+			continue
+		if _blocked_move(hex):
+			continue
+		if not _unit_at(hex).is_empty():
+			continue
+		hexes.append(hex)
+	return hexes
+
+
+func _refresh_crack_avoid() -> void:
+	var cracks: Array = battle.get("cracks", [])
+	for unit in battle.get("units", []):
+		var bonus := 0
+		for crack in cracks:
+			if Combat.manhattan(unit["pos"], crack) == 1:
+				if str(unit.get("side", "")) == "player":
+					bonus += 5
+				else:
+					bonus -= 5
+		unit["crack_avoid"] = bonus
+	if board:
+		board.cracks = cracks.duplicate()
+		board.queue_redraw()
+
+
+func _cast_stonecrack(actor: Dictionary, pos: Vector2i, sid: String, spell: Dictionary) -> void:
+	if not battle.has("cracks"):
+		battle["cracks"] = []
+	battle["cracks"].append(pos)
+	_refresh_crack_avoid()
+	_start_skill_cooldown(actor, sid)
+	_log("%s cast %s. A crack opens on the adjacent hex." % [actor["name"], spell["name"]])
+	await _grant_exp_now(actor, Combat.exp_for_support(chapter), true)
+	await _try_open_tile(actor)
+	actor["acted"] = true
+	move_undo = {}
+	selected_id = ""
+	board.reachable = {}
+	board.attackable = {}
+	board.queue_redraw()
+	_refresh_battle_buttons()
+	_after_player_action()
+
+
 func _cast_tide(actor: Dictionary, spell: Dictionary) -> void:
 	var targets := _tide_targets(actor)
 	if targets.is_empty():
@@ -3269,12 +3328,6 @@ func _try_wisp(target: Dictionary) -> void:
 	if str(target.get("class", "")) == "sorcerer" and "wisp" not in target.get("equipped_spells", []):
 		return
 	var spell: Dictionary = Catalog.spell_for(target, "wisp")
-	var dummy := {"agi": 0, "avoid": 0}
-	var hit := Combat.hit_chance(target, dummy, int(spell.get("hit", 80)))
-	var roll := randi() % 100
-	if not (hit >= 100 or roll < hit):
-		_log("%s failed to cast Wisp. Hit %d%%." % [target["name"], hit])
-		return
 	var shield_hp := int(round(float(target.get("int", 0)) * float(spell.get("shield_int", 0.3))))
 	target["shield"] = maxi(int(target.get("shield", 0)), shield_hp)
 	target["shield_caster"] = str(target.get("cid", target.get("id", "")))
@@ -3608,10 +3661,20 @@ func _begin_spell() -> void:
 func _try_spell(pos: Vector2i, target: Dictionary) -> void:
 	var actor := _unit_by_id(selected_id)
 	var sid: String = actor.get("pending_spell", "")
-	if sid == "" or target.is_empty():
+	if sid == "":
 		awaiting = "spell"
 		return
 	var spell: Dictionary = Catalog.spell_for(actor, sid)
+	if str(spell.get("kind", "")) == "terrain":
+		if pos not in _stonecrack_hexes(actor):
+			awaiting = "spell"
+			return
+		awaiting = ""
+		await _cast_stonecrack(actor, pos, sid, spell)
+		return
+	if target.is_empty():
+		awaiting = "spell"
+		return
 	if str(spell.get("area", "")) == "front_1x3":
 		if pos not in _tide_hexes(actor):
 			awaiting = "spell"
@@ -3914,6 +3977,7 @@ func _animate_unit_path(unit: Dictionary, path: Array) -> void:
 			board.units = battle["units"]
 			board.queue_redraw()
 	unit["pos"] = path[path.size() - 1]
+	_refresh_crack_avoid()
 	if board:
 		board.unit_draw.erase(uid)
 		board.units = battle["units"]
@@ -6079,7 +6143,7 @@ func _draw_school_panel() -> void:
 		if class_id == "archer" and int(data.get("promotions", 0)) >= 1 and int(data.get("level", 1)) >= 6 and Catalog.learned_archer_school_skill(data) == "":
 			school_learn_open = true
 			_add_archer_skill_buttons(data)
-		if class_id == "sorcerer" and int(data.get("promotions", 0)) >= 1 and str(data.get("school", "")) != "":
+		if class_id == "sorcerer" and str(data.get("school", "")) != "" and (int(data.get("promotions", 0)) >= 1 or int(data.get("level", 1)) >= 6):
 			_add_sorcerer_lv2_spell_buttons(data)
 		if int(data.get("promotions", 0)) == 0 and int(data.get("level", 1)) >= Catalog.promotion_unlock_level(data):
 			if promote_confirm and promote_route != "" and promote_route != "choosing":
@@ -6121,6 +6185,11 @@ func _add_sorcerer_lv2_spell_buttons(data: Dictionary) -> void:
 			continue
 		if spell_id in data.get("known_spells", []):
 			continue
+		if spell_id == "stonecrack":
+			if int(data.get("level", 1)) < 6:
+				continue
+		elif int(data.get("promotions", 0)) < 1:
+			continue
 		offered = true
 		var button := _hover_box(str(Catalog.spells[spell_id]["name"]), Vector2(220, 40))
 		button.pressed.connect(_choose_sorcerer_lv2_spell.bind(school_pick, spell_id))
@@ -6137,7 +6206,10 @@ func _choose_sorcerer_lv2_spell(cid: String, spell_id: String) -> void:
 	var data: Dictionary = roster[cid]
 	if str(data.get("class", "")) != "sorcerer":
 		return
-	if int(data.get("promotions", 0)) < 1:
+	if spell_id == "stonecrack":
+		if int(data.get("level", 1)) < 6:
+			return
+	elif int(data.get("promotions", 0)) < 1:
 		return
 	if spell_id not in Catalog.school_lv2_spell_ids(str(data.get("school", ""))):
 		return
