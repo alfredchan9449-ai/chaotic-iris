@@ -395,8 +395,12 @@ func _play_lore_music() -> void:
 		return
 	if lore_music.stream is AudioStreamWAV:
 		lore_music.stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	if not lore_music.playing:
-		_fade_in_music(lore_music, "lore")
+		lore_music.stream.loop_begin = 0
+	# Every lore paper, including between-chapter scrolls, starts muted and fades in.
+	if lore_music.playing:
+		lore_music.stop()
+	_kill_music_fade("lore")
+	_fade_in_music(lore_music, "lore")
 
 
 func _stop_lore_music() -> void:
@@ -1659,7 +1663,6 @@ func _show_story(key: String, next: Callable) -> void:
 	body_label.text = ""
 	_clear_buttons()
 	lore_next = next
-	_play_lore_music()
 	_show_lore_scroll(str(STORY[key]))
 
 
@@ -1669,6 +1672,7 @@ func _show_lore_scroll(text: String) -> void:
 	if lore_scroll_tween and lore_scroll_tween.is_valid():
 		lore_scroll_tween.kill()
 	lore_scroll_tween = null
+	_play_lore_music()
 	lore_layer.visible = true
 	lore_continue.visible = false
 	lore_label.text = text
