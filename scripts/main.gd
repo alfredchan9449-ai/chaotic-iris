@@ -458,6 +458,8 @@ func _build_ui() -> void:
 	side_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(side_box)
 	map_panel = PanelContainer.new()
+	map_panel.clip_contents = true
+	map_panel.custom_minimum_size = Vector2(MAP_INFO_WIDTH, 0)
 	map_panel.add_theme_stylebox_override("panel", _frame_style(Color(0.11, 0.12, 0.16, 0.97), Color(0.78, 0.8, 0.86)))
 	side_box.add_child(map_panel)
 	var map_stack := VBoxContainer.new()
@@ -813,7 +815,7 @@ func _build_ui() -> void:
 
 func _make_map_card(is_top: bool) -> Dictionary:
 	var card := VBoxContainer.new()
-	card.add_theme_constant_override("separation", 4)
+	card.add_theme_constant_override("separation", 2)
 	var name_label := Label.new()
 	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	name_label.add_theme_font_size_override("font_size", 20)
@@ -833,7 +835,7 @@ func _make_map_card(is_top: bool) -> Dictionary:
 	var stats: Array = []
 	for abbr in STAT_ABBR:
 		var cell := Label.new()
-		cell.custom_minimum_size = Vector2(84, 22)
+		cell.custom_minimum_size = Vector2(84, 18)
 		cell.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		cell.add_theme_font_override("font", _rest_mono())
 		cell.add_theme_font_size_override("font_size", 14)
@@ -843,10 +845,15 @@ func _make_map_card(is_top: bool) -> Dictionary:
 	var gear := Label.new()
 	gear.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	gear.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	gear.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gear.custom_minimum_size = Vector2(0, 0)
 	gear.add_theme_font_size_override("font_size", 13)
 	card.add_child(gear)
 	var combat := Label.new()
 	combat.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	combat.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	combat.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	combat.custom_minimum_size = Vector2(0, 0)
 	combat.add_theme_font_size_override("font_size", 13)
 	card.add_child(combat)
 	var exp := ProgressBar.new()
@@ -1001,17 +1008,17 @@ func _build_rest_detail() -> void:
 	rest_detail.add_child(rest_treat_btn)
 	var prompt_dock := CenterContainer.new()
 	prompt_dock.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	prompt_dock.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	prompt_dock.offset_left = -640
-	prompt_dock.offset_top = -560
-	prompt_dock.offset_right = -240
-	prompt_dock.offset_bottom = -8
+	prompt_dock.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	prompt_dock.offset_left = 8
+	prompt_dock.offset_top = 120
+	prompt_dock.offset_right = 248
+	prompt_dock.offset_bottom = 700
 	add_child(prompt_dock)
 	rest_item_prompt = PanelContainer.new()
 	rest_item_prompt.visible = false
 	rest_item_prompt.z_index = 24
 	rest_item_prompt.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	rest_item_prompt.custom_minimum_size = Vector2(380, 0)
+	rest_item_prompt.custom_minimum_size = Vector2(230, 0)
 	rest_item_prompt.add_theme_stylebox_override("panel", _frame_style(Color(0.13, 0.14, 0.2, 0.98), Color(0.86, 0.88, 0.94)))
 	prompt_dock.add_child(rest_item_prompt)
 	rest_item_prompt_box = VBoxContainer.new()
@@ -1914,6 +1921,8 @@ func _fill_map_card(unit: Dictionary, is_top: bool, vs_enemy: Dictionary = {}) -
 	combat_label.text = "%s %d    Hit %d%%    Crit %d%%    Avoid %d" % [
 		attack_label, attack_value, hit_value, crit_value, Combat.avoid_rate(unit)
 	]
+	if not spell.is_empty():
+		combat_label.text = "%s\n%s" % [str(spell.get("name", "")), combat_label.text]
 	if unit.get("side", "") == "player":
 		exp_bar.visible = true
 		exp_bar.value = mini(100, int(unit.get("exp", 0)))
@@ -2159,6 +2168,8 @@ func _place_side_box() -> void:
 	var view := get_viewport_rect().size
 	var width := MAP_INFO_WIDTH
 	var top := 42.0
+	if option_panel != null and option_panel.visible and mode in ["deploy", "battle"]:
+		top = option_panel.offset_bottom + 8.0
 	var left := view.x - width - 10.0
 	var map_limit := -1.0
 	if mode in ["deploy", "battle"] and board != null and board.visible and not deploy_map.is_empty():
@@ -2173,7 +2184,7 @@ func _place_side_box() -> void:
 	side_box.offset_left = left
 	side_box.offset_top = top
 	side_box.offset_right = left + width
-	side_box.offset_bottom = maxf(top + 240.0, view.y - 12.0)
+	side_box.offset_bottom = maxf(top + 240.0, view.y - 8.0)
 
 
 func _show_hover_exp(unit: Dictionary) -> void:
@@ -4344,7 +4355,7 @@ func _open_rest() -> void:
 		roster["norton"] = Catalog.character_template("norton")
 	for cid in roster:
 		_grant_school_point(roster[cid])
-	title_label.text = "Rest station"
+	title_label.text = "Rest station  Chapter %d" % chapter
 	body_label.text = ""
 	_clear_battle_log()
 	board.visible = false
@@ -5222,7 +5233,7 @@ func _name_line(text: String) -> Label:
 	var label := Label.new()
 	label.text = text
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label.custom_minimum_size = Vector2(360, 0)
+	label.custom_minimum_size = Vector2(210, 0)
 	label.add_theme_font_size_override("font_size", 20)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_apply_ui_font(label, UI_FONT_BOLD)
@@ -5234,7 +5245,7 @@ func _prompt_line(text: String, lit: bool = false) -> Label:
 	var label := Label.new()
 	label.text = text
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label.custom_minimum_size = Vector2(360, 0)
+	label.custom_minimum_size = Vector2(210, 0)
 	label.add_theme_font_size_override("font_size", 14)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if lit:
@@ -6419,7 +6430,7 @@ func _build_option_menu() -> void:
 	option_stack.add_child(volume_btn)
 	volume_box = VBoxContainer.new()
 	volume_box.visible = false
-	volume_box.add_theme_constant_override("separation", 6)
+	volume_box.add_theme_constant_override("separation", 2)
 	option_stack.add_child(volume_box)
 	_add_volume_slider("Master", "master")
 	_add_volume_slider("Music", "music")
@@ -6435,7 +6446,7 @@ func _add_volume_slider(label_text: String, key: String) -> void:
 	slider.min_value = 0
 	slider.max_value = 100
 	slider.step = 1
-	slider.custom_minimum_size = Vector2(180, 18)
+	slider.custom_minimum_size = Vector2(180, 14)
 	match key:
 		"master":
 			slider.value = volume_master
@@ -6481,19 +6492,27 @@ func _refresh_option_menu() -> void:
 	var show := mode in ["rest", "party", "inventory", "school", "elixir", "shop", "recruit", "deploy", "battle"]
 	option_panel.visible = show
 	var tall := volume_box != null and volume_box.visible
+	option_panel.set_anchors_preset(PRESET_TOP_RIGHT)
+	option_panel.offset_left = -228
+	option_panel.offset_right = -14
 	if show and mode in ["deploy", "battle"]:
-		# The battle card sits on the right, so the option menu stays on the left.
-		option_panel.set_anchors_preset(PRESET_BOTTOM_LEFT)
-		option_panel.offset_left = 12
-		option_panel.offset_right = 226
-		option_panel.offset_bottom = -12
-		option_panel.offset_top = -360 if tall else -168
+		# Right side, under the title and clear of the map. The unit card starts below this panel.
+		option_panel.offset_top = 42
+		option_panel.offset_bottom = 300 if tall else 200
+		call_deferred("_fit_battle_option_panel")
 	else:
-		option_panel.set_anchors_preset(PRESET_TOP_RIGHT)
-		option_panel.offset_left = -228
-		option_panel.offset_right = -14
 		option_panel.offset_top = 118
 		option_panel.offset_bottom = 500 if tall else 300
+	if mode in ["deploy", "battle"]:
+		_place_side_box()
+
+
+func _fit_battle_option_panel() -> void:
+	if option_panel == null or not option_panel.visible or mode not in ["deploy", "battle"]:
+		return
+	var height := option_panel.get_combined_minimum_size().y
+	option_panel.offset_bottom = option_panel.offset_top + maxf(height, 120.0)
+	_place_side_box()
 
 
 func _hide_option_menu() -> void:
