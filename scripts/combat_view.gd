@@ -28,6 +28,10 @@ var player_hp_label: Label
 var enemy_hp_label: Label
 var player_hp_bar: ProgressBar
 var enemy_hp_bar: ProgressBar
+var player_shield_mark: ColorRect
+var enemy_shield_mark: ColorRect
+var player_shield := 0
+var enemy_shield := 0
 var player_exp_label: Label
 var player_exp_bar: ProgressBar
 var player_weapon_label: Label
@@ -80,6 +84,7 @@ func _build() -> void:
 	player_level_label = player_bits["level"]
 	player_hp_label = player_bits["hp_label"]
 	player_hp_bar = player_bits["hp_bar"]
+	player_shield_mark = player_bits["shield_mark"]
 	player_exp_label = player_bits["exp_label"]
 	player_exp_bar = player_bits["exp_bar"]
 	player_weapon_label = player_bits["weapon"]
@@ -90,6 +95,7 @@ func _build() -> void:
 	enemy_level_label = enemy_bits["level"]
 	enemy_hp_label = enemy_bits["hp_label"]
 	enemy_hp_bar = enemy_bits["hp_bar"]
+	enemy_shield_mark = enemy_bits["shield_mark"]
 	enemy_bits["exp_label"].visible = false
 	enemy_bits["exp_bar"].visible = false
 	enemy_weapon_label = enemy_bits["weapon"]
@@ -158,6 +164,11 @@ func _fill_frame(frame: PanelContainer) -> Dictionary:
 	hp_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_style_hp_bar(hp_bar)
 	stack.add_child(hp_bar)
+	var shield_mark := ColorRect.new()
+	shield_mark.color = Color(0.96, 0.97, 0.99, 0.95)
+	shield_mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	shield_mark.visible = false
+	hp_bar.add_child(shield_mark)
 	var exp_label := Label.new()
 	exp_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	exp_label.add_theme_font_size_override("font_size", 14)
@@ -187,6 +198,7 @@ func _fill_frame(frame: PanelContainer) -> Dictionary:
 		"level": level_label,
 		"hp_label": hp_label,
 		"hp_bar": hp_bar,
+		"shield_mark": shield_mark,
 		"exp_label": exp_label,
 		"exp_bar": exp_bar,
 		"weapon": weapon,
@@ -293,6 +305,8 @@ func show_fighters(player: Dictionary, enemy: Dictionary, player_side: Dictionar
 	_fill_side_stats(false, enemy, enemy_side)
 	player_max_hp = maxi(1, int(player.get("max_hp", 1)))
 	enemy_max_hp = maxi(1, int(enemy.get("max_hp", 1)))
+	player_shield = int(player.get("shield", 0))
+	enemy_shield = int(enemy.get("shield", 0))
 	_set_hp(true, player_hp)
 	_set_hp(false, enemy_hp)
 	set_player_exp(int(player.get("level", 1)), int(player.get("exp", 0)), 0)
@@ -447,6 +461,36 @@ func play_exp_gain(from_level: int, from_exp: int, to_level: int, to_exp: int, g
 	_set_phase("exp_settled")
 
 
+func show_shield(caster: Dictionary, target: Dictionary, caster_hp: int, target_hp: int) -> void:
+	var caster_side := {
+		"attack_text": "Light Coat",
+		"hit": 100,
+		"crit": 0,
+	}
+	var target_side := {
+		"attack_text": "Shield",
+		"hit": 0,
+		"crit": 0,
+	}
+	show_fighters(caster, target, caster_side, target_side, caster_hp, target_hp)
+	player_weapon_label.text = "Light Coat"
+	enemy_weapon_label.text = str(target.get("name", ""))
+	player_attack_label.text = "Caster"
+	enemy_attack_label.text = "Receiver"
+	player_hit_label.text = ""
+	enemy_hit_label.text = ""
+	player_crit_label.text = ""
+	enemy_crit_label.text = ""
+	_set_phase("shield")
+
+
+func set_receiver_shield(shield: int) -> void:
+	enemy_shield = maxi(0, shield)
+	_place_shield_mark(false)
+	if enemy_hp_label:
+		enemy_hp_label.text = "HP %d/%d  Shield %d" % [enemy_shown_hp, enemy_max_hp, enemy_shield]
+
+
 func show_heal(healer: Dictionary, target: Dictionary, healer_hp: int, target_hp: int) -> void:
 	var healer_side := {
 		"attack_text": "Heal",
@@ -515,6 +559,31 @@ func _set_hp(is_player: bool, hp: int) -> void:
 		player_shown_hp = shown
 	else:
 		enemy_shown_hp = shown
+	_place_shield_mark(is_player)
+
+
+func _place_shield_mark(is_player: bool) -> void:
+	var mark := player_shield_mark if is_player else enemy_shield_mark
+	var bar := player_hp_bar if is_player else enemy_hp_bar
+	var shield := player_shield if is_player else enemy_shield
+	var hp := player_shown_hp if is_player else enemy_shown_hp
+	var max_hp := player_max_hp if is_player else enemy_max_hp
+	if mark == null or bar == null:
+		return
+	if shield <= 0 or max_hp <= 0:
+		mark.visible = false
+		return
+	var width := bar.size.x
+	if width < 4.0:
+		width = 220.0
+	var hp_w := width * clampf(float(hp) / float(max_hp), 0.0, 1.0)
+	var shield_w := width * clampf(float(shield) / float(max_hp), 0.0, 1.0)
+	var shield_x := hp_w - shield_w
+	if shield_x < 0.0:
+		shield_x = 0.0
+	mark.visible = true
+	mark.position = Vector2(shield_x, 0)
+	mark.size = Vector2(minf(shield_w, width - shield_x), bar.size.y if bar.size.y > 2.0 else 18.0)
 
 
 func _home_of(is_player: bool) -> Vector2:

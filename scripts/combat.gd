@@ -21,16 +21,29 @@ func manhattan(a: Vector2i, b: Vector2i) -> int:
 	return absi(a.x - b.x) + absi(a.y - b.y)
 
 
+const INS_FACTOR := 0.8
+const HIGH_HIT_BONUS := 5
+
+
+func raw_hit_rate(attacker: Dictionary, weapon_hit: int) -> int:
+	# Weapon hit + TAL + locked hit bonuses. Not capped at 100, so avoid can still pull it down.
+	return maxi(0, weapon_hit + int(attacker["tal"]) + Catalog.hit_bonus(attacker))
+
+
 func hit_chance(attacker: Dictionary, defender: Dictionary, weapon_hit: int) -> int:
-	# STUB: weapon hit + TAL + locked hit bonuses - defender AGI - locked avoid.
-	var hit := weapon_hit + int(attacker["tal"]) + Catalog.hit_bonus(attacker)
-	hit -= int(defender["agi"]) + Catalog.avoid_bonus(defender)
-	return clampi(hit, 0, 100)
+	# Final chance is raw hit minus the defender's avoid. Values above 100 stay above 100.
+	# A final chance already above 75 gains 5, and the shown chance uses that same number.
+	var hit := raw_hit_rate(attacker, weapon_hit) - avoid_rate(defender)
+	hit = maxi(0, hit)
+	if hit > 75:
+		hit += HIGH_HIT_BONUS
+	return hit
 
 
 func crit_chance(attacker: Dictionary) -> int:
-	# STUB: INS + locked crit bonuses. Crit multiplier is also unset; this demo uses 2x.
-	return clampi(int(attacker["ins"]) + Catalog.crit_bonus(attacker), 0, 100)
+	# Crit uses INS. Hit and avoid do not. INS contributes at factor 0.8.
+	var ins_part := int(round(float(attacker["ins"]) * INS_FACTOR))
+	return clampi(ins_part + Catalog.crit_bonus(attacker), 0, 100)
 
 
 func is_sorcerer_normal_attack(attacker: Dictionary, spell: Dictionary = {}) -> bool:
@@ -168,7 +181,7 @@ func raw_attack(unit: Dictionary, spell: Dictionary = {}) -> int:
 
 
 func own_hit_rate(unit: Dictionary, spell: Dictionary = {}) -> int:
-	return clampi(skill_hit_src(unit, spell) + int(unit["tal"]) + Catalog.hit_bonus(unit), 0, 100)
+	return raw_hit_rate(unit, skill_hit_src(unit, spell))
 
 
 func avoid_rate(unit: Dictionary) -> int:
@@ -301,7 +314,8 @@ func resolve_attack(attacker: Dictionary, defender: Dictionary, opts: Dictionary
 	result["hit_chance"] = int(preview_data["hit"])
 	result["crit_chance"] = int(preview_data["crit"])
 	var roll := randi() % 100
-	var connected := roll < int(preview_data["hit"])
+	var shown_hit := int(preview_data["hit"])
+	var connected := shown_hit >= 100 or roll < shown_hit
 	var fading: bool = weapon.get("fading_echo", false) and spell.is_empty()
 	var dark_glance: bool = (not spell.is_empty() and spell.get("school", "") == "Dark" and not connected)
 	if not connected and not fading and not dark_glance:
@@ -437,24 +451,32 @@ func apply_end_action_bleed(unit: Dictionary) -> String:
 	return "%s bleeds for 2 HP." % unit["name"]
 
 
+func _scaled_combat_exp(amount: int, chapter: int, floor_amount: int) -> int:
+	amount = maxi(floor_amount, amount)
+	if chapter == 6:
+		amount = int(round(amount * 0.8))
+	# Overall combat EXP is 10% lower.
+	return maxi(1, int(round(float(amount) * 0.9)))
+
+
 func exp_for_hit(attacker_level: int, enemy_level: int, chapter: int) -> int:
 	var amount := 18
 	if attacker_level > enemy_level:
 		amount -= 3 * (attacker_level - enemy_level)
-	amount = maxi(5, amount)
-	if chapter == 6:
-		amount = int(round(amount * 0.8))
-	return amount
+	return _scaled_combat_exp(amount, chapter, 5)
 
 
 func exp_for_kill(attacker_level: int, enemy_level: int, chapter: int, boss: bool) -> int:
 	var amount := 80 if boss else 36
 	if attacker_level > enemy_level:
-		amount -= 5 * (attacker_level - enemy_level)
-	amount = maxi(10, amount)
-	if chapter == 6:
-		amount = int(round(amount * 0.8))
-	return amount
+		# Level punishment is 3 EXP per level above the enemy.
+		amount -= 3 * (attacker_level - enemy_level)
+	return _scaled_combat_exp(amount, chapter, 10)
+
+
+func exp_for_support(chapter: int) -> int:
+	# Light Coat and similar support casts grant one normal-enemy hit of EXP.
+	return exp_for_hit(1, 1, chapter)
 
 
 func scaled_exp(unit: Dictionary, amount: int) -> int:
