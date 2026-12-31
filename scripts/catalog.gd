@@ -86,6 +86,13 @@ func _build_spells() -> void:
 		"light_coat": {"name": "Light Coat", "kind": "shield", "school": "Light", "range": 2, "min_range": 1, "power": 6, "hit": 100, "cooldown": 1, "description": "Buff spell. Places a 6 HP shield on an ally or self. Cannot be cast on an enemy."},
 		"blind": {"name": "Blind", "kind": "magic", "school": "Light", "range": 2, "power": 3, "hit": 85, "cooldown": 1, "description": "Light damage spell. Hits one enemy."},
 		"cauldron": {"name": "Cauldron", "kind": "magic", "school": "Dark", "range": 2, "power": 5, "hit": 55, "cooldown": 1, "drain": true, "move_down": 1, "description": "Dark damage spell. The caster restores HP equal to the damage dealt, and the enemy's movement drops by 1. A miss still deals 70% damage."},
+		"tide": {"name": "Tide", "kind": "magic", "school": "Water", "power": 2, "hit": 75, "area": "front_1x3", "description": "Water damage. Hits 1 horizontal by 3 vertical hexes in front. The first target takes full damage. Later targets take 50% damage. Cooldown is unset."},
+		"firework": {"name": "Firework", "kind": "magic", "school": "Fire", "power": 2, "hit": 65, "follow_up": true, "follow_ratio": 0.4, "guaranteed_follow": true, "description": "Fire damage. Guaranteed follow-up damage of 40%. Range and cooldown are unset."},
+		"cold_front": {"name": "Cold Front", "kind": "magic", "school": "Wind", "power": 4, "hit": 80, "kill_agi": 2, "kill_agi_turns": 2, "description": "Wind damage. Single target. If the enemy is killed, +2 AGI for 2 turns. Range and cooldown are unset."},
+		"tanglethorn": {"name": "Tanglethorn", "kind": "magic", "school": "Earth", "power": 1, "hit": 70, "root_tal": 1.5, "root_turns": 2, "description": "Earth damage. Power 1. (TAL x 1.5)% chance to root the enemy for 2 turns. Range and cooldown are unset."},
+		"wisp": {"name": "Wisp", "kind": "shield", "school": "Light", "hit": 80, "shield_int": 0.3, "reactive": true, "description": "When combat is started by the enemy, can cast a shield of 30% INT on self. Shields do not stack. A new shield refreshes to the highest shield cast or left. Range and cooldown are unset."},
+		"tarnish": {"name": "Tarnish", "kind": "magic", "school": "Dark", "power": 5, "hit": 60, "crit_bonus": 18, "description": "Dark damage. Power 5. Crit +18. Range and cooldown are unset."},
+		"wither": {"name": "Wither", "kind": "curse", "school": "Dark", "hit": 75, "wither_str": 4, "wither_int": 4, "wither_agi": 2, "wither_turns": 2, "wither_hp": 0.2, "description": "Curse. Enemy STR -4, INT -4, AGI -2, and loses 20% HP at the end of each of 2 turns. Power, range, and cooldown are unset."},
 		"aimed_shot": {"name": "Aimed shot", "kind": "physical", "school": "", "range": 0, "power": 0, "hit": 0, "power_bonus": 3, "hit_bonus": 10, "cooldown": 2, "follow_up": true, "use_weapon_range": true, "arrow": true, "description": "Follow-up possible. Uses weapon range."},
 		"longshot": {"name": "Longshot", "kind": "physical", "school": "", "range": 0, "power": 0, "hit": 0, "cooldown": 2, "use_weapon_range": true, "arrow": true, "description": "Bonus damage +2 at range 2 and +3 at range 3."},
 		"piercing_shot": {"name": "Piercing shot", "kind": "physical", "school": "", "range": 0, "power": 0, "hit": 0, "cooldown": 1, "use_weapon_range": true, "arrow": true, "no_follow": true, "pierce": true, "description": "Deal 80% damage to the unit 1 hex behind the target. Cannot follow up."},
@@ -1068,18 +1075,30 @@ func spell_stat_lines(spell_id: String, data: Dictionary = {}) -> PackedStringAr
 		lines.append("Range %d" % int(spell.get("range", 1)))
 		lines.append("Hit %d" % int(spell.get("hit", 100)))
 	elif kind == "shield":
-		if spell.has("shield_int"):
+		if bool(spell.get("reactive", false)):
+			lines.append("Shield 30% INT on self")
+			lines.append("Triggers when an enemy starts combat")
+			lines.append("Hit %d" % int(spell.get("hit", 0)))
+			lines.append("Range unset")
+		elif spell.has("shield_int"):
 			lines.append("Shield %d HP + 15%% INT" % int(spell.get("power", 0)))
 			lines.append("Caster also gains 50% of the shield")
+			var min_range := int(spell.get("min_range", 1))
+			var max_range := int(spell.get("range", 1))
+			if min_range != max_range:
+				lines.append("Range %d-%d" % [min_range, max_range])
+			else:
+				lines.append("Range %d" % max_range)
+			lines.append("Ally or self")
 		else:
 			lines.append("Shield %d HP" % int(spell.get("power", 0)))
-		var min_range := int(spell.get("min_range", 1))
-		var max_range := int(spell.get("range", 1))
-		if min_range != max_range:
-			lines.append("Range %d-%d" % [min_range, max_range])
-		else:
-			lines.append("Range %d" % max_range)
-		lines.append("Ally or self")
+			var min_range := int(spell.get("min_range", 1))
+			var max_range := int(spell.get("range", 1))
+			if min_range != max_range:
+				lines.append("Range %d-%d" % [min_range, max_range])
+			else:
+				lines.append("Range %d" % max_range)
+			lines.append("Ally or self")
 	elif kind == "physical":
 		if spell.has("power_bonus"):
 			lines.append("Power %+d" % int(spell["power_bonus"]))
@@ -1090,9 +1109,17 @@ func spell_stat_lines(spell_id: String, data: Dictionary = {}) -> PackedStringAr
 		if bool(spell.get("use_weapon_range", false)):
 			lines.append("Uses weapon range")
 	else:
-		lines.append("Power %d" % int(spell.get("power", 0)))
+		if spell.has("power"):
+			lines.append("Power %d" % int(spell.get("power", 0)))
+		else:
+			lines.append("Power unset")
 		lines.append("Hit %d" % int(spell.get("hit", 0)))
-		lines.append("Range %d" % int(spell.get("range", 1)))
+		if str(spell.get("area", "")) == "front_1x3":
+			lines.append("Area 1 horizontal by 3 vertical hexes in front")
+		elif spell.has("range"):
+			lines.append("Range %d" % int(spell.get("range", 1)))
+		else:
+			lines.append("Range unset")
 	if str(spell.get("school", "")) != "":
 		lines.append("School %s" % str(spell["school"]))
 	if int(spell.get("cooldown", 0)) > 0:
@@ -1101,6 +1128,8 @@ func spell_stat_lines(spell_id: String, data: Dictionary = {}) -> PackedStringAr
 			lines.append("Cooldown 1 turn")
 		else:
 			lines.append("Cooldown %d turns" % turns)
+	elif not spell.has("cooldown") and str(spell.get("school", "")) != "":
+		lines.append("Cooldown unset")
 	if bool(spell.get("drain", false)):
 		lines.append("Drains HP")
 	if int(spell.get("move_down", 0)) > 0:
@@ -1265,6 +1294,8 @@ func spell_role_label(spell_id: String) -> String:
 			return "buff spell"
 		"magic", "physical":
 			return "damage spell"
+		"curse":
+			return "curse spell"
 		_:
 			return "buff spell"
 
@@ -1285,6 +1316,28 @@ func school_spell_ids(school: String) -> Array:
 			return ["cauldron"]
 		_:
 			return []
+
+
+func school_lv2_spell_ids(school: String) -> Array:
+	match school:
+		"Water":
+			return ["tide"]
+		"Fire":
+			return ["firework"]
+		"Wind":
+			return ["cold_front"]
+		"Earth":
+			return ["tanglethorn"]
+		"Light":
+			return ["wisp"]
+		"Dark":
+			return ["tarnish", "wither"]
+		_:
+			return []
+
+
+func spell_has_range(spell: Dictionary) -> bool:
+	return spell.has("range") or bool(spell.get("use_weapon_range", false)) or str(spell.get("area", "")) != "" or bool(spell.get("reactive", false))
 
 
 func elixir_effect(item_id: String) -> String:

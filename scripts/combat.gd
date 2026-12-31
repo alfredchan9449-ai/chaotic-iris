@@ -281,6 +281,8 @@ func calculated_attack(attacker: Dictionary, defender: Dictionary, opts: Diction
 		attack /= 2
 	if str(attacker.get("promoted", "")) == "crossbowman" and not bool(opts.get("retaliate", false)):
 		attack = int(round(float(attack) * 0.7))
+	if opts.has("damage_ratio"):
+		attack = int(round(float(attack) * float(opts["damage_ratio"])))
 	return attack
 
 
@@ -321,6 +323,8 @@ func follow_up_possible(attacker: Dictionary, defender: Dictionary, opts: Dictio
 	if weapon.get("always_follow", false):
 		return true
 	if not spell.is_empty() and bool(spell.get("follow_up", false)):
+		return true
+	if not spell.is_empty() and bool(spell.get("guaranteed_follow", false)):
 		return true
 	if opts.get("retaliate", false):
 		return weapon.get("follow_on_retaliate", false)
@@ -383,7 +387,9 @@ func preview(attacker: Dictionary, defender: Dictionary, spell: Dictionary = {})
 	}
 
 
-func follow_up_ratio(attacker: Dictionary) -> float:
+func follow_up_ratio(attacker: Dictionary, spell: Dictionary = {}) -> float:
+	if not spell.is_empty() and spell.has("follow_ratio"):
+		return float(spell["follow_ratio"])
 	if str(attacker.get("promoted", "")) == "assassin":
 		return 0.5
 	if str(attacker.get("promoted", "")) == "juggler":
@@ -391,8 +397,8 @@ func follow_up_ratio(attacker: Dictionary) -> float:
 	return 0.3
 
 
-func follow_up_damage_amount(attacker: Dictionary, defender: Dictionary, dmg: int) -> int:
-	var fdmg := int(round(float(dmg) * follow_up_ratio(attacker)))
+func follow_up_damage_amount(attacker: Dictionary, defender: Dictionary, dmg: int, spell: Dictionary = {}) -> int:
+	var fdmg := int(round(float(dmg) * follow_up_ratio(attacker, spell)))
 	if "spark" in attacker.get("essence_equipped", []):
 		fdmg += 1
 	if attacker["name"] == "Loreina":
@@ -595,6 +601,10 @@ func _resolve_one_shot(attacker: Dictionary, defender: Dictionary, opts: Diction
 		_apply_stat_drop(defender, 2, _debuff_turns(defender, 2))
 	if not spell.is_empty() and spell.get("drain", false):
 		attacker["hp"] = mini(int(attacker["max_hp"]), int(attacker["hp"]) + dmg)
+	if not spell.is_empty() and float(spell.get("root_tal", 0.0)) > 0.0 and result["hit"]:
+		var root_chance := int(round(float(attacker.get("tal", 0)) * float(spell["root_tal"])))
+		if (randi() % 100) < root_chance:
+			defender["rooted_turns"] = _debuff_turns(defender, int(spell.get("root_turns", 2)))
 	if not spell.is_empty() and int(spell.get("move_down", 0)) > 0:
 		if not defender.has("base_move"):
 			defender["base_move"] = int(defender["move"])
@@ -616,6 +626,7 @@ func _resolve_one_shot(attacker: Dictionary, defender: Dictionary, opts: Diction
 	if can_follow:
 		var guaranteed: bool = attacker["name"] == "Karl" and int(attacker["agi"]) > int(defender["agi"])
 		guaranteed = guaranteed or weapon.get("always_follow", false) or attacker.get("double_follow", false)
+		guaranteed = guaranteed or bool(spell.get("guaranteed_follow", false))
 		if retaliate:
 			guaranteed = weapon.get("follow_on_retaliate", false)
 		var follow_chance := 30
@@ -623,7 +634,7 @@ func _resolve_one_shot(attacker: Dictionary, defender: Dictionary, opts: Diction
 			follow_chance = int(attacker["tal"]) * 2
 		var follow_roll := guaranteed or ((not retaliate) and (randi() % 100) < follow_chance)
 		if follow_roll:
-			var fdmg := follow_up_damage_amount(attacker, defender, dmg)
+			var fdmg := follow_up_damage_amount(attacker, defender, dmg, spell)
 			result["follow_up"] = true
 			result["follow_damage"] = fdmg
 			defender["hp"] = int(defender["hp"]) - fdmg
@@ -690,6 +701,52 @@ func tick_stat_drop(unit: Dictionary) -> void:
 		unit["str"] = int(unit["str"]) + amount
 		unit["wil"] = int(unit["wil"]) + amount
 		unit["stat_drop"] = 0
+
+
+func apply_wither(target: Dictionary, spell: Dictionary) -> void:
+	var turns := _debuff_turns(target, int(spell.get("wither_turns", 2)))
+	if int(target.get("wither_turns", 0)) <= 0:
+		target["str"] = int(target["str"]) - int(spell.get("wither_str", 4))
+		target["int"] = int(target["int"]) - int(spell.get("wither_int", 4))
+		target["agi"] = int(target["agi"]) - int(spell.get("wither_agi", 2))
+	target["wither_str"] = int(spell.get("wither_str", 4))
+	target["wither_int"] = int(spell.get("wither_int", 4))
+	target["wither_agi"] = int(spell.get("wither_agi", 2))
+	target["wither_hp"] = float(spell.get("wither_hp", 0.2))
+	target["wither_turns"] = turns
+
+
+func apply_end_turn_wither(unit: Dictionary) -> String:
+	if int(unit.get("wither_turns", 0)) <= 0 or not unit.get("alive", true):
+		return ""
+	var loss := maxi(1, int(round(float(unit.get("max_hp", 1)) * float(unit.get("wither_hp", 0.2)))))
+	unit["hp"] = int(unit["hp"]) - loss
+	unit["wither_turns"] = int(unit["wither_turns"]) - 1
+	var text := "%s loses %d HP from Wither." % [unit["name"], loss]
+	if int(unit["wither_turns"]) <= 0:
+		unit["str"] = int(unit["str"]) + int(unit.get("wither_str", 0))
+		unit["int"] = int(unit["int"]) + int(unit.get("wither_int", 0))
+		unit["agi"] = int(unit["agi"]) + int(unit.get("wither_agi", 0))
+		unit["wither_str"] = 0
+		unit["wither_int"] = 0
+		unit["wither_agi"] = 0
+	if int(unit["hp"]) <= 0:
+		unit["hp"] = 0
+		unit["alive"] = false
+		if str(unit.get("side", "")) == "player":
+			unit["retreated"] = true
+			return text + " %s has retreated." % unit["name"]
+		return text + " %s fell." % unit["name"]
+	return text
+
+
+func tick_cold_front(unit: Dictionary) -> void:
+	if int(unit.get("cold_front_turns", 0)) <= 0:
+		return
+	unit["cold_front_turns"] = int(unit["cold_front_turns"]) - 1
+	if int(unit["cold_front_turns"]) <= 0:
+		unit["agi"] = int(unit["agi"]) - int(unit.get("cold_front_agi", 0))
+		unit["cold_front_agi"] = 0
 
 
 func tick_move_down(unit: Dictionary) -> void:

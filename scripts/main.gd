@@ -2546,6 +2546,13 @@ func _choose_skill(sid: String) -> void:
 	if int(actor.get("skill_cooldowns", {}).get(sid, 0)) > 0:
 		_log("%s is still on cooldown." % str(Catalog.spell_for(actor, sid)["name"]))
 		return
+	var skill: Dictionary = Catalog.spell_for(actor, sid)
+	if bool(skill.get("reactive", false)):
+		_log("%s triggers when an enemy starts combat." % str(skill["name"]))
+		return
+	if not Catalog.spell_has_range(skill):
+		_log("%s cannot be cast because range is unset." % str(skill["name"]))
+		return
 	actor["pending_spell"] = sid
 	awaiting = "spell"
 	body_label.text = ""
@@ -2623,9 +2630,13 @@ func _recompute_ranges(unit: Dictionary) -> void:
 	if awaiting == "spell":
 		var spell := _pending_skill(unit)
 		if not spell.is_empty():
-			for other in battle["units"]:
-				if other.get("alive", true) and _skill_can_target(unit, other):
-					board.attackable[other["pos"]] = true
+			if str(spell.get("area", "")) == "front_1x3":
+				for hex in _tide_hexes(unit):
+					board.attackable[hex] = true
+			else:
+				for other in battle["units"]:
+					if other.get("alive", true) and _skill_can_target(unit, other):
+						board.attackable[other["pos"]] = true
 			board.queue_redraw()
 			return
 	var weapon: Dictionary = Catalog.weapon_of(unit)
@@ -2863,6 +2874,12 @@ func _skill_can_target(actor: Dictionary, target: Dictionary) -> bool:
 	var spell := _pending_skill(actor)
 	if spell.is_empty():
 		return false
+	if bool(spell.get("reactive", false)):
+		return false
+	if str(spell.get("area", "")) == "front_1x3":
+		return target.get("side", "") == "enemy" and target["pos"] in _tide_hexes(actor)
+	if not Catalog.spell_has_range(spell):
+		return false
 	if _skill_is_ally_target(spell):
 		if target.get("side", "") != "player":
 			return false
@@ -2870,7 +2887,7 @@ func _skill_can_target(actor: Dictionary, target: Dictionary) -> bool:
 		return false
 	var dist := Combat.manhattan(actor["pos"], target["pos"])
 	var min_range := int(spell.get("min_range", 1))
-	var max_range := int(spell.get("range", 2))
+	var max_range := int(spell.get("range", 0))
 	if bool(spell.get("use_weapon_range", false)):
 		var weapon: Dictionary = Catalog.weapon_of(actor)
 		min_range = int(weapon["min_range"])
@@ -3141,11 +3158,140 @@ func _player_attack(actor: Dictionary, target: Dictionary, spell: Dictionary = {
 	_note_essence_attack(actor, target, result, false)
 	await _apply_archer_skill_after(actor, target, spell, result)
 	_apply_gale_heal(actor, spell, result)
+	_apply_cold_front(actor, spell, result)
 	await _grant_combat_exp(actor, target, result)
 	_begin_combat_seq(actor, target, result, spell, true)
 	await _auto_retaliate_if_needed()
 	combat_busy = false
 	_refresh_battle_buttons()
+
+
+func _face_step(unit: Dictionary) -> Vector2i:
+	var face: Vector2i = unit.get("facing", Vector2i(0, -1))
+	var step := Vector2i(signi(face.x), signi(face.y))
+	if step == Vector2i.ZERO:
+		return Vector2i(0, -1)
+	if absi(step.x) >= absi(step.y):
+		return Vector2i(step.x, 0)
+	return Vector2i(0, step.y)
+
+
+func _tide_hexes(actor: Dictionary) -> Array:
+	var hexes: Array = []
+	var step := _face_step(actor)
+	var origin: Vector2i = actor["pos"]
+	for depth in range(1, 4):
+		var hex: Vector2i = origin + step * depth
+		if _in_bounds(hex):
+			hexes.append(hex)
+	return hexes
+
+
+func _tide_targets(actor: Dictionary) -> Array:
+	var found: Array = []
+	for hex in _tide_hexes(actor):
+		var other := _unit_at(hex)
+		if other.is_empty() or not other.get("alive", true):
+			continue
+		if other.get("side", "") != "enemy":
+			continue
+		found.append(other)
+	found.sort_custom(func(a, b): return Combat.manhattan(actor["pos"], a["pos"]) < Combat.manhattan(actor["pos"], b["pos"]))
+	return found
+
+
+func _cast_tide(actor: Dictionary, spell: Dictionary) -> void:
+	var targets := _tide_targets(actor)
+	if targets.is_empty():
+		_log("Tide has no enemy in the 1 by 3 hexes in front.")
+		awaiting = "spell"
+		actor["pending_spell"] = "tide"
+		_recompute_ranges(actor)
+		return
+	move_undo = {}
+	_hide_action_popup()
+	combat_busy = true
+	var first: Dictionary = targets[0]
+	var actor_hp := int(actor["hp"])
+	var target_hp := int(first["hp"])
+	var first_opts := _attack_opts(actor, first, false, spell)
+	var result := Combat.resolve_attack(actor, first, first_opts)
+	await _play_attack_visual(actor, first, result, spell, actor_hp, target_hp)
+	_note_retreat(first, result)
+	_note_essence_attack(actor, first, result, false)
+	_log("%s takes full Tide damage." % first["name"])
+	await _grant_combat_exp(actor, first, result)
+	for i in range(1, targets.size()):
+		var later: Dictionary = targets[i]
+		if not later.get("alive", true):
+			continue
+		var later_opts := _attack_opts(actor, later, false, spell)
+		later_opts["damage_ratio"] = 0.5
+		var later_result := Combat.resolve_attack(actor, later, later_opts)
+		_note_retreat(later, later_result)
+		_log("Tide hits %s for 50%% damage. %s" % [later["name"], str(later_result.get("log", ""))])
+		await _grant_combat_exp(actor, later, later_result)
+	_begin_combat_seq(actor, first, result, spell, true)
+	await _auto_retaliate_if_needed()
+	combat_busy = false
+	_refresh_battle_buttons()
+
+
+func _cast_wither(actor: Dictionary, target: Dictionary, spell: Dictionary) -> void:
+	move_undo = {}
+	_hide_action_popup()
+	combat_busy = true
+	var hit := Combat.hit_chance(actor, target, int(spell.get("hit", 75)))
+	var roll := randi() % 100
+	var connected := hit >= 100 or roll < hit
+	if connected:
+		Combat.apply_wither(target, spell)
+		_log("%s cast Wither on %s. STR -4, INT -4, AGI -2 for 2 turns." % [actor["name"], target["name"]])
+	else:
+		_log("%s missed Wither on %s. Hit %d%%." % [actor["name"], target["name"], hit])
+	await _grant_exp_now(actor, Combat.exp_for_support(chapter) if not connected else Combat.exp_for_hit(int(actor.get("level", 1)), int(target.get("level", 1)), chapter), true)
+	combat_busy = false
+	await _try_open_tile(actor)
+	actor["acted"] = true
+	selected_id = ""
+	board.reachable = {}
+	board.attackable = {}
+	board.queue_redraw()
+	_refresh_battle_buttons()
+	_after_player_action()
+
+
+func _try_wisp(target: Dictionary) -> void:
+	if target.is_empty() or str(target.get("side", "")) != "player":
+		return
+	if "wisp" not in target.get("equipped_spells", []) and "wisp" not in target.get("known_spells", []):
+		return
+	if str(target.get("class", "")) == "sorcerer" and "wisp" not in target.get("equipped_spells", []):
+		return
+	var spell: Dictionary = Catalog.spell_for(target, "wisp")
+	var dummy := {"agi": 0, "avoid": 0}
+	var hit := Combat.hit_chance(target, dummy, int(spell.get("hit", 80)))
+	var roll := randi() % 100
+	if not (hit >= 100 or roll < hit):
+		_log("%s failed to cast Wisp. Hit %d%%." % [target["name"], hit])
+		return
+	var shield_hp := int(round(float(target.get("int", 0)) * float(spell.get("shield_int", 0.3))))
+	target["shield"] = maxi(int(target.get("shield", 0)), shield_hp)
+	target["shield_caster"] = str(target.get("cid", target.get("id", "")))
+	_play_sfx(str(SFX["shield"]))
+	_log("%s cast Wisp. Shield %d." % [target["name"], int(target["shield"])])
+
+
+func _apply_cold_front(actor: Dictionary, spell: Dictionary, result: Dictionary) -> void:
+	if spell.is_empty() or int(spell.get("kill_agi", 0)) <= 0:
+		return
+	if not bool(result.get("killed", false)):
+		return
+	if int(actor.get("cold_front_turns", 0)) <= 0:
+		actor["agi"] = int(actor["agi"]) + int(spell["kill_agi"])
+	actor["cold_front_agi"] = int(spell["kill_agi"])
+	actor["cold_front_turns"] = int(spell.get("kill_agi_turns", 2))
+	_log("%s gains +2 AGI for 2 turns." % actor["name"])
 
 
 func _apply_fairy_shot_buff(actor: Dictionary) -> void:
@@ -3248,6 +3394,11 @@ func _tick_unit_buffs(unit: Dictionary, after_action: bool) -> void:
 	if after_action:
 		Combat.tick_stat_drop(unit)
 		Combat.tick_move_down(unit)
+		Combat.tick_cold_front(unit)
+		var wither := Combat.apply_end_turn_wither(unit)
+		if wither != "":
+			_log(wither)
+			_note_retreat(unit)
 
 
 func _grant_boss_gael(enemy: Dictionary) -> void:
@@ -3461,6 +3612,14 @@ func _try_spell(pos: Vector2i, target: Dictionary) -> void:
 		awaiting = "spell"
 		return
 	var spell: Dictionary = Catalog.spell_for(actor, sid)
+	if str(spell.get("area", "")) == "front_1x3":
+		if pos not in _tide_hexes(actor):
+			awaiting = "spell"
+			return
+		awaiting = ""
+		_start_skill_cooldown(actor, sid)
+		await _cast_tide(actor, spell)
+		return
 	if not _skill_can_target(actor, target):
 		awaiting = "spell"
 		return
@@ -3470,6 +3629,10 @@ func _try_spell(pos: Vector2i, target: Dictionary) -> void:
 		return
 	if spell.get("kind", "") == "heal":
 		await _try_heal(target)
+		return
+	if spell.get("kind", "") == "curse":
+		_start_skill_cooldown(actor, sid)
+		await _cast_wither(actor, target, spell)
 		return
 	_start_skill_cooldown(actor, sid)
 	await _player_attack(actor, target, spell)
@@ -3628,6 +3791,7 @@ func _enemy_attack(enemy: Dictionary, target: Dictionary) -> bool:
 	var target_hp := int(target["hp"])
 	var hp_before := int(target.get("hp", 0))
 	var max_hp := maxi(1, int(target.get("max_hp", 1)))
+	_try_wisp(target)
 	var result := Combat.resolve_attack(enemy, target, _attack_opts(enemy, target, false, spell))
 	await _play_attack_visual(enemy, target, result, spell, enemy_hp, target_hp)
 	_note_retreat(target, result)
@@ -5429,6 +5593,7 @@ func _show_school_prompt(school: String) -> void:
 	_clear_prompt_box()
 	rest_item_prompt_box.add_child(_name_line(school))
 	var spell_ids: Array = Catalog.school_spell_ids(school)
+	spell_ids.append_array(Catalog.school_lv2_spell_ids(school))
 	for i in spell_ids.size():
 		var spell_id := str(spell_ids[i])
 		if not Catalog.spells.has(spell_id):
@@ -5862,7 +6027,7 @@ func _growth_menu() -> void:
 	mode = "school"
 	_hide_item_prompt()
 	title_label.text = "School and promotion"
-	body_label.text = "Sorcerer can choose a school at level 3. After the first promotion, an archer can learn one shooting skill."
+	body_label.text = "Sorcerer can choose a school at level 3. After the first promotion, a sorcerer can learn that school's new level 2 spell, and an archer can learn one shooting skill."
 	board.visible = false
 	side_box.visible = false
 	shop_center.visible = false
@@ -5914,6 +6079,8 @@ func _draw_school_panel() -> void:
 		if class_id == "archer" and int(data.get("promotions", 0)) >= 1 and int(data.get("level", 1)) >= 6 and Catalog.learned_archer_school_skill(data) == "":
 			school_learn_open = true
 			_add_archer_skill_buttons(data)
+		if class_id == "sorcerer" and int(data.get("promotions", 0)) >= 1 and str(data.get("school", "")) != "":
+			_add_sorcerer_lv2_spell_buttons(data)
 		if int(data.get("promotions", 0)) == 0 and int(data.get("level", 1)) >= Catalog.promotion_unlock_level(data):
 			if promote_confirm and promote_route != "" and promote_route != "choosing":
 				_draw_promotion_confirm(data)
@@ -5944,6 +6111,44 @@ func _add_archer_skill_buttons(data: Dictionary) -> void:
 		button.mouse_entered.connect(_show_spell_prompt.bind(spell_id))
 		button.mouse_exited.connect(_hide_item_prompt)
 		rest_list.add_child(button)
+
+
+func _add_sorcerer_lv2_spell_buttons(data: Dictionary) -> void:
+	var offered := false
+	for sid in Catalog.school_lv2_spell_ids(str(data.get("school", ""))):
+		var spell_id := str(sid)
+		if not Catalog.spells.has(spell_id):
+			continue
+		if spell_id in data.get("known_spells", []):
+			continue
+		offered = true
+		var button := _hover_box(str(Catalog.spells[spell_id]["name"]), Vector2(220, 40))
+		button.pressed.connect(_choose_sorcerer_lv2_spell.bind(school_pick, spell_id))
+		button.mouse_entered.connect(_show_spell_prompt.bind(spell_id))
+		button.mouse_exited.connect(_hide_item_prompt)
+		rest_list.add_child(button)
+	if offered:
+		school_learn_open = true
+
+
+func _choose_sorcerer_lv2_spell(cid: String, spell_id: String) -> void:
+	if not roster.has(cid):
+		return
+	var data: Dictionary = roster[cid]
+	if str(data.get("class", "")) != "sorcerer":
+		return
+	if int(data.get("promotions", 0)) < 1:
+		return
+	if spell_id not in Catalog.school_lv2_spell_ids(str(data.get("school", ""))):
+		return
+	if spell_id in data.get("known_spells", []):
+		return
+	Catalog.learn_spell(data, spell_id)
+	_log("%s learned %s." % [data["name"], Catalog.spells[spell_id]["name"]])
+	school_pick = cid
+	_draw_school_panel()
+	_save_game()
+	_show_new_spell_popup(data, [spell_id])
 
 
 func _choose_archer_skill(cid: String, spell_id: String) -> void:
