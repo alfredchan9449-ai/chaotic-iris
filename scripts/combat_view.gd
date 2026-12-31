@@ -28,6 +28,8 @@ var player_hp_label: Label
 var enemy_hp_label: Label
 var player_hp_bar: ProgressBar
 var enemy_hp_bar: ProgressBar
+var player_exp_label: Label
+var player_exp_bar: ProgressBar
 var player_weapon_label: Label
 var enemy_weapon_label: Label
 var player_attack_label: Label
@@ -78,6 +80,8 @@ func _build() -> void:
 	player_level_label = player_bits["level"]
 	player_hp_label = player_bits["hp_label"]
 	player_hp_bar = player_bits["hp_bar"]
+	player_exp_label = player_bits["exp_label"]
+	player_exp_bar = player_bits["exp_bar"]
 	player_weapon_label = player_bits["weapon"]
 	player_attack_label = player_bits["attack"]
 	player_hit_label = player_bits["hit"]
@@ -86,6 +90,8 @@ func _build() -> void:
 	enemy_level_label = enemy_bits["level"]
 	enemy_hp_label = enemy_bits["hp_label"]
 	enemy_hp_bar = enemy_bits["hp_bar"]
+	enemy_bits["exp_label"].visible = false
+	enemy_bits["exp_bar"].visible = false
 	enemy_weapon_label = enemy_bits["weapon"]
 	enemy_attack_label = enemy_bits["attack"]
 	enemy_hit_label = enemy_bits["hit"]
@@ -152,6 +158,22 @@ func _fill_frame(frame: PanelContainer) -> Dictionary:
 	hp_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_style_hp_bar(hp_bar)
 	stack.add_child(hp_bar)
+	var exp_label := Label.new()
+	exp_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	exp_label.add_theme_font_size_override("font_size", 14)
+	exp_label.visible = false
+	_apply_font(exp_label, FONT_SEMIBOLD)
+	stack.add_child(exp_label)
+	var exp_bar := ProgressBar.new()
+	exp_bar.min_value = 0
+	exp_bar.max_value = 100
+	exp_bar.value = 0
+	exp_bar.show_percentage = false
+	exp_bar.custom_minimum_size = Vector2(220, 14)
+	exp_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	exp_bar.visible = false
+	_style_exp_bar(exp_bar)
+	stack.add_child(exp_bar)
 	var weapon := _stat_label()
 	stack.add_child(weapon)
 	var attack := _stat_label()
@@ -165,6 +187,8 @@ func _fill_frame(frame: PanelContainer) -> Dictionary:
 		"level": level_label,
 		"hp_label": hp_label,
 		"hp_bar": hp_bar,
+		"exp_label": exp_label,
+		"exp_bar": exp_bar,
 		"weapon": weapon,
 		"attack": attack,
 		"hit": hit,
@@ -186,6 +210,17 @@ func _style_hp_bar(bar: ProgressBar) -> void:
 	bg.set_corner_radius_all(3)
 	var fill := StyleBoxFlat.new()
 	fill.bg_color = Color(0.32, 0.82, 0.42)
+	fill.set_corner_radius_all(3)
+	bar.add_theme_stylebox_override("background", bg)
+	bar.add_theme_stylebox_override("fill", fill)
+
+
+func _style_exp_bar(bar: ProgressBar) -> void:
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color(0.12, 0.13, 0.16)
+	bg.set_corner_radius_all(3)
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = Color(0.42, 0.68, 0.95)
 	fill.set_corner_radius_all(3)
 	bar.add_theme_stylebox_override("background", bg)
 	bar.add_theme_stylebox_override("fill", fill)
@@ -232,6 +267,12 @@ func hide_view() -> void:
 	set_blocking(true)
 	_clear_outcomes()
 	_reset_frames()
+	if player_exp_bar:
+		player_exp_bar.visible = false
+		player_exp_bar.value = 0
+	if player_exp_label:
+		player_exp_label.visible = false
+		player_exp_label.text = ""
 	_set_phase("idle")
 
 
@@ -254,6 +295,7 @@ func show_fighters(player: Dictionary, enemy: Dictionary, player_side: Dictionar
 	enemy_max_hp = maxi(1, int(enemy.get("max_hp", 1)))
 	_set_hp(true, player_hp)
 	_set_hp(false, enemy_hp)
+	set_player_exp(int(player.get("level", 1)), int(player.get("exp", 0)), 0)
 	_clear_outcomes()
 	_reset_frames()
 	awaiting_continue = false
@@ -336,6 +378,68 @@ func _clear_outcomes() -> void:
 	outcome_label.modulate = Color.WHITE
 	outcome_label.add_theme_font_size_override("font_size", 48)
 	outcome_label.add_theme_color_override("font_color", Color(0.95, 0.96, 0.98))
+
+
+func set_player_exp(level: int, exp: int, gained: int = 0) -> void:
+	if player_exp_bar == null or player_exp_label == null:
+		return
+	player_exp_bar.visible = true
+	player_exp_label.visible = true
+	player_exp_bar.max_value = 100
+	player_exp_bar.value = clampi(exp, 0, 100)
+	if gained > 0:
+		player_exp_label.text = "EXP %d/100  +%d" % [clampi(exp, 0, 100), gained]
+	else:
+		player_exp_label.text = "EXP %d/100" % clampi(exp, 0, 100)
+	player_level_label.text = "Lv %d" % level
+
+
+func play_exp_gain(from_level: int, from_exp: int, to_level: int, to_exp: int, gained: int) -> void:
+	if player_exp_bar == null:
+		return
+	_set_phase("exp")
+	var shown_level := from_level
+	var shown_exp := clampi(from_exp, 0, 100)
+	set_player_exp(shown_level, shown_exp, gained)
+	if gained <= 0:
+		set_player_exp(to_level, to_exp, 0)
+		return
+	var left := gained
+	while left > 0:
+		var room := 100 - shown_exp
+		var step := mini(left, room)
+		var target := shown_exp + step
+		player_exp_label.text = "EXP %d/100  +%d" % [shown_exp, gained]
+		player_level_label.text = "Lv %d" % shown_level
+		if skip_anim:
+			player_exp_bar.value = target
+			player_exp_label.text = "EXP %d/100  +%d" % [target, gained]
+		else:
+			var start_val := float(player_exp_bar.value)
+			var elapsed := 0.0
+			var duration := 0.55
+			while elapsed < duration:
+				elapsed += get_process_delta_time()
+				var t := clampf(elapsed / duration, 0.0, 1.0)
+				player_exp_bar.value = lerpf(start_val, float(target), t)
+				player_exp_label.text = "EXP %d/100  +%d" % [int(round(player_exp_bar.value)), gained]
+				await get_tree().process_frame
+			player_exp_bar.value = target
+			player_exp_label.text = "EXP %d/100  +%d" % [target, gained]
+		shown_exp = target
+		left -= step
+		if shown_exp >= 100 and shown_level < to_level:
+			shown_exp = 0
+			shown_level += 1
+			player_exp_bar.value = 0
+			player_level_label.text = "Lv %d" % shown_level
+			player_exp_label.text = "EXP 0/100  +%d" % gained
+			if not skip_anim:
+				await get_tree().create_timer(0.18).timeout
+	set_player_exp(to_level, to_exp, gained)
+	if not skip_anim:
+		await get_tree().process_frame
+	_set_phase("exp_settled")
 
 
 func set_hp_values(player_hp: int, enemy_hp: int, animate: bool) -> void:
