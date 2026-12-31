@@ -5,6 +5,7 @@ extends Node
 ## Physical attack = STR + weapon + gear + Essence bonus + other bonuses
 ##   - enemy DEF - enemy damage-received reduction.
 ## Magical attack uses INT instead of STR and WIL instead of DEF.
+## A sorcerer normal attack still uses INT and WIL, then divides the result by 2, and is physical damage.
 ## Gear STR/INT/DEF/WIL already sit on the unit after Catalog applies pieces.
 ##
 ## UNSET and stubbed so the demo can be played:
@@ -32,11 +33,23 @@ func crit_chance(attacker: Dictionary) -> int:
 	return clampi(int(attacker["ins"]) + Catalog.crit_bonus(attacker), 0, 100)
 
 
-func is_magic_attack(attacker: Dictionary, spell: Dictionary = {}) -> bool:
+func is_sorcerer_normal_attack(attacker: Dictionary, spell: Dictionary = {}) -> bool:
+	return spell.is_empty() and str(attacker.get("class", "")) == "sorcerer"
+
+
+func uses_magic_stats(attacker: Dictionary, spell: Dictionary = {}) -> bool:
 	if not spell.is_empty():
 		return spell.get("kind", "") == "magic"
+	if is_sorcerer_normal_attack(attacker, spell):
+		return true
 	var weapon: Dictionary = Catalog.weapon_of(attacker)
 	return weapon.get("magic", false) or attacker["class"] == "magic_tank"
+
+
+func is_magic_attack(attacker: Dictionary, spell: Dictionary = {}) -> bool:
+	if is_sorcerer_normal_attack(attacker, spell):
+		return false
+	return uses_magic_stats(attacker, spell)
 
 
 func skill_uses_weapon(spell: Dictionary) -> bool:
@@ -82,7 +95,7 @@ func other_attack_bonus(attacker: Dictionary, defender: Dictionary, opts: Dictio
 	if attacker.get("promoted", "") == "sentinel" and Catalog.weapon_of(attacker)["kind"] == "mace":
 		bonus += 2
 	if attacker.get("promoted", "") == "purifier" or attacker.get("type", "") == "purifier":
-		if is_magic_attack(attacker, spell):
+		if uses_magic_stats(attacker, spell):
 			bonus += 1
 	if attacker.get("promoted", "") == "knight" and int(opts.get("adjacent_allies", 0)) > 0:
 		bonus += 2
@@ -137,7 +150,7 @@ func skill_hit_src(unit: Dictionary, spell: Dictionary) -> int:
 
 func raw_attack(unit: Dictionary, spell: Dictionary = {}) -> int:
 	# Own attack before any target defense or damage-received reduction.
-	var magic := is_magic_attack(unit, spell)
+	var magic := uses_magic_stats(unit, spell)
 	var offense := int(unit["int"] if magic else unit["str"])
 	var attack := offense + skill_power(unit, spell) + essence_attack_bonus(unit, magic)
 	var weapon: Dictionary = Catalog.weapon_of(unit)
@@ -148,7 +161,10 @@ func raw_attack(unit: Dictionary, spell: Dictionary = {}) -> int:
 			attack += 1
 	if unit.get("promoted", "") == "hussar":
 		attack += 1
-	return maxi(0, attack)
+	attack = maxi(0, attack)
+	if is_sorcerer_normal_attack(unit, spell):
+		attack /= 2
+	return attack
 
 
 func own_hit_rate(unit: Dictionary, spell: Dictionary = {}) -> int:
@@ -161,7 +177,7 @@ func avoid_rate(unit: Dictionary) -> int:
 
 func calculated_attack(attacker: Dictionary, defender: Dictionary, opts: Dictionary = {}) -> int:
 	var spell: Dictionary = opts.get("spell", {})
-	var magic := is_magic_attack(attacker, spell)
+	var magic := uses_magic_stats(attacker, spell)
 	var power := skill_power(attacker, spell)
 	var offense := int(attacker["int"] if magic else attacker["str"])
 	var gear := 0
@@ -169,7 +185,10 @@ func calculated_attack(attacker: Dictionary, defender: Dictionary, opts: Diction
 	attack += other_attack_bonus(attacker, defender, opts)
 	attack -= defense_value(defender, magic)
 	attack -= damage_received_reduction(defender, opts)
-	return maxi(0, attack)
+	attack = maxi(0, attack)
+	if is_sorcerer_normal_attack(attacker, spell):
+		attack /= 2
+	return attack
 
 
 func heal_amount(healer: Dictionary) -> int:
