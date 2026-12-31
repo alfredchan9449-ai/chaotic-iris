@@ -111,6 +111,11 @@ var rest_combat_label: Label
 var rest_item_prompt: PanelContainer
 var rest_item_prompt_box: VBoxContainer
 var rest_stats_cid := ""
+var rest_skill_box: VBoxContainer
+var rest_skill_title: Label
+var rest_skill_row: HFlowContainer
+var party_pick := ""
+var party_spell_manage := false
 var party_page := 0
 const PARTY_PAGE_SIZE := 3
 const STAT_ABBR := ["HP", "STR", "TAL", "AGI", "INT", "DEF", "WIL", "INS"]
@@ -127,6 +132,10 @@ var inventory_party_row: HBoxContainer
 var inventory_loadout: VBoxContainer
 var inventory_shared_list: VBoxContainer
 var school_pick := ""
+var spell_popup_dim: ColorRect
+var spell_popup: PanelContainer
+var spell_popup_label: Label
+var spell_popup_continue: Button
 const SAVE_PATH := "user://chaotic_iris_save.json"
 
 
@@ -297,6 +306,7 @@ func _build_ui() -> void:
 	level_continue.custom_minimum_size = Vector2(160, 36)
 	level_continue.pressed.connect(_dismiss_level_up)
 	level_stack.add_child(level_continue)
+	_build_spell_popup()
 	button_box = HBoxContainer.new()
 	button_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	button_box.custom_minimum_size = Vector2(0, 36)
@@ -402,7 +412,7 @@ func _build_ui() -> void:
 	rest_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(rest_center)
 	rest_frame = PanelContainer.new()
-	rest_frame.custom_minimum_size = Vector2(700, 640)
+	rest_frame.custom_minimum_size = Vector2(760, 680)
 	rest_frame.mouse_filter = Control.MOUSE_FILTER_STOP
 	rest_frame.add_theme_stylebox_override("panel", _frame_style(Color(0.11, 0.12, 0.16, 0.97), Color(0.78, 0.8, 0.86)))
 	rest_center.add_child(rest_frame)
@@ -515,7 +525,7 @@ func _build_rest_detail() -> void:
 	rest_detail = VBoxContainer.new()
 	rest_detail.alignment = BoxContainer.ALIGNMENT_CENTER
 	rest_detail.add_theme_constant_override("separation", 6)
-	rest_detail.custom_minimum_size = Vector2(560, 240)
+	rest_detail.custom_minimum_size = Vector2(560, 300)
 	rest_detail.visible = false
 	rest_stack.add_child(rest_detail)
 	rest_name_label = Label.new()
@@ -556,6 +566,20 @@ func _build_rest_detail() -> void:
 	rest_combat_label = Label.new()
 	rest_combat_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	rest_detail.add_child(rest_combat_label)
+	rest_skill_box = VBoxContainer.new()
+	rest_skill_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	rest_skill_box.add_theme_constant_override("separation", 4)
+	rest_detail.add_child(rest_skill_box)
+	rest_skill_title = Label.new()
+	rest_skill_title.text = "Skills"
+	rest_skill_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rest_skill_title.add_theme_font_size_override("font_size", 16)
+	rest_skill_box.add_child(rest_skill_title)
+	rest_skill_row = HFlowContainer.new()
+	rest_skill_row.alignment = FlowContainer.ALIGNMENT_CENTER
+	rest_skill_row.add_theme_constant_override("h_separation", 8)
+	rest_skill_row.add_theme_constant_override("v_separation", 4)
+	rest_skill_box.add_child(rest_skill_row)
 	var prompt_dock := CenterContainer.new()
 	prompt_dock.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	prompt_dock.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
@@ -692,6 +716,7 @@ func _show_title() -> void:
 	side_box.visible = false
 	exp_box.visible = false
 	_hide_level_up()
+	_hide_spell_popup()
 	_hide_action_popup()
 	_hide_reward_panel()
 	_hide_rest_overlays()
@@ -761,6 +786,7 @@ func _restore_roster(data: Dictionary) -> Dictionary:
 		entry["move"] = int(entry.get("move", 4))
 		entry["promotions"] = int(entry.get("promotions", 0))
 		entry["carried_potions"] = int(entry.get("carried_potions", 0))
+		Catalog.ensure_spell_loadout(entry)
 		out[str(cid)] = entry
 	return out
 
@@ -1652,7 +1678,7 @@ func _begin_skill_menu() -> void:
 
 func _skill_menu_buttons() -> void:
 	var actor := _unit_by_id(selected_id)
-	var known: Array = actor.get("known_spells", [])
+	var known: Array = Catalog.usable_skill_ids(actor)
 	if "heal" in known:
 		_popup_btn("Heal", _begin_heal)
 	for sid in known:
@@ -2129,7 +2155,7 @@ func _begin_combat_seq(actor: Dictionary, target: Dictionary, result: Dictionary
 func _player_attack(actor: Dictionary, target: Dictionary, spell: Dictionary = {}) -> void:
 	move_undo = {}
 	_hide_action_popup()
-	if spell.is_empty() and "magic_spear" in actor.get("known_spells", []) and str(actor.get("school", "")) == "":
+	if spell.is_empty() and str(actor.get("weapon", "")) == "magic_spear" and str(actor.get("school", "")) == "":
 		spell = Catalog.spells["magic_spear"]
 	combat_busy = true
 	var actor_hp := int(actor["hp"])
@@ -2256,7 +2282,7 @@ func _begin_heal() -> void:
 	if selected_id == "":
 		return
 	var actor := _unit_by_id(selected_id)
-	if "heal" not in actor.get("known_spells", []):
+	if "heal" not in Catalog.usable_skill_ids(actor):
 		return
 	awaiting = "heal"
 	body_label.text = ""
@@ -2290,7 +2316,7 @@ func _begin_spell() -> void:
 	if selected_id == "":
 		return
 	var actor := _unit_by_id(selected_id)
-	var known: Array = actor.get("known_spells", [])
+	var known: Array = Catalog.usable_skill_ids(actor)
 	var attack_spells: Array = []
 	for sid in known:
 		if sid != "heal":
@@ -2829,6 +2855,7 @@ func _sync_roster_unit(unit: Dictionary) -> void:
 	data["weapon"] = unit["weapon"]
 	data["gear"] = unit["gear"]
 	data["known_spells"] = unit.get("known_spells", [])
+	data["equipped_spells"] = unit.get("equipped_spells", [])
 	data["school"] = unit.get("school", "")
 	data["school_points"] = int(unit.get("school_points", data.get("school_points", 0)))
 	data["school_point_granted"] = bool(unit.get("school_point_granted", data.get("school_point_granted", false)))
@@ -3120,6 +3147,9 @@ func _hide_rest_overlays() -> void:
 	inventory_pick = ""
 	inventory_mode = ""
 	school_pick = ""
+	party_pick = ""
+	party_spell_manage = false
+	_hide_spell_popup()
 
 
 func _refresh_wallet() -> void:
@@ -3198,6 +3228,8 @@ func _open_rest() -> void:
 	_clear_rest_menu()
 	rest_menu.visible = true
 	party_page = 0
+	party_pick = ""
+	party_spell_manage = false
 	_add_rest_button(_framed_rest_button("Party", _show_party, false))
 	if chapter == 3 and not recruited:
 		_add_rest_button(_framed_rest_button("Recruit Loreina", func(): _try_recruit("loreina"), false))
@@ -3228,6 +3260,7 @@ func _party_member_ids() -> Array:
 
 
 func _show_party() -> void:
+	title_label.text = "Party"
 	body_label.text = ""
 	if inventory_center:
 		inventory_center.visible = false
@@ -3245,13 +3278,98 @@ func _show_party() -> void:
 	if party_page > 0:
 		rest_party_row.add_child(_party_page_arrow("◀", _party_prev_page))
 	for i in range(start, stop):
-		rest_party_row.add_child(_profile_frame(str(ids[i]), false, _show_rest_stats.bind(str(ids[i]))))
+		rest_party_row.add_child(_profile_frame(str(ids[i]), false, _select_party_character.bind(str(ids[i]))))
 	if party_page < page_count - 1:
 		rest_party_row.add_child(_party_page_arrow("▶", _party_next_page))
+	if party_pick != "" and roster.has(party_pick):
+		if party_spell_manage and str(roster[party_pick].get("class", "")) == "sorcerer":
+			_draw_spell_management(party_pick)
+		else:
+			_show_rest_stats(party_pick)
+			if str(roster[party_pick].get("class", "")) == "sorcerer":
+				var manage := Button.new()
+				manage.text = "Spell management"
+				manage.pressed.connect(_open_spell_management)
+				rest_action_row.add_child(manage)
 	var back := Button.new()
 	back.text = "Back"
-	back.pressed.connect(_open_rest)
+	back.pressed.connect(_party_back)
 	rest_action_row.add_child(back)
+
+
+func _select_party_character(cid: String) -> void:
+	party_pick = cid
+	party_spell_manage = false
+	_show_party()
+
+
+func _open_spell_management() -> void:
+	if party_pick == "" or not roster.has(party_pick):
+		return
+	if str(roster[party_pick].get("class", "")) != "sorcerer":
+		return
+	party_spell_manage = true
+	_show_party()
+
+
+func _party_back() -> void:
+	if party_spell_manage:
+		party_spell_manage = false
+		_show_party()
+		return
+	_open_rest()
+
+
+func _draw_spell_management(cid: String) -> void:
+	var data: Dictionary = roster[cid]
+	Catalog.ensure_spell_loadout(data)
+	var header := Label.new()
+	header.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	header.text = "%s spells  %d / %d equipped" % [data["name"], data["equipped_spells"].size(), Catalog.SPELL_EQUIP_LIMIT]
+	rest_list.add_child(header)
+	for sid in data["known_spells"]:
+		var spell_id := str(sid)
+		if not Catalog.is_managed_spell(spell_id):
+			continue
+		var row := HBoxContainer.new()
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+		row.add_theme_constant_override("separation", 8)
+		var name_btn := Button.new()
+		name_btn.text = str(Catalog.spells[spell_id]["name"])
+		name_btn.custom_minimum_size = Vector2(180, 32)
+		name_btn.mouse_entered.connect(_show_spell_prompt.bind(spell_id))
+		name_btn.mouse_exited.connect(_hide_item_prompt)
+		row.add_child(name_btn)
+		var equipped: bool = spell_id in data["equipped_spells"]
+		var action := Button.new()
+		action.custom_minimum_size = Vector2(120, 32)
+		if equipped:
+			action.text = "Unequip"
+			action.pressed.connect(_unequip_party_spell.bind(cid, spell_id))
+		else:
+			action.text = "Equip"
+			action.disabled = data["equipped_spells"].size() >= Catalog.SPELL_EQUIP_LIMIT
+			action.pressed.connect(_equip_party_spell.bind(cid, spell_id))
+		row.add_child(action)
+		rest_list.add_child(row)
+
+
+func _equip_party_spell(cid: String, spell_id: String) -> void:
+	if not roster.has(cid):
+		return
+	if Catalog.try_equip_spell(roster[cid], spell_id):
+		_log("%s equipped %s." % [roster[cid]["name"], Catalog.spells[spell_id]["name"]])
+		_save_game()
+	_show_party()
+
+
+func _unequip_party_spell(cid: String, spell_id: String) -> void:
+	if not roster.has(cid):
+		return
+	Catalog.unequip_spell(roster[cid], spell_id)
+	_log("%s unequipped %s." % [roster[cid]["name"], Catalog.spells[spell_id]["name"]])
+	_save_game()
+	_show_party()
 
 
 func _party_page_arrow(label: String, on_press: Callable) -> Button:
@@ -3418,9 +3536,17 @@ func _clear_rest_detail() -> void:
 	rest_hover.visible = false
 	if rest_detail:
 		rest_detail.visible = false
+	_clear_skill_panel()
 	_hide_item_prompt()
 	if rest_exp_bar:
 		rest_exp_bar.visible = false
+
+
+func _clear_skill_panel() -> void:
+	if rest_skill_row:
+		_clear_container(rest_skill_row)
+	if rest_skill_box:
+		rest_skill_box.visible = false
 
 
 func _show_rest_stats(cid: String) -> void:
@@ -3470,8 +3596,55 @@ func _show_rest_stats(cid: String) -> void:
 		attack_label, Combat.raw_attack(unit), Combat.own_hit_rate(unit), Combat.crit_chance(unit), Combat.avoid_rate(unit)
 	]
 	_hide_item_prompt()
+	_fill_skill_panel(data)
 	rest_exp_bar.visible = true
 	rest_exp_bar.value = mini(100, int(data.get("exp", 0)))
+
+
+func _fill_skill_panel(data: Dictionary) -> void:
+	if rest_skill_row == null:
+		return
+	_clear_container(rest_skill_row)
+	rest_skill_box.visible = true
+	var skills: Array = Catalog.character_skills(data)
+	if skills.is_empty():
+		var none := Label.new()
+		none.text = "None"
+		none.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		rest_skill_row.add_child(none)
+		return
+	for skill in skills:
+		var button := Button.new()
+		button.text = str(skill["name"])
+		button.flat = true
+		button.add_theme_color_override("font_color", Color(0.92, 0.93, 0.96))
+		button.add_theme_color_override("font_hover_color", Color(1, 0.95, 0.7))
+		button.mouse_entered.connect(_show_skill_prompt.bind(skill))
+		button.mouse_exited.connect(_hide_item_prompt)
+		rest_skill_row.add_child(button)
+
+
+func _show_skill_prompt(skill: Dictionary) -> void:
+	_clear_prompt_box()
+	rest_item_prompt_box.add_child(_prompt_line(str(skill.get("name", "")), true))
+	var kind := "Active" if str(skill.get("kind", "")) == "active" else "Passive"
+	rest_item_prompt_box.add_child(_prompt_line(kind, true))
+	var description := str(skill.get("description", ""))
+	if description != "":
+		rest_item_prompt_box.add_child(_prompt_line(description, true))
+	rest_item_prompt.visible = true
+
+
+func _show_spell_prompt(spell_id: String) -> void:
+	if not Catalog.spells.has(spell_id):
+		return
+	_clear_prompt_box()
+	for line in Catalog.spell_stat_lines(spell_id):
+		rest_item_prompt_box.add_child(_prompt_line(str(line), true))
+	var description := str(Catalog.spells[spell_id].get("description", ""))
+	if description != "":
+		rest_item_prompt_box.add_child(_prompt_line(description, true))
+	rest_item_prompt.visible = true
 
 
 func _clear_prompt_box() -> void:
@@ -3900,14 +4073,21 @@ func _choose_school(cid: String, school: String) -> void:
 		"Dark": "cauldron",
 	}
 	var spell: String = school_spells[school]
+	var learned: Array = []
 	if spell not in data["known_spells"]:
-		data["known_spells"].append(spell)
+		learned.append(spell)
+	Catalog.learn_spell(data, spell)
 	if school == "Light" and "light_coat" not in data["known_spells"]:
-		data["known_spells"].append("light_coat")
+		learned.append("light_coat")
+		Catalog.learn_spell(data, "light_coat")
+	elif school == "Light":
+		Catalog.learn_spell(data, "light_coat")
 	_log("%s chose %s." % [data["name"], school])
 	school_pick = cid
 	_draw_school_panel()
 	_save_game()
+	if class_id == "sorcerer" and not learned.is_empty():
+		_show_new_spell_popup(data, learned)
 
 
 func _promote(cid: String) -> void:
@@ -3972,3 +4152,72 @@ func _lose_fight() -> void:
 	body_label.text = "Defeat rules are unset. This demo ends the fight if no player units remain. Start a new game to try again."
 	_clear_buttons()
 	_btn("Title", _show_title)
+
+
+func _build_spell_popup() -> void:
+	spell_popup_dim = ColorRect.new()
+	spell_popup_dim.visible = false
+	spell_popup_dim.color = Color(0.04, 0.05, 0.07, 0.55)
+	spell_popup_dim.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	spell_popup_dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	spell_popup_dim.z_index = 21
+	spell_popup_dim.gui_input.connect(_on_spell_popup_dim_gui_input)
+	add_child(spell_popup_dim)
+	spell_popup = PanelContainer.new()
+	spell_popup.visible = false
+	spell_popup.set_anchors_preset(PRESET_CENTER)
+	spell_popup.offset_left = -280
+	spell_popup.offset_top = -250
+	spell_popup.offset_right = 280
+	spell_popup.offset_bottom = 250
+	spell_popup.z_index = 22
+	spell_popup.mouse_filter = Control.MOUSE_FILTER_STOP
+	spell_popup.add_theme_stylebox_override("panel", _frame_style(Color(0.11, 0.12, 0.16, 0.97), Color(0.78, 0.8, 0.86)))
+	add_child(spell_popup)
+	var stack := VBoxContainer.new()
+	stack.add_theme_constant_override("separation", 12)
+	spell_popup.add_child(stack)
+	spell_popup_label = Label.new()
+	spell_popup_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	spell_popup_label.add_theme_font_size_override("font_size", 18)
+	stack.add_child(spell_popup_label)
+	spell_popup_continue = Button.new()
+	spell_popup_continue.text = "Continue"
+	spell_popup_continue.custom_minimum_size = Vector2(160, 36)
+	spell_popup_continue.pressed.connect(_hide_spell_popup)
+	stack.add_child(spell_popup_continue)
+
+
+func _show_new_spell_popup(data: Dictionary, learned: Array) -> void:
+	if spell_popup == null or learned.is_empty():
+		return
+	var lines: PackedStringArray = []
+	lines.append("%s learned a new spell." % str(data.get("name", "Resa")))
+	if learned.size() > 1:
+		lines[0] = "%s learned new spells." % str(data.get("name", "Resa"))
+	for sid in learned:
+		var spell_id := str(sid)
+		if not Catalog.spells.has(spell_id):
+			continue
+		lines.append("")
+		for line in Catalog.spell_stat_lines(spell_id):
+			lines.append(str(line))
+	spell_popup_label.text = "\n".join(lines)
+	if spell_popup_dim:
+		spell_popup_dim.visible = true
+	spell_popup.visible = true
+
+
+func _hide_spell_popup() -> void:
+	if spell_popup:
+		spell_popup.visible = false
+	if spell_popup_dim:
+		spell_popup_dim.visible = false
+
+
+func _on_spell_popup_dim_gui_input(event: InputEvent) -> void:
+	if spell_popup == null or not spell_popup.visible:
+		return
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		_hide_spell_popup()
+		spell_popup_dim.accept_event()
