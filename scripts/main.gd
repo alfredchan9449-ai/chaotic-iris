@@ -68,6 +68,7 @@ const UI_FONT_SEMIBOLD := "res://fonts/Cinzel-SemiBold.ttf"
 var chapter_music: AudioStreamPlayer
 const CHAPTER1_MUSIC := "res://audio/chapter-1.wav"
 const CHAPTER2_MUSIC := "res://audio/chapter-2.wav"
+const CHAPTER3_MUSIC := "res://audio/chapter-3.wav"
 var rest_music: AudioStreamPlayer
 const REST_MUSIC := "res://audio/rest.wav"
 var last_sfx := ""
@@ -229,6 +230,8 @@ func _setup_chapter_music() -> void:
 func _chapter_music_path() -> String:
 	if chapter == 2:
 		return CHAPTER2_MUSIC
+	if chapter == 3:
+		return CHAPTER3_MUSIC
 	return CHAPTER1_MUSIC
 
 
