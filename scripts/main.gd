@@ -1806,7 +1806,7 @@ func _setup_battle() -> void:
 	_show_turn_banner("Player's turn")
 	if board:
 		board.opened_tiles = battle.get("opened", []).duplicate()
-		board.cracks = battle.get("cracks", []).duplicate()
+		board.cracks = _crack_positions()
 	_refresh_option_menu()
 	_save_game()
 
@@ -2231,7 +2231,7 @@ func _blocked_move(pos: Vector2i) -> bool:
 	var ch := _tile_char(pos)
 	if ch == "*" or ch == "#":
 		return true
-	return pos in battle.get("cracks", [])
+	return _crack_at(pos)
 
 
 func _in_bounds(pos: Vector2i) -> bool:
@@ -3224,8 +3224,22 @@ func _stonecrack_hexes(actor: Dictionary) -> Array:
 	return hexes
 
 
+func _crack_positions() -> Array:
+	var positions: Array = []
+	for crack in battle.get("cracks", []):
+		if typeof(crack) == TYPE_DICTIONARY:
+			positions.append(crack.get("pos", Vector2i(-1, -1)))
+		else:
+			positions.append(crack)
+	return positions
+
+
+func _crack_at(pos: Vector2i) -> bool:
+	return pos in _crack_positions()
+
+
 func _refresh_crack_avoid() -> void:
-	var cracks: Array = battle.get("cracks", [])
+	var cracks: Array = _crack_positions()
 	for unit in battle.get("units", []):
 		var bonus := 0
 		for crack in cracks:
@@ -3240,13 +3254,38 @@ func _refresh_crack_avoid() -> void:
 		board.queue_redraw()
 
 
+func _tick_cracks() -> void:
+	if not battle.has("cracks"):
+		return
+	var kept: Array = []
+	for crack in battle["cracks"]:
+		var entry: Dictionary = crack if typeof(crack) == TYPE_DICTIONARY else {"pos": crack, "turns": 3}
+		entry["turns"] = int(entry.get("turns", 3)) - 1
+		if int(entry["turns"]) > 0:
+			kept.append(entry)
+		else:
+			_log("The Stonecrack closes.")
+	battle["cracks"] = kept
+	_refresh_crack_avoid()
+
+
 func _cast_stonecrack(actor: Dictionary, pos: Vector2i, sid: String, spell: Dictionary) -> void:
 	if not battle.has("cracks"):
 		battle["cracks"] = []
-	battle["cracks"].append(pos)
+	var turns := int(spell.get("crack_turns", 3))
+	var replaced := false
+	for i in battle["cracks"].size():
+		var crack = battle["cracks"][i]
+		var crack_pos: Vector2i = crack.get("pos", crack) if typeof(crack) == TYPE_DICTIONARY else crack
+		if crack_pos == pos:
+			battle["cracks"][i] = {"pos": pos, "turns": turns}
+			replaced = true
+			break
+	if not replaced:
+		battle["cracks"].append({"pos": pos, "turns": turns})
 	_refresh_crack_avoid()
 	_start_skill_cooldown(actor, sid)
-	_log("%s cast %s. A crack opens on the adjacent hex." % [actor["name"], spell["name"]])
+	_log("%s cast %s. A crack opens on the adjacent hex for %d turns." % [actor["name"], spell["name"], turns])
 	await _grant_exp_now(actor, Combat.exp_for_support(chapter), true)
 	await _try_open_tile(actor)
 	actor["acted"] = true
@@ -3807,6 +3846,7 @@ func _run_enemy_phase() -> void:
 		enemy["acted_this_phase"] = false
 	battle["turn"] = int(battle["turn"]) + 1
 	battle["phase"] = "player"
+	_tick_cracks()
 	_spawn_for_turn(int(battle["turn"]))
 	_resolve_essence_turn()
 	for unit in battle["units"]:

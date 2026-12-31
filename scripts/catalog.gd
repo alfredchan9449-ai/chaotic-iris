@@ -90,7 +90,7 @@ func _build_spells() -> void:
 		"firework": {"name": "Firework", "kind": "magic", "school": "Fire", "power": 2, "hit": 65, "cooldown": 2, "follow_up": true, "follow_ratio": 0.4, "guaranteed_follow": true, "description": "Fire damage. Guaranteed follow-up damage of 40%. Range is unset."},
 		"cold_front": {"name": "Cold Front", "kind": "magic", "school": "Wind", "power": 4, "hit": 80, "cooldown": 2, "kill_agi": 2, "kill_agi_turns": 2, "description": "Wind damage. Single target. If the enemy is killed, +2 AGI for 2 turns. Range is unset."},
 		"tanglethorn": {"name": "Tanglethorn", "kind": "magic", "school": "Earth", "power": 1, "hit": 70, "cooldown": 1, "root_tal": 1.5, "root_turns": 2, "description": "Earth damage. Power 1. (TAL x 1.5)% chance to root the enemy for 2 turns. Range is unset."},
-		"stonecrack": {"name": "Stonecrack", "kind": "terrain", "school": "Earth", "range": 1, "hit": 100, "cooldown": 5, "description": "Creates a 1x1 crack on an adjacent hex. Units cannot walk through it. Ranged attacks can pass through it. Allies adjacent to the crack have +5 avoid. Enemies adjacent to the crack have -5 avoid. Duration is unset."},
+		"stonecrack": {"name": "Stonecrack", "kind": "terrain", "school": "Earth", "range": 1, "hit": 100, "cooldown": 5, "crack_turns": 3, "description": "Creates a 1x1 crack on an adjacent hex. The crack lasts 3 turns. Units cannot walk through it. Ranged attacks can pass through it. Allies adjacent to the crack have +5 avoid. Enemies adjacent to the crack have -5 avoid."},
 		"wisp": {"name": "Wisp", "kind": "shield", "school": "Light", "hit": 80, "cooldown": 0, "no_cooldown": true, "shield_int": 0.3, "reactive": true, "always_trigger": true, "description": "Always triggers. When an enemy starts combat, shields self for 30% INT before damage. Shields do not stack. A new shield refreshes to the highest shield cast or left."},
 		"tarnish": {"name": "Tarnish", "kind": "magic", "school": "Dark", "power": 5, "hit": 60, "cooldown": 2, "crit_bonus": 18, "description": "Dark damage. Power 5. Crit +18. Range is unset."},
 		"wither": {"name": "Wither", "kind": "curse", "school": "Dark", "hit": 75, "cooldown": 4, "wither_str": 4, "wither_int": 4, "wither_agi": 2, "wither_turns": 2, "wither_hp": 0.2, "description": "Curse. Enemy STR -4, INT -4, AGI -2, and loses 20% HP at the end of each of 2 turns. Power and range are unset."},
@@ -1115,6 +1115,7 @@ func spell_stat_lines(spell_id: String, data: Dictionary = {}) -> PackedStringAr
 		lines.append("Hit %d" % int(spell.get("hit", 0)))
 		lines.append("Range %d" % int(spell.get("range", 1)))
 		lines.append("Adjacent hex")
+		lines.append("Lasts %d turns" % int(spell.get("crack_turns", 3)))
 	else:
 		if spell.has("power"):
 			lines.append("Power %d" % int(spell.get("power", 0)))
