@@ -74,10 +74,19 @@ var sfx_plays: Array = []
 const SFX := {
 	"sword": "res://audio/sword-hit.mp3",
 	"axe": "res://audio/axe-hit.wav",
+	"dagger": "res://audio/dagger-hit.wav",
 	"lance": "res://audio/lance-hit.wav",
 	"mace": "res://audio/mace-hit.wav",
 	"water": "res://audio/water-magic-hit.wav",
 	"stat_boost": "res://audio/stat-boost.mp3",
+	"heal": "res://audio/heal.wav",
+	"gentle_gale": "res://audio/gentle-gale.wav",
+	"chapter_start": "res://audio/chapter-start.wav",
+	"blind": "res://audio/blind.wav",
+	"magic_spear": "res://audio/magic-spear.wav",
+	"level_up": "res://audio/level-up.mp3",
+	"flicker": "res://audio/flicker.wav",
+	"cauldron": "res://audio/cauldron.wav",
 }
 var board
 var hover_label: Label
@@ -254,11 +263,15 @@ func _stop_rest_music() -> void:
 
 
 func _play_sfx(path: String) -> void:
+	_start_sfx(path)
+
+
+func _start_sfx(path: String) -> AudioStreamPlayer:
 	if path == "" or not ResourceLoader.exists(path):
-		return
+		return null
 	var stream = load(path)
 	if stream == null:
-		return
+		return null
 	var player := AudioStreamPlayer.new()
 	player.stream = stream
 	add_child(player)
@@ -266,13 +279,45 @@ func _play_sfx(path: String) -> void:
 	sfx_plays.append(path)
 	player.finished.connect(player.queue_free)
 	player.play()
+	return player
+
+
+func _play_sfx_until_finished(path: String) -> void:
+	var player := _start_sfx(path)
+	var length := 0.0
+	if player and player.stream:
+		length = float(player.stream.get_length())
+	var wait_s := length if length > 0.0 else 1.2
+	var started := Time.get_ticks_msec()
+	var finished := false
+	if player:
+		player.finished.connect(func() -> void: finished = true)
+	while not finished and float(Time.get_ticks_msec() - started) / 1000.0 < wait_s + 0.2:
+		await get_tree().process_frame
+
+
+func _spell_sound_path(spell: Dictionary) -> String:
+	var spell_name := str(spell.get("name", ""))
+	match spell_name:
+		"Gentle Gale":
+			return str(SFX["gentle_gale"])
+		"Flicker":
+			return str(SFX["flicker"])
+		"Blind":
+			return str(SFX["blind"])
+		"Cauldron":
+			return str(SFX["cauldron"])
+		"Magic spear":
+			return str(SFX["magic_spear"])
+		_:
+			if str(spell.get("school", "")) == "Water":
+				return str(SFX["water"])
+			return ""
 
 
 func _hit_sound_path(attacker: Dictionary, spell: Dictionary) -> String:
 	if not spell.is_empty() and str(spell.get("kind", "")) == "magic":
-		if str(spell.get("school", "")) == "Water":
-			return str(SFX["water"])
-		return ""
+		return _spell_sound_path(spell)
 	var kind := str(Catalog.weapon_of(attacker).get("kind", ""))
 	if SFX.has(kind):
 		return str(SFX[kind])
@@ -280,6 +325,9 @@ func _hit_sound_path(attacker: Dictionary, spell: Dictionary) -> String:
 
 
 func _play_hit_sound(attacker: Dictionary, spell: Dictionary, result: Dictionary) -> void:
+	if not spell.is_empty() and str(spell.get("kind", "")) == "magic":
+		_play_sfx(_spell_sound_path(spell))
+		return
 	if not result.get("hit", false):
 		return
 	_play_sfx(_hit_sound_path(attacker, spell))
@@ -2980,6 +3028,7 @@ func _play_heal_visual(healer: Dictionary, target: Dictionary, healer_hp: int, t
 		return
 	combat_view.skip_anim = _headless()
 	combat_view.show_heal(healer, target, healer_hp, target_hp_before)
+	_play_sfx(str(SFX["heal"]))
 	body_label.text = ""
 	hover_label.text = ""
 	_hide_hover_exp()
@@ -3594,6 +3643,7 @@ func _show_level_up(unit: Dictionary) -> void:
 	if level_continue:
 		level_continue.visible = false
 	level_panel.visible = true
+	_play_sfx(str(SFX["level_up"]))
 	var boosted := {}
 	level_label.text = "%s reached level %d.\n\n%s" % [unit["name"], unit["level"], _basic_stat_text(unit, boosted)]
 	if not _headless():
@@ -5548,9 +5598,10 @@ func _show_chapter_intro() -> void:
 	chapter_banner.visible = true
 	chapter_banner.modulate = Color.WHITE
 	if _headless():
+		_play_sfx(str(SFX["chapter_start"]))
 		chapter_banner.visible = false
 		return
-	await get_tree().create_timer(1.2).timeout
+	await _play_sfx_until_finished(str(SFX["chapter_start"]))
 	var tween := create_tween()
 	tween.tween_property(chapter_banner, "modulate:a", 0.0, 0.45)
 	await tween.finished

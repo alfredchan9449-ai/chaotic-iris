@@ -111,7 +111,7 @@ func _draw() -> void:
 				draw_rect(rect, Color(1, 1, 0.4, 0.35))
 			if hover == Vector2i(x, y):
 				draw_rect(rect, Color(1, 1, 1, 0.12))
-			if ch in ["T", "V", "J", "D"] and not treasure_open:
+			if ch in ["T", "V", "J"] and not treasure_open:
 				draw_string(_map_font(), rect.position + Vector2(4, 14), ch, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1, 0.95, 0.6))
 			if slot_marks.has(Vector2i(x, y)):
 				draw_rect(rect, Color(0.95, 0.85, 0.25, 0.28))
@@ -190,7 +190,5 @@ func _tile_color(ch: String) -> Color:
 			return Color(0.45, 0.38, 0.18)
 		"J":
 			return Color(0.45, 0.22, 0.5)
-		"D":
-			return Color(0.28, 0.32, 0.4)
 		_:
 			return Color(0.27, 0.4, 0.32)
