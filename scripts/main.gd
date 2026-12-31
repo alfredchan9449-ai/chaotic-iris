@@ -1909,6 +1909,7 @@ func _fill_map_card(unit: Dictionary, is_top: bool, vs_enemy: Dictionary = {}) -
 	var third := _gear_piece_name(str(gear[2]) if gear.size() > 2 else "")
 	gear_label.text = "%s\n%s / %s / %s" % [Catalog.weapon_of(unit)["name"], upper, lower, third]
 	var spell := _shown_skill_for(unit)
+	var curse := str(spell.get("kind", "")) == "curse"
 	var magic := Combat.is_magic_attack(unit, spell)
 	var attack_label := "Magic attack" if magic else "Attack"
 	var attack_value := Combat.raw_attack(unit, spell)
@@ -1931,9 +1932,12 @@ func _fill_map_card(unit: Dictionary, is_top: bool, vs_enemy: Dictionary = {}) -
 		crit_value = int(forecast["crit"])
 		magic = bool(forecast.get("magic", magic))
 		attack_label = "Magic attack" if magic else "Attack"
-	combat_label.text = "%s %d    Hit %d%%    Crit %d%%    Avoid %d" % [
-		attack_label, attack_value, hit_value, crit_value, Combat.avoid_rate(unit)
-	]
+	if curse:
+		combat_label.text = "Curse    Hit %d%%    Avoid %d" % [hit_value, Combat.avoid_rate(unit)]
+	else:
+		combat_label.text = "%s %d    Hit %d%%    Crit %d%%    Avoid %d" % [
+			attack_label, attack_value, hit_value, crit_value, Combat.avoid_rate(unit)
+		]
 	if not spell.is_empty():
 		combat_label.text = "%s\n%s" % [str(spell.get("name", "")), combat_label.text]
 	if unit.get("side", "") == "player":

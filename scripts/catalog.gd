@@ -87,13 +87,13 @@ func _build_spells() -> void:
 		"blind": {"name": "Blind", "kind": "magic", "school": "Light", "range": 2, "power": 3, "hit": 85, "cooldown": 1, "description": "Light damage spell. Hits one enemy."},
 		"cauldron": {"name": "Cauldron", "kind": "magic", "school": "Dark", "range": 2, "power": 5, "hit": 55, "cooldown": 1, "drain": true, "move_down": 1, "description": "Dark damage spell. The caster restores HP equal to the damage dealt, and the enemy's movement drops by 1. A miss still deals 70% damage."},
 		"tide": {"name": "Tide", "kind": "magic", "school": "Water", "power": 2, "hit": 75, "cooldown": 2, "area": "front_1x3", "description": "Water damage. Hits 1 horizontal by 3 vertical hexes in front. The first target takes full damage. Later targets take 50% damage."},
-		"firework": {"name": "Firework", "kind": "magic", "school": "Fire", "power": 2, "hit": 65, "cooldown": 2, "follow_up": true, "follow_ratio": 0.4, "guaranteed_follow": true, "description": "Fire damage. Guaranteed follow-up damage of 40%. Range is unset."},
-		"cold_front": {"name": "Cold Front", "kind": "magic", "school": "Wind", "power": 4, "hit": 80, "cooldown": 2, "kill_agi": 2, "kill_agi_turns": 2, "description": "Wind damage. Single target. If the enemy is killed, +2 AGI for 2 turns. Range is unset."},
-		"tanglethorn": {"name": "Tanglethorn", "kind": "magic", "school": "Earth", "power": 1, "hit": 70, "cooldown": 1, "root_tal": 1.5, "root_turns": 2, "description": "Earth damage. Power 1. (TAL x 1.5)% chance to root the enemy for 2 turns. Range is unset."},
+		"firework": {"name": "Firework", "kind": "magic", "school": "Fire", "range": 2, "min_range": 1, "power": 2, "hit": 65, "cooldown": 2, "follow_up": true, "follow_ratio": 0.4, "guaranteed_follow": true, "description": "Fire damage. Guaranteed follow-up damage of 40%."},
+		"cold_front": {"name": "Cold Front", "kind": "magic", "school": "Wind", "range": 2, "min_range": 1, "power": 4, "hit": 80, "cooldown": 2, "kill_agi": 2, "kill_agi_turns": 2, "description": "Wind damage. Single target. If the enemy is killed, +2 AGI for 2 turns."},
+		"tanglethorn": {"name": "Tanglethorn", "kind": "magic", "school": "Earth", "range": 2, "min_range": 1, "power": 1, "hit": 70, "cooldown": 1, "root_tal": 1.5, "root_turns": 2, "description": "Earth damage. Power 1. (TAL x 1.5)% chance to root the enemy for 2 turns."},
 		"stonecrack": {"name": "Stonecrack", "kind": "terrain", "school": "Earth", "range": 1, "hit": 100, "cooldown": 5, "crack_turns": 3, "description": "Creates a 1x1 crack on an adjacent hex. The crack lasts 3 turns. Units cannot walk through it. Ranged attacks can pass through it. Allies adjacent to the crack have +5 avoid. Enemies adjacent to the crack have -5 avoid."},
 		"wisp": {"name": "Wisp", "kind": "shield", "school": "Light", "hit": 80, "cooldown": 0, "no_cooldown": true, "shield_int": 0.3, "reactive": true, "always_trigger": true, "description": "Always triggers. When an enemy starts combat, shields self for 30% INT before damage. Shields do not stack. A new shield refreshes to the highest shield cast or left."},
-		"tarnish": {"name": "Tarnish", "kind": "magic", "school": "Dark", "power": 5, "hit": 60, "cooldown": 2, "crit_bonus": 18, "description": "Dark damage. Power 5. Crit +18. Range is unset."},
-		"wither": {"name": "Wither", "kind": "curse", "school": "Dark", "hit": 75, "cooldown": 4, "wither_str": 4, "wither_int": 4, "wither_agi": 2, "wither_turns": 2, "wither_hp": 0.2, "description": "Curse. Enemy STR -4, INT -4, AGI -2, and loses 20% HP at the end of each of 2 turns. Power and range are unset."},
+		"tarnish": {"name": "Tarnish", "kind": "magic", "school": "Dark", "range": 2, "min_range": 1, "power": 5, "hit": 60, "cooldown": 2, "crit_bonus": 18, "description": "Dark damage. Power 5. Crit +18."},
+		"wither": {"name": "Wither", "kind": "curse", "school": "Dark", "range": 2, "min_range": 1, "hit": 75, "cooldown": 4, "wither_str": 4, "wither_int": 4, "wither_agi": 2, "wither_turns": 2, "wither_hp": 0.2, "description": "Curse spell. Enemy STR -4, INT -4, AGI -2, and loses 20% HP at the end of each of 2 turns."},
 		"aimed_shot": {"name": "Aimed shot", "kind": "physical", "school": "", "range": 0, "power": 0, "hit": 0, "power_bonus": 3, "hit_bonus": 10, "cooldown": 2, "follow_up": true, "use_weapon_range": true, "arrow": true, "description": "Follow-up possible. Uses weapon range."},
 		"longshot": {"name": "Longshot", "kind": "physical", "school": "", "range": 0, "power": 0, "hit": 0, "cooldown": 2, "use_weapon_range": true, "arrow": true, "description": "Bonus damage +2 at range 2 and +3 at range 3."},
 		"piercing_shot": {"name": "Piercing shot", "kind": "physical", "school": "", "range": 0, "power": 0, "hit": 0, "cooldown": 1, "use_weapon_range": true, "arrow": true, "no_follow": true, "pierce": true, "description": "Deal 80% damage to the unit 1 hex behind the target. Cannot follow up."},
@@ -1116,6 +1116,14 @@ func spell_stat_lines(spell_id: String, data: Dictionary = {}) -> PackedStringAr
 		lines.append("Range %d" % int(spell.get("range", 1)))
 		lines.append("Adjacent hex")
 		lines.append("Lasts %d turns" % int(spell.get("crack_turns", 3)))
+	elif kind == "curse":
+		lines.append("Hit %d" % int(spell.get("hit", 0)))
+		var curse_min := int(spell.get("min_range", 1))
+		var curse_max := int(spell.get("range", 1))
+		if curse_min != curse_max:
+			lines.append("Range %d-%d" % [curse_min, curse_max])
+		else:
+			lines.append("Range %d" % curse_max)
 	else:
 		if spell.has("power"):
 			lines.append("Power %d" % int(spell.get("power", 0)))
@@ -1125,7 +1133,12 @@ func spell_stat_lines(spell_id: String, data: Dictionary = {}) -> PackedStringAr
 		if str(spell.get("area", "")) == "front_1x3":
 			lines.append("Area 1 horizontal by 3 vertical hexes in front")
 		elif spell.has("range"):
-			lines.append("Range %d" % int(spell.get("range", 1)))
+			var min_range := int(spell.get("min_range", 1))
+			var max_range := int(spell.get("range", 1))
+			if min_range != max_range:
+				lines.append("Range %d-%d" % [min_range, max_range])
+			else:
+				lines.append("Range %d" % max_range)
 		else:
 			lines.append("Range unset")
 	if str(spell.get("school", "")) != "":
