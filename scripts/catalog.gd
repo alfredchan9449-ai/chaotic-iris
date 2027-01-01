@@ -1226,7 +1226,7 @@ func _passive_skills(data: Dictionary) -> Array:
 			out.append(_passive("dexterity", "Dexterity", "Crit +10. Avoid +10. Extra +5 for each promotion."))
 			out.append(_passive("backstab", "Backstab", "Hitting from behind deals +2 damage."))
 		"jockey":
-			out.append(_passive("jockey_guard", "Next damage -2", "If an attack hits, the next damage received is reduced by 2."))
+			out.append(_passive("jockey_guard", "Guard", "If an attack hits, the next damage received is reduced by 2."))
 	match name:
 		"Karl":
 			out.append(_passive("karl_follow_up", "Follow-up", "If AGI is higher than the enemy, follow-up is guaranteed."))
