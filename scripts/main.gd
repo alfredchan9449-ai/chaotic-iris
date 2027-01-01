@@ -7416,9 +7416,9 @@ func _school_detail_spell_block(spell_id: String, data: Dictionary) -> Control:
 		box.add_child(_prompt_line(description, true))
 	if Catalog.spell_unlocks_at_level_6(spell_id):
 		var tag := Label.new()
-		tag.text = "unlockable after promotion"
+		tag.text = "can be learned at level 6"
 		tag.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		tag.custom_minimum_size = Vector2(132, 0)
+		tag.custom_minimum_size = Vector2(148, 0)
 		tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		tag.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		tag.add_theme_font_size_override("font_size", 14)
@@ -8338,13 +8338,22 @@ func _spell_window(spell_id: String) -> PanelContainer:
 	return frame
 
 
+func _spell_learn_message(data: Dictionary, learned: Array) -> String:
+	var lines: PackedStringArray = []
+	var school := str(data.get("school", "")).strip_edges()
+	if school != "":
+		lines.append("%s has followed the school of %s element." % [str(data.get("name", "")), school.to_lower()])
+	for sid in learned:
+		var spell_id := str(sid)
+		if Catalog.spells.has(spell_id):
+			lines.append("Spell acquired: %s" % str(Catalog.spells[spell_id]["name"]))
+	return "\n".join(lines)
+
+
 func _show_new_spell_popup(data: Dictionary, learned: Array) -> void:
 	if spell_popup == null or learned.is_empty():
 		return
-	if learned.size() > 1:
-		spell_popup_label.text = "%s learned new spells." % str(data.get("name", "Resa"))
-	else:
-		spell_popup_label.text = "%s learned a new spell." % str(data.get("name", "Resa"))
+	spell_popup_label.text = _spell_learn_message(data, learned)
 	if spell_popup_row:
 		_clear_container(spell_popup_row)
 		for sid in learned:

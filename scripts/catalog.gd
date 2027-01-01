@@ -1440,8 +1440,9 @@ func school_lv2_spell_ids(school: String) -> Array:
 
 
 func spell_unlocks_at_level_6(spell_id: String) -> bool:
-	if spell_id == "stonecrack":
-		return true
+	for school in ["Water", "Fire", "Wind", "Earth", "Light", "Dark"]:
+		if spell_id in school_lv2_spell_ids(school):
+			return true
 	return is_archer_skill(spell_id) and spell_id != "aimed_shot"
 
 
