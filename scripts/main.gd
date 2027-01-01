@@ -226,6 +226,7 @@ var last_sfx_volume_db := 0.0
 var sfx_plays: Array = []
 const CRIT_SFX_GAIN := 1.2
 const ARROW_SFX_GAIN := 1.5
+const OPTION_SFX_GAIN := 0.4
 const SFX := {
 	"sword": "res://audio/sword-hit.mp3",
 	"axe": "res://audio/axe-hit.wav",
@@ -599,16 +600,16 @@ func _fade_in_music(player: AudioStreamPlayer, track: String) -> void:
 		lore_music_fade = tween
 
 
-func _play_sfx(path: String, louder: bool = false) -> void:
-	_start_sfx(path, louder)
+func _play_sfx(path: String, louder: bool = false, gain: float = 1.0) -> void:
+	_start_sfx(path, louder, gain)
 
 
 func _is_arrow_sfx(path: String) -> bool:
 	return path == str(SFX["arrow_ogg"]) or path == str(SFX["arrow_wav"])
 
 
-func _sfx_linear_gain(path: String, louder: bool) -> float:
-	var gain := 1.0
+func _sfx_linear_gain(path: String, louder: bool, extra: float = 1.0) -> float:
+	var gain := extra
 	if _is_arrow_sfx(path):
 		gain *= ARROW_SFX_GAIN
 	if louder:
@@ -616,7 +617,7 @@ func _sfx_linear_gain(path: String, louder: bool) -> float:
 	return gain
 
 
-func _start_sfx(path: String, louder: bool = false) -> AudioStreamPlayer:
+func _start_sfx(path: String, louder: bool = false, gain: float = 1.0) -> AudioStreamPlayer:
 	if path == "" or not ResourceLoader.exists(path):
 		return null
 	var stream = load(path)
@@ -625,8 +626,8 @@ func _start_sfx(path: String, louder: bool = false) -> AudioStreamPlayer:
 	var player := AudioStreamPlayer.new()
 	player.stream = stream
 	player.bus = "SFX"
-	var gain := _sfx_linear_gain(path, louder)
-	player.volume_db = 0.0 if is_equal_approx(gain, 1.0) else linear_to_db(gain)
+	var linear := _sfx_linear_gain(path, louder, gain)
+	player.volume_db = 0.0 if is_equal_approx(linear, 1.0) else linear_to_db(linear)
 	add_child(player)
 	last_sfx = path
 	last_sfx_volume_db = player.volume_db
@@ -726,13 +727,13 @@ func _play_option_hover(node: Node = null) -> void:
 		return
 	if node is CanvasItem and not (node as CanvasItem).is_visible_in_tree():
 		return
-	_play_sfx(str(SFX["hover"]))
+	_play_sfx(str(SFX["hover"]), false, OPTION_SFX_GAIN)
 
 
 func _play_option_click(node: Node = null) -> void:
 	if node is BaseButton and (node as BaseButton).disabled:
 		return
-	_play_sfx(str(SFX["click"]))
+	_play_sfx(str(SFX["click"]), false, OPTION_SFX_GAIN)
 
 
 func _arrow_sound_path() -> String:
