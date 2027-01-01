@@ -163,7 +163,7 @@ func other_attack_bonus(attacker: Dictionary, defender: Dictionary, opts: Dictio
 		if attacker.get("promoted", "") == "assassin":
 			bonus += 2
 	if attacker["name"] == "Ignar" and int(attacker["str"]) > int(defender["str"]):
-		bonus += 3 + int(attacker.get("promotions", 0))
+		bonus += 2 + int(attacker.get("promotions", 0))
 	if attacker["name"] == "Loreina":
 		var key: String = defender["id"]
 		if int(attacker.get("expose_hits", {}).get(key, 0)) > 0:
@@ -324,9 +324,15 @@ func heal_amount(healer: Dictionary) -> int:
 	return amount
 
 
+func fair_fight_blocks(unit: Dictionary) -> bool:
+	return str(unit.get("id", "")) == "pisto" or str(unit.get("name", "")) == "Pisto"
+
+
 func follow_up_possible(attacker: Dictionary, defender: Dictionary, opts: Dictionary = {}) -> bool:
 	var weapon: Dictionary = Catalog.weapon_of(attacker)
 	var spell: Dictionary = opts.get("spell", {})
+	if fair_fight_blocks(attacker) or fair_fight_blocks(defender):
+		return false
 	if str(attacker.get("promoted", "")) == "longbowman":
 		return false
 	if not spell.is_empty() and bool(spell.get("no_follow", false)):
