@@ -840,6 +840,15 @@ func exp_for_support(chapter: int) -> int:
 	return exp_for_hit(1, 1, chapter)
 
 
+func exp_for_heal(healer: Dictionary, chapter: int) -> int:
+	# Healing base EXP is 80% of a same-level attack hit.
+	var amount := int(round(float(exp_for_hit(1, 1, chapter)) * 0.8))
+	# Resa's inborn Mercy: Heal EXP +20%.
+	if str(healer.get("name", "")) == "Resa":
+		amount = int(round(float(amount) * 1.2))
+	return maxi(1, amount)
+
+
 func scaled_exp(unit: Dictionary, amount: int) -> int:
 	if unit["name"] == "Hectarra":
 		amount = int(round(amount * 1.3))
