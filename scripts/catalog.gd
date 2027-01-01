@@ -183,7 +183,7 @@ func character_template(id: String) -> Dictionary:
 			"stats": [15, 6, 9, 9, 2, 2, 4, 5],
 			"growth": [65, 45, 90, 90, 10, 20, 50, 65],
 			"move": 5, "weapon": "adventurer_dagger",
-			"gear": ["squire_vest", "squire_pants", "squire_gloves"],
+			"gear": ["squire_vest", "squire_pants", ""],
 			"known_spells": [], "school": "",
 		},
 		"rossven": {
@@ -191,7 +191,7 @@ func character_template(id: String) -> Dictionary:
 			"stats": [19, 7, 6, 4, 2, 6, 4, 3],
 			"growth": [80, 75, 45, 40, 30, 70, 55, 40],
 			"move": 5, "weapon": "adventurer_lance",
-			"gear": ["squire_mail", "squire_pauldron", "squire_helmet"],
+			"gear": ["squire_mail", "", "squire_helmet"],
 			"known_spells": [], "school": "",
 		},
 		"ignar": {
@@ -199,7 +199,7 @@ func character_template(id: String) -> Dictionary:
 			"stats": [14, 7, 10, 7, 2, 4, 3, 4],
 			"growth": [80, 65, 75, 70, 45, 45, 35, 60],
 			"move": 4, "weapon": "squire_bow",
-			"gear": ["squire_vest", "squire_pants", "squire_gloves"],
+			"gear": ["squire_vest", "squire_pants", ""],
 			"known_spells": ["aimed_shot"], "school": "",
 		},
 		"norton": {
@@ -207,7 +207,7 @@ func character_template(id: String) -> Dictionary:
 			"stats": [16, 3, 6, 6, 7, 3, 6, 10],
 			"growth": [65, 20, 60, 60, 60, 55, 60, 85],
 			"move": 4, "weapon": "squire_spellbook",
-			"gear": ["squire_robe", "squire_sash", "squire_brooch"],
+			"gear": ["squire_robe", "", ""],
 			"known_spells": ["heal", "magic_spear", "flicker"], "school": "Fire",
 		},
 		"calipa": {
@@ -1354,7 +1354,7 @@ func _passive_skills(data: Dictionary) -> Array:
 		"Hectarra":
 			out.append(_passive("fast_learner", "Fast learner", "Combat EXP +30%."))
 		"Feil":
-			out.append(_passive("snipers_wrist", "Sniper's Wrist", "TAL +2. Extra +2 for each promotion."))
+			out.append(_passive("snipers_wrist", "Sniper's Wrist", "TAL +2. Extra +2 after each promotion."))
 		"Bryon":
 			out.append(_passive("bravery", "Bravery", "HP +3. Extra +3 for each promotion."))
 		"Taplen":
@@ -1362,7 +1362,7 @@ func _passive_skills(data: Dictionary) -> Array:
 		"Norton":
 			out.append(_passive("ignition", "Ignition", "Fire spells deal +1 damage and bleed."))
 		"Ignar":
-			out.append(_passive("veteran", "Veteran", "If STR is higher than the enemy, damage +3. Extra +1 for each promotion."))
+			out.append(_passive("veteran", "Veteran", "If STR is higher than the enemy, damage +2. Extra +1 for each promotion."))
 		"Calipa":
 			out.append(_passive("lightning_reflexes", "Lightning reflexes", "If HP is lower than 90%, avoid +15."))
 		"Pisto":
