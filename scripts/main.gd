@@ -139,6 +139,13 @@ They went toward the mansion anyway. The Shadows of Stanish had never been good 
 He spoke of killing the peasants who hid them. Then he named Taplen, a dark sorcerer who had seen the order and would not keep quiet. His people tried to pin her down and kill her before she could reach the crew.
 
 She broke that hold. She came out of a silhouette, still hunted, and stood with the Shadows of Stanish.""",
+	"bryon_join": """The Sprantence street opened ahead of the Shadows of Stanish. The failed theft had not ended at the counting-house door. It had only changed rooms, and Felio's hunt was already waiting with weapons.
+
+Bryon was already there. He was not dressed like a hero. He carried a mace, and the mace carried a light that did not belong to any lantern.
+
+"You steal from the rich," he said. "And the poor still eat after you pass. I have watched that longer than I have watched this mess. I am coming."
+
+No one argued. The night had already chosen stranger allies.""",
 	"ending": "After chapter 6 the group obtained the Chaotic Iris. Vladimir took it and vanished. Yaleo asked what they had done. This is the end of episode 1.",
 }
 
@@ -5061,6 +5068,22 @@ func _taplen_join_sequence() -> void:
 	_refresh_battle_buttons()
 
 
+func _bryon_join_sequence() -> void:
+	_hide_choice_layer()
+	_hide_lore_panel()
+	_stop_lore_music()
+	board.visible = false
+	side_box.visible = false
+	button_box.visible = false
+	title_label.visible = false
+	body_label.visible = false
+	if ui_root:
+		ui_root.visible = false
+	_hide_option_menu()
+	await _show_battle_lore(str(STORY["bryon_join"]))
+	await _show_join_banner("Bryon has joined the party")
+
+
 func _join_taplen() -> void:
 	if not roster.has("taplen"):
 		roster["taplen"] = Catalog.character_template("taplen")
@@ -8217,6 +8240,8 @@ func _leave_rest() -> void:
 		_show_story("ending", _show_title)
 		return
 	await _show_chapter_intro()
+	if chapter == 2:
+		await _bryon_join_sequence()
 	_begin_chapter()
 
 
