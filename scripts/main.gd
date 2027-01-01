@@ -28,7 +28,7 @@ South, through the narrow cut between vault and hall. South, into the receiving 
 The Chaotic Iris stayed in the safe.
 
 The fight for the door had only just started.""",
-	"ch1_choice": "Would you",
+	"ch1_choice": "Upon the guards on the corner, would you.",
 	"announce_feil": "Feil joins. She stays in the dark and watches the high windows.",
 	"announce_hectarra": "Hectarra joins. The hall now has someone who can hold it and fight.",
 	"after1": "The counting-house door gave way. The Chaotic Iris stayed in the safe. The Sprantence street opened ahead.",
@@ -106,12 +106,15 @@ var chapter_music_fade: Tween
 var rest_music_fade: Tween
 var lore_music_fade: Tween
 var lore_layer: Control
-var lore_clip: Control
+var lore_scroll: ScrollContainer
 var lore_label: Label
 var lore_continue: Button
 var lore_scroll_tween: Tween
 var lore_next: Callable
 var lore_scroll_id := 0
+var lore_scroll_dragging := false
+var lore_scroll_reached_end := false
+var lore_scroll_ready := false
 var last_sfx := ""
 var last_sfx_volume_db := 0.0
 var sfx_plays: Array = []
@@ -315,9 +318,7 @@ func _load_chapter_music_stream() -> void:
 		chapter_music.stream = null
 		return
 	var stream = load(path)
-	if stream is AudioStreamWAV:
-		stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
-		stream.loop_begin = 0
+	_prepare_music_stream(stream)
 	chapter_music.stream = stream
 
 
@@ -333,8 +334,7 @@ func _play_chapter_music() -> void:
 		_load_chapter_music_stream()
 	if chapter_music.stream == null:
 		return
-	if chapter_music.stream is AudioStreamWAV:
-		chapter_music.stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	_prepare_music_stream(chapter_music.stream)
 	if not chapter_music.playing:
 		_fade_in_music(chapter_music, "chapter")
 
@@ -354,17 +354,14 @@ func _setup_rest_music() -> void:
 	add_child(rest_music)
 	if ResourceLoader.exists(REST_MUSIC):
 		var stream = load(REST_MUSIC)
-		if stream is AudioStreamWAV:
-			stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
-			stream.loop_begin = 0
+		_prepare_music_stream(stream)
 		rest_music.stream = stream
 
 
 func _play_rest_music() -> void:
 	if rest_music == null or rest_music.stream == null:
 		return
-	if rest_music.stream is AudioStreamWAV:
-		rest_music.stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	_prepare_music_stream(rest_music.stream)
 	if not rest_music.playing:
 		_fade_in_music(rest_music, "rest")
 
@@ -382,21 +379,43 @@ func _setup_lore_music() -> void:
 	lore_music.name = "LoreMusic"
 	lore_music.bus = "Music"
 	add_child(lore_music)
-	if ResourceLoader.exists(LORE_MUSIC):
-		var stream = load(LORE_MUSIC)
-		if stream is AudioStreamWAV:
-			stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
-			stream.loop_begin = 0
-		lore_music.stream = stream
+	_load_lore_music_stream()
+
+
+func _load_lore_music_stream() -> void:
+	if lore_music == null:
+		return
+	if not ResourceLoader.exists(LORE_MUSIC):
+		lore_music.stream = null
+		return
+	var stream = load(LORE_MUSIC)
+	_prepare_music_stream(stream)
+	lore_music.stream = stream
+	lore_music.bus = "Music"
+
+
+func _prepare_music_stream(stream) -> void:
+	if stream is AudioStreamWAV:
+		stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		stream.loop_begin = 0
+		# Imported lore music can arrive with loop_end 0. Forward looping then
+		# stalls at the start and playback stops before the fade is heard.
+		if stream.loop_end <= stream.loop_begin:
+			var frames := int(round(stream.get_length() * float(stream.mix_rate)))
+			if frames > 1:
+				stream.loop_end = frames - 1
 
 
 func _play_lore_music() -> void:
-	if lore_music == null or lore_music.stream == null:
+	if lore_music == null:
 		return
-	if lore_music.stream is AudioStreamWAV:
-		lore_music.stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
-		lore_music.stream.loop_begin = 0
-	# Every lore paper, including between-chapter scrolls, starts muted and fades in.
+	if lore_music.stream == null:
+		_load_lore_music_stream()
+	if lore_music.stream == null:
+		return
+	lore_music.bus = "Music"
+	_prepare_music_stream(lore_music.stream)
+	# Opening lore and every between-chapter paper start muted and fade in.
 	if lore_music.playing:
 		lore_music.stop()
 	_kill_music_fade("lore")
@@ -1007,13 +1026,15 @@ func _build_lore_panel() -> void:
 	paper_style.shadow_size = 12
 	paper.add_theme_stylebox_override("panel", paper_style)
 	lore_layer.add_child(paper)
-	lore_clip = Control.new()
-	lore_clip.clip_contents = true
-	lore_clip.custom_minimum_size = Vector2(700, 470)
-	lore_clip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	lore_clip.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	lore_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	paper.add_child(lore_clip)
+	lore_scroll = ScrollContainer.new()
+	lore_scroll.custom_minimum_size = Vector2(700, 470)
+	lore_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lore_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	lore_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	lore_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_ALWAYS
+	lore_scroll.mouse_filter = Control.MOUSE_FILTER_STOP
+	lore_scroll.gui_input.connect(_on_lore_scroll_gui_input)
+	paper.add_child(lore_scroll)
 	lore_label = Label.new()
 	lore_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	lore_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -1021,10 +1042,17 @@ func _build_lore_panel() -> void:
 	lore_label.add_theme_font_size_override("font_size", 18)
 	lore_label.add_theme_color_override("font_color", Color(0.22, 0.15, 0.09))
 	lore_label.add_theme_constant_override("line_spacing", 6)
-	lore_label.custom_minimum_size = Vector2(700, 0)
-	lore_label.size = Vector2(700, 200)
+	lore_label.custom_minimum_size = Vector2(680, 0)
+	lore_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lore_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_apply_ui_font(lore_label, "res://fonts/Cinzel-Regular.ttf")
-	lore_clip.add_child(lore_label)
+	lore_scroll.add_child(lore_label)
+	lore_scroll.resized.connect(_fit_lore_label_width)
+	var lore_bar := lore_scroll.get_v_scroll_bar()
+	if lore_bar:
+		lore_bar.custom_minimum_size = Vector2(16, 0)
+		lore_bar.gui_input.connect(_on_lore_bar_gui_input)
+		lore_bar.value_changed.connect(_on_lore_scroll_value_changed)
 	lore_continue = Button.new()
 	lore_continue.text = "Continue"
 	lore_continue.visible = false
@@ -1413,6 +1441,8 @@ func _show_play_ui() -> void:
 	title_box.visible = false
 	title_label.visible = true
 	body_label.visible = true
+	title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	body_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	button_box.visible = true
 	if ui_root:
 		ui_root.offset_right = -12
@@ -1666,52 +1696,125 @@ func _show_story(key: String, next: Callable) -> void:
 	_show_lore_scroll(str(STORY[key]))
 
 
-func _show_lore_scroll(text: String) -> void:
-	lore_scroll_id += 1
-	var scroll_id := lore_scroll_id
+func _fit_lore_label_width() -> void:
+	if lore_scroll == null or lore_label == null:
+		return
+	var width := lore_scroll.size.x
+	var bar := lore_scroll.get_v_scroll_bar()
+	if bar:
+		width -= maxf(bar.size.x, 12.0)
+	if width < 8.0:
+		width = 680.0
+	lore_label.custom_minimum_size = Vector2(width, 0)
+
+
+func _lore_max_scroll() -> float:
+	if lore_scroll == null:
+		return 0.0
+	var bar := lore_scroll.get_v_scroll_bar()
+	if bar == null:
+		return 0.0
+	return maxf(0.0, bar.max_value - bar.page)
+
+
+func _lore_at_end() -> bool:
+	return lore_scroll != null and lore_scroll.scroll_vertical >= int(_lore_max_scroll()) - 4
+
+
+func _stop_lore_autoscroll() -> void:
 	if lore_scroll_tween and lore_scroll_tween.is_valid():
 		lore_scroll_tween.kill()
 	lore_scroll_tween = null
+
+
+func _mark_lore_end_if_needed() -> void:
+	if not lore_scroll_ready or lore_scroll == null or lore_continue == null:
+		return
+	if _lore_max_scroll() <= 4.0 or _lore_at_end():
+		lore_scroll_reached_end = true
+		lore_continue.visible = true
+
+
+func _on_lore_scroll_value_changed(_value: float) -> void:
+	if lore_layer and lore_layer.visible:
+		_mark_lore_end_if_needed()
+
+
+func _on_lore_bar_gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed:
+			lore_scroll_dragging = true
+			_stop_lore_autoscroll()
+		else:
+			lore_scroll_dragging = false
+			_resume_lore_autoscroll()
+
+
+func _on_lore_scroll_gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		_stop_lore_autoscroll()
+		call_deferred("_resume_lore_autoscroll")
+	elif event is InputEventPanGesture:
+		_stop_lore_autoscroll()
+		call_deferred("_resume_lore_autoscroll")
+
+
+func _resume_lore_autoscroll() -> void:
+	if lore_scroll_dragging or lore_layer == null or not lore_layer.visible:
+		return
+	_mark_lore_end_if_needed()
+	if lore_scroll_reached_end and _lore_at_end():
+		return
+	_start_lore_autoscroll(lore_scroll_id)
+
+
+func _start_lore_autoscroll(scroll_id: int) -> void:
+	if scroll_id != lore_scroll_id or lore_layer == null or not lore_layer.visible:
+		return
+	if lore_scroll_dragging:
+		return
+	_stop_lore_autoscroll()
+	var max_scroll := _lore_max_scroll()
+	var current := float(lore_scroll.scroll_vertical)
+	var remaining := max_scroll - current
+	if remaining <= 4.0 or _headless():
+		lore_scroll.scroll_vertical = int(max_scroll)
+		_mark_lore_end_if_needed()
+		return
+	var duration := remaining / LORE_SCROLL_PX_PER_SEC
+	lore_scroll_tween = create_tween()
+	lore_scroll_tween.tween_property(lore_scroll, "scroll_vertical", int(max_scroll), duration).set_trans(Tween.TRANS_LINEAR)
+	lore_scroll_tween.finished.connect(func() -> void:
+		if scroll_id != lore_scroll_id or lore_layer == null or not lore_layer.visible:
+			return
+		lore_scroll.scroll_vertical = int(_lore_max_scroll())
+		_mark_lore_end_if_needed()
+	)
+
+
+func _show_lore_scroll(text: String) -> void:
+	lore_scroll_id += 1
+	var scroll_id := lore_scroll_id
+	_stop_lore_autoscroll()
+	lore_scroll_dragging = false
+	lore_scroll_reached_end = false
+	lore_scroll_ready = false
 	_play_lore_music()
 	lore_layer.visible = true
 	lore_continue.visible = false
 	lore_label.text = text
-	lore_label.position = Vector2.ZERO
+	lore_scroll.scroll_vertical = 0
 	await get_tree().process_frame
 	await get_tree().process_frame
 	if scroll_id != lore_scroll_id or not lore_layer.visible:
 		return
-	var clip_w := lore_clip.size.x
-	var clip_h := lore_clip.size.y
-	if clip_w < 8.0:
-		clip_w = 700.0
-	if clip_h < 8.0:
-		clip_h = 470.0
-	lore_label.custom_minimum_size = Vector2(clip_w, 0)
-	lore_label.size = Vector2(clip_w, 10)
+	_fit_lore_label_width()
 	await get_tree().process_frame
 	if scroll_id != lore_scroll_id or not lore_layer.visible:
 		return
-	# Wrapped height comes from the minimum size after the width is set.
-	# size.y can stay huge if the first layout happened at a 1px width.
-	var text_h := lore_label.get_minimum_size().y
-	if text_h > clip_h * 8.0:
-		await get_tree().process_frame
-		text_h = lore_label.get_minimum_size().y
-	lore_label.size = Vector2(clip_w, text_h)
-	var overflow := text_h - clip_h
-	if overflow <= 4.0 or _headless():
-		lore_label.position = Vector2(0, minf(0.0, clip_h - text_h))
-		lore_continue.visible = true
-		return
-	var duration := overflow / LORE_SCROLL_PX_PER_SEC
-	lore_scroll_tween = create_tween()
-	lore_scroll_tween.tween_property(lore_label, "position:y", -overflow, duration).set_trans(Tween.TRANS_LINEAR)
-	await lore_scroll_tween.finished
-	if scroll_id != lore_scroll_id or not lore_layer.visible:
-		return
-	lore_label.position = Vector2(0, -overflow)
-	lore_continue.visible = true
+	lore_scroll.scroll_vertical = 0
+	lore_scroll_ready = true
+	_start_lore_autoscroll(scroll_id)
 
 
 func _finish_lore() -> void:
@@ -1725,9 +1828,12 @@ func _finish_lore() -> void:
 
 func _hide_lore_panel() -> void:
 	lore_scroll_id += 1
-	if lore_scroll_tween and lore_scroll_tween.is_valid():
-		lore_scroll_tween.kill()
-	lore_scroll_tween = null
+	_stop_lore_autoscroll()
+	lore_scroll_dragging = false
+	lore_scroll_reached_end = false
+	lore_scroll_ready = false
+	if lore_scroll:
+		lore_scroll.scroll_vertical = 0
 	if lore_layer:
 		lore_layer.visible = false
 	if lore_continue:
@@ -1740,8 +1846,10 @@ func _ask_companion() -> void:
 	_hide_lore_panel()
 	mode = "choice"
 	_show_play_ui()
-	title_label.text = "Would you"
-	body_label.text = STORY["ch1_choice"]
+	title_label.text = STORY["ch1_choice"]
+	title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	body_label.text = ""
+	body_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_clear_buttons()
 	_btn("Stay in the dark", func(): _pick_companion("feil"))
 	_btn("Rush in and fight", func(): _pick_companion("hectarra"))
