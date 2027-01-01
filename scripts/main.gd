@@ -7416,9 +7416,9 @@ func _school_detail_spell_block(spell_id: String, data: Dictionary) -> Control:
 		box.add_child(_prompt_line(description, true))
 	if Catalog.spell_unlocks_at_level_6(spell_id):
 		var tag := Label.new()
-		tag.text = "unlockable after promotion"
+		tag.text = "can be learned at level 6"
 		tag.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		tag.custom_minimum_size = Vector2(132, 0)
+		tag.custom_minimum_size = Vector2(148, 0)
 		tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		tag.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		tag.add_theme_font_size_override("font_size", 14)
