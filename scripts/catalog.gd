@@ -1226,7 +1226,7 @@ func _passive_skills(data: Dictionary) -> Array:
 			out.append(_passive("dexterity", "Dexterity", "Crit +10. Avoid +10. Extra +5 for each promotion."))
 			out.append(_passive("backstab", "Backstab", "Hitting from behind deals +2 damage."))
 		"jockey":
-			out.append(_passive("jockey_guard", "Next damage -2", "If an attack hits, the next damage received is reduced by 2."))
+			out.append(_passive("jockey_guard", "Guard", "If an attack hits, the next damage received is reduced by 2."))
 	match name:
 		"Karl":
 			out.append(_passive("karl_follow_up", "Follow-up", "If AGI is higher than the enemy, follow-up is guaranteed."))
@@ -1360,6 +1360,12 @@ func school_lv2_spell_ids(school: String) -> Array:
 			return ["tarnish", "wither"]
 		_:
 			return []
+
+
+func spell_unlocks_at_level_6(spell_id: String) -> bool:
+	if spell_id == "stonecrack":
+		return true
+	return is_archer_skill(spell_id) and spell_id != "aimed_shot"
 
 
 func spell_has_range(spell: Dictionary) -> bool:
