@@ -5064,6 +5064,7 @@ func _taplen_join_sequence() -> void:
 func _join_taplen() -> void:
 	if not roster.has("taplen"):
 		roster["taplen"] = Catalog.character_template("taplen")
+	_reset_essence_level_progress("taplen")
 	var u := Catalog.make_unit_from_character(roster["taplen"])
 	u["cid"] = "taplen"
 	u["fight_exp"] = 0
@@ -7916,7 +7917,7 @@ func _note_essence_heal(healer: Dictionary, target: Dictionary) -> void:
 	if data.is_empty():
 		return
 	var progress := _essence_progress(data)
-	if typeof(progress.get("mercy_heals", {})) != TYPE_DICTIONARY:
+	if not progress.has("mercy_heals") or typeof(progress["mercy_heals"]) != TYPE_DICTIONARY:
 		progress["mercy_heals"] = {}
 	var key := str(target.get("cid", target.get("id", "")))
 	progress["mercy_heals"][key] = int(progress["mercy_heals"].get(key, 0)) + 1
