@@ -2865,7 +2865,7 @@ func _show_enemy_threat(enemy: Dictionary) -> void:
 func _enemy_threat_hexes(enemy: Dictionary) -> Dictionary:
 	var threat := {}
 	var origins: Array = [enemy["pos"]]
-	if not enemy.get("boss", false):
+	if not _boss_holds_position(enemy):
 		var reach := _reachable(enemy)
 		for pos in reach:
 			origins.append(pos)
@@ -4858,8 +4858,17 @@ func _enemy_attack(enemy: Dictionary, target: Dictionary) -> bool:
 	return true
 
 
+func _boss_holds_position(enemy: Dictionary) -> bool:
+	# Chapter 2, 3, and 4 bosses keep waiting in place. Other bosses move like other units.
+	return bool(enemy.get("boss", false)) and chapter in [2, 3, 4]
+
+
+func _enemy_is_archer(enemy: Dictionary) -> bool:
+	return str(enemy.get("class", "")) == "archer" or str(enemy.get("type", "")) == "archer"
+
+
 func _enemy_act(enemy: Dictionary) -> bool:
-	if enemy.get("boss", false):
+	if _boss_holds_position(enemy):
 		var waiting_target := _nearest_player_in_range(enemy)
 		if waiting_target.is_empty():
 			var wait_bleed := Combat.apply_end_action_bleed(enemy)
@@ -4867,6 +4876,8 @@ func _enemy_act(enemy: Dictionary) -> bool:
 				_log(wait_bleed)
 			return false
 		return await _enemy_attack(enemy, waiting_target)
+	if _enemy_is_archer(enemy):
+		return await _archer_act(enemy)
 	var target := _nearest_player(enemy)
 	if target.is_empty():
 		return false
@@ -4879,10 +4890,121 @@ func _enemy_act(enemy: Dictionary) -> bool:
 			return false
 	if _enemy_in_weapon_range(enemy, target):
 		if moved:
-			combat_busy = true
-			_refresh_battle_buttons()
-			if not _headless():
-				await get_tree().create_timer(0.5).timeout
+			await _wait_after_enemy_move()
+		return await _enemy_attack(enemy, target)
+	var bleed := Combat.apply_end_action_bleed(enemy)
+	if bleed != "":
+		_log(bleed)
+	return false
+
+
+func _wait_after_enemy_move() -> void:
+	combat_busy = true
+	_refresh_battle_buttons()
+	if not _headless():
+		await get_tree().create_timer(0.5).timeout
+
+
+func _archer_range2_target(enemy: Dictionary, origin: Vector2i) -> Dictionary:
+	var best := {}
+	var best_hp := 999999
+	for u in battle["units"]:
+		if u["side"] != "player" or not u.get("alive", true):
+			continue
+		if Combat.manhattan(origin, u["pos"]) != 2:
+			continue
+		var weapon: Dictionary = Catalog.weapon_of(enemy)
+		if 2 < int(weapon.get("min_range", 1)) or 2 > int(weapon.get("max_range", 1)):
+			continue
+		if not _has_los(origin, u["pos"]):
+			continue
+		var hp := int(u.get("hp", 0))
+		if hp < best_hp:
+			best_hp = hp
+			best = u
+	return best
+
+
+func _reachable_steps(enemy: Dictionary) -> Dictionary:
+	var steps := {enemy["pos"]: 0}
+	if int(enemy.get("rooted_turns", 0)) > 0:
+		return steps
+	var start: Vector2i = enemy["pos"]
+	var frontier: Array = [[start, 0]]
+	var seen := {start: 0}
+	var move_limit := int(enemy.get("move", 0))
+	while not frontier.is_empty():
+		var item: Array = frontier.pop_front()
+		var pos: Vector2i = item[0]
+		var dist: int = item[1]
+		if dist >= move_limit:
+			continue
+		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var nxt: Vector2i = pos + d
+			if not _in_bounds(nxt) or _blocked_move(nxt):
+				continue
+			var occ := _unit_at(nxt)
+			if not occ.is_empty() and occ["side"] != enemy["side"]:
+				continue
+			if seen.has(nxt) and int(seen[nxt]) <= dist + 1:
+				continue
+			seen[nxt] = dist + 1
+			frontier.append([nxt, dist + 1])
+			if occ.is_empty():
+				steps[nxt] = dist + 1
+	return steps
+
+
+func _archer_range2_move(enemy: Dictionary) -> Dictionary:
+	var steps := _reachable_steps(enemy)
+	var best := {}
+	var best_steps := 999
+	var best_hp := 999999
+	for pos in steps:
+		var target := _archer_range2_target(enemy, pos)
+		if target.is_empty():
+			continue
+		var step_count := int(steps[pos])
+		var hp := int(target.get("hp", 0))
+		if step_count < best_steps or (step_count == best_steps and hp < best_hp):
+			best_steps = step_count
+			best_hp = hp
+			best = {"pos": pos, "target": target, "steps": step_count}
+	return best
+
+
+func _archer_act(enemy: Dictionary) -> bool:
+	# Prefer a range-2 shot so a melee unit cannot retaliate.
+	var stay_target := _archer_range2_target(enemy, enemy["pos"])
+	if not stay_target.is_empty():
+		return await _enemy_attack(enemy, stay_target)
+	var choice := _archer_range2_move(enemy)
+	if not choice.is_empty():
+		var dest: Vector2i = choice["pos"]
+		var here: Vector2i = enemy["pos"]
+		var moved := dest != here
+		if moved:
+			await _enemy_step_toward(enemy, dest)
+		var shot := _archer_range2_target(enemy, enemy["pos"])
+		if shot.is_empty():
+			shot = choice["target"]
+		if not shot.is_empty() and Combat.manhattan(enemy["pos"], shot["pos"]) == 2 and _has_los(enemy["pos"], shot["pos"]):
+			if moved:
+				await _wait_after_enemy_move()
+			return await _enemy_attack(enemy, shot)
+	var target := _nearest_player(enemy)
+	if target.is_empty():
+		return false
+	var moved_fallback := false
+	if not _enemy_in_weapon_range(enemy, target):
+		await _enemy_step_toward(enemy, target["pos"])
+		moved_fallback = true
+		target = _nearest_player(enemy)
+		if target.is_empty():
+			return false
+	if _enemy_in_weapon_range(enemy, target):
+		if moved_fallback:
+			await _wait_after_enemy_move()
 		return await _enemy_attack(enemy, target)
 	var bleed := Combat.apply_end_action_bleed(enemy)
 	if bleed != "":
