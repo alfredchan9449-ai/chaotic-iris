@@ -1132,6 +1132,7 @@ func _build_ui() -> void:
 	combat_view = load("res://scripts/combat_view.gd").new()
 	combat_view.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	combat_view.continue_requested.connect(_continue_combat)
+	combat_view.hp_shown.connect(_on_combat_hp_shown)
 	add_child(combat_view)
 	turn_banner = Label.new()
 	turn_banner.visible = false
@@ -3848,7 +3849,38 @@ func _counter_spell(unit: Dictionary) -> Dictionary:
 func _hide_combat_view() -> void:
 	if combat_view:
 		combat_view.hide_view()
+	_release_map_hp()
 	_set_combat_continue_ready(false)
+
+
+func _hold_map_hp() -> void:
+	if board == null or battle.is_empty():
+		return
+	var held := {}
+	for unit in battle["units"]:
+		var uid := str(unit.get("id", ""))
+		if uid == "":
+			continue
+		held[uid] = int(unit.get("hp", 0))
+	board.shown_hp = held
+	board.queue_redraw()
+
+
+func _release_map_hp() -> void:
+	if board == null:
+		return
+	board.shown_hp = {}
+	board.queue_redraw()
+
+
+func _on_combat_hp_shown(player_hp: int, enemy_hp: int) -> void:
+	if board == null or combat_view == null:
+		return
+	if combat_view.player_unit_id != "":
+		board.shown_hp[combat_view.player_unit_id] = player_hp
+	if combat_view.enemy_unit_id != "":
+		board.shown_hp[combat_view.enemy_unit_id] = enemy_hp
+	board.queue_redraw()
 
 
 func _combat_pair(attacker: Dictionary, defender: Dictionary) -> Array:
@@ -3982,6 +4014,7 @@ func _player_attack(actor: Dictionary, target: Dictionary, spell: Dictionary = {
 	if not spell.is_empty() and str(spell.get("name", "")) == "Fairy Shot":
 		_apply_fairy_shot_buff(actor)
 	var opts := _attack_opts(actor, target, false, spell)
+	_hold_map_hp()
 	var result := Combat.resolve_attack(actor, target, opts)
 	await _play_attack_visual(actor, target, result, spell, actor_hp, target_hp)
 	_note_retreat(target, result)
@@ -4134,6 +4167,7 @@ func _cast_tide(actor: Dictionary, spell: Dictionary) -> void:
 	var actor_hp := int(actor["hp"])
 	var target_hp := int(first["hp"])
 	var first_opts := _attack_opts(actor, first, false, spell)
+	_hold_map_hp()
 	var result := Combat.resolve_attack(actor, first, first_opts)
 	await _play_attack_visual(actor, first, result, spell, actor_hp, target_hp)
 	_note_retreat(first, result)
@@ -4146,7 +4180,11 @@ func _cast_tide(actor: Dictionary, spell: Dictionary) -> void:
 			continue
 		var later_opts := _attack_opts(actor, later, false, spell)
 		later_opts["damage_ratio"] = 0.5
+		_hold_map_hp()
 		var later_result := Combat.resolve_attack(actor, later, later_opts)
+		if board and board.shown_hp.has(str(later.get("id", ""))):
+			board.shown_hp[str(later.get("id", ""))] = int(later.get("hp", 0))
+			board.queue_redraw()
 		_note_retreat(later, later_result)
 		_log("Tide hits %s for 50%% damage. %s" % [later["name"], str(later_result.get("log", ""))])
 		await _grant_combat_exp(actor, later, later_result)
@@ -4344,6 +4382,7 @@ func _play_retaliation() -> void:
 	combat_busy = true
 	var target_hp := int(target["hp"])
 	var actor_hp := int(actor["hp"])
+	_hold_map_hp()
 	var ret := Combat.resolve_attack(target, actor, _attack_opts(target, actor, true, spell))
 	await _play_attack_visual(target, actor, ret, spell, target_hp, actor_hp)
 	_note_retreat(actor, ret)
@@ -4488,6 +4527,7 @@ func _play_heal_visual(healer: Dictionary, target: Dictionary, healer_hp: int, t
 	if combat_view == null:
 		return
 	combat_view.skip_anim = _headless()
+	_hold_map_hp()
 	combat_view.show_heal(healer, target, healer_hp, target_hp_before)
 	_play_sfx(str(SFX["heal"]))
 	body_label.text = ""
@@ -4716,6 +4756,7 @@ func _enemy_attack(enemy: Dictionary, target: Dictionary) -> bool:
 	var hp_before := int(target.get("hp", 0))
 	var max_hp := maxi(1, int(target.get("max_hp", 1)))
 	_try_wisp(target)
+	_hold_map_hp()
 	var result := Combat.resolve_attack(enemy, target, _attack_opts(enemy, target, false, spell))
 	await _play_attack_visual(enemy, target, result, spell, enemy_hp, target_hp)
 	_note_retreat(target, result)
@@ -4740,12 +4781,19 @@ func _enemy_act(enemy: Dictionary) -> bool:
 	var target := _nearest_player(enemy)
 	if target.is_empty():
 		return false
+	var moved := false
 	if not _enemy_in_weapon_range(enemy, target):
 		await _enemy_step_toward(enemy, target["pos"])
+		moved = true
 		target = _nearest_player(enemy)
 		if target.is_empty():
 			return false
 	if _enemy_in_weapon_range(enemy, target):
+		if moved:
+			combat_busy = true
+			_refresh_battle_buttons()
+			if not _headless():
+				await get_tree().create_timer(0.5).timeout
 		return await _enemy_attack(enemy, target)
 	var bleed := Combat.apply_end_action_bleed(enemy)
 	if bleed != "":

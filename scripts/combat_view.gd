@@ -5,6 +5,7 @@ extends Control
 
 signal phase_changed(phase: String)
 signal continue_requested
+signal hp_shown(player_hp: int, enemy_hp: int)
 
 const FONT_BOLD := "res://fonts/Cinzel-Bold.ttf"
 const FONT_SEMIBOLD := "res://fonts/Cinzel-SemiBold.ttf"
@@ -46,6 +47,8 @@ var outcome_center: CenterContainer
 var outcome_label: Label
 var player_shown_hp := 0
 var enemy_shown_hp := 0
+var player_unit_id := ""
+var enemy_unit_id := ""
 var player_max_hp := 1
 var enemy_max_hp := 1
 var dodge_tween: Tween
@@ -301,6 +304,8 @@ func _on_dim_gui_input(event: InputEvent) -> void:
 
 
 func show_fighters(player: Dictionary, enemy: Dictionary, player_side: Dictionary, enemy_side: Dictionary, player_hp: int, enemy_hp: int) -> void:
+	player_unit_id = str(player.get("id", ""))
+	enemy_unit_id = str(enemy.get("id", ""))
 	player_name.text = str(player.get("name", ""))
 	enemy_name.text = str(enemy.get("name", ""))
 	player_level_label.text = "Lv %d" % int(player.get("level", 1))
@@ -313,6 +318,7 @@ func show_fighters(player: Dictionary, enemy: Dictionary, player_side: Dictionar
 	enemy_shield = int(enemy.get("shield", 0))
 	_set_hp(true, player_hp)
 	_set_hp(false, enemy_hp)
+	hp_shown.emit(player_shown_hp, enemy_shown_hp)
 	set_player_exp(int(player.get("level", 1)), int(player.get("exp", 0)), 0)
 	_clear_outcomes()
 	_reset_frames()
@@ -532,10 +538,12 @@ func set_hp_values(player_hp: int, enemy_hp: int, animate: bool) -> void:
 		for _i in steps:
 			_set_hp(true, _step_toward(player_shown_hp, player_target))
 			_set_hp(false, _step_toward(enemy_shown_hp, enemy_target))
+			hp_shown.emit(player_shown_hp, enemy_shown_hp)
 			await get_tree().process_frame
 			await get_tree().create_timer(0.07).timeout
 	_set_hp(true, player_target)
 	_set_hp(false, enemy_target)
+	hp_shown.emit(player_shown_hp, enemy_shown_hp)
 	if animate:
 		await get_tree().process_frame
 		_set_phase("hp_settled")
