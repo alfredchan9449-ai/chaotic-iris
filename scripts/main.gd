@@ -161,6 +161,7 @@ var recruited := false
 var recruit2 := ""
 var recruited2 := false
 var recruit_round := 1
+var recruit_batch_menu_open := false
 var potions := 0
 var seeds_of_life := 0
 var pending_elixir := false
@@ -3218,6 +3219,9 @@ func _cancel_or_back() -> void:
 			party_spell_manage = false
 			_show_party()
 			return
+		if mode == "recruit":
+			_recruit_back()
+			return
 		_open_rest()
 		return
 	if mode == "rest":
@@ -6005,14 +6009,11 @@ func _open_rest() -> void:
 	party_spell_manage = false
 	_hide_recruit_confirm()
 	_add_rest_button(_framed_rest_button("Party", _show_party, false))
-	var first_recruit_open := chapter >= 3 and not recruited
-	var late_recruit_open := chapter >= 5 and not recruited2
-	if first_recruit_open:
-		_add_rest_button(_framed_rest_button("Recruitment", _recruit_menu.bind(1), false, not seen_recruit))
-	if late_recruit_open:
-		_add_rest_button(_framed_rest_button("Recruitment", _recruit_menu.bind(2), false, not seen_recruit2))
-	if not first_recruit_open and not late_recruit_open:
+	var open_rounds := _open_recruit_rounds()
+	if open_rounds.is_empty():
 		_add_rest_button(_gray_button("Recruitment"))
+	else:
+		_add_rest_button(_framed_rest_button("Recruitment", _open_recruitment, false, _recruitment_is_new()))
 	if chapter >= 3:
 		var shop_new := (chapter >= 6 and not seen_shop_adventurer) or (chapter < 6 and not seen_shop)
 		_add_rest_button(_framed_rest_button("Shop", _open_shop, false, shop_new))
@@ -6193,8 +6194,80 @@ func _party_prev_page() -> void:
 		_show_party()
 
 
+func _recruit_round_taken(round: int) -> bool:
+	if round == 1:
+		return recruited
+	if round == 2:
+		return recruited2
+	return true
+
+
+func _recruit_round_open(round: int) -> bool:
+	if _recruit_round_taken(round):
+		return false
+	if round == 1:
+		return chapter >= 3
+	if round == 2:
+		return chapter >= 5
+	return false
+
+
+func _open_recruit_rounds() -> Array:
+	var rounds: Array = []
+	for round in [1, 2]:
+		if _recruit_round_open(round):
+			rounds.append(round)
+	return rounds
+
+
+func _recruitment_is_new() -> bool:
+	for round in _open_recruit_rounds():
+		if int(round) == 1 and not seen_recruit:
+			return true
+		if int(round) == 2 and not seen_recruit2:
+			return true
+	return false
+
+
+func _open_recruitment() -> void:
+	var rounds := _open_recruit_rounds()
+	if rounds.size() > 1:
+		_recruit_batch_menu()
+	elif rounds.size() == 1:
+		_recruit_menu(int(rounds[0]))
+
+
+func _recruit_batch_menu() -> void:
+	mode = "recruit"
+	recruit_batch_menu_open = true
+	title_label.text = "Recruitment"
+	body_label.text = ""
+	rest_menu.visible = false
+	rest_center.visible = true
+	_hide_recruit_confirm()
+	_clear_container(rest_party_row)
+	_clear_container(rest_action_row)
+	_clear_container(rest_list)
+	_clear_rest_detail()
+	_sync_rest_action_row()
+	for round in _open_recruit_rounds():
+		rest_list.add_child(_framed_rest_button("Batch %d" % int(round), _recruit_menu.bind(int(round)), false))
+	_show_rest_back(_open_rest)
+
+
+func _recruit_back() -> void:
+	if recruit_batch_menu_open:
+		_open_rest()
+		return
+	if _open_recruit_rounds().size() > 1:
+		_recruit_batch_menu()
+		return
+	_open_rest()
+
+
 func _recruit_menu(round: int = 1) -> void:
 	recruit_round = round
+	recruit_batch_menu_open = false
 	if round == 2:
 		seen_recruit2 = true
 	else:
@@ -6221,7 +6294,7 @@ func _recruit_menu(round: int = 1) -> void:
 		none.pressed.connect(_skip_recruit)
 		rest_action_row.add_child(none)
 	_sync_rest_action_row()
-	_show_rest_back(_open_rest)
+	_show_rest_back(_recruit_back)
 
 
 func _recruit_unset_card() -> PanelContainer:
@@ -6303,7 +6376,7 @@ func _on_recruit_card_input(event: InputEvent, cid: String) -> void:
 		_play_option_click()
 		_ask_recruit(cid)
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
-		_open_rest()
+		_recruit_back()
 
 
 func _ask_recruit(cid: String) -> void:
