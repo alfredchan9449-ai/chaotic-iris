@@ -4762,6 +4762,13 @@ func _end_player_turn() -> void:
 func _run_enemy_phase() -> void:
 	if combat_busy or not combat_seq.is_empty():
 		return
+	if not _enemy_phase_underway() and not _headless():
+		combat_busy = true
+		_refresh_battle_buttons()
+		await get_tree().create_timer(0.5).timeout
+		combat_busy = false
+		if battle.get("phase", "") != "enemy":
+			return
 	for enemy in battle["units"]:
 		if enemy["side"] != "enemy" or not enemy.get("alive", true):
 			continue
@@ -4797,6 +4804,13 @@ func _run_enemy_phase() -> void:
 	board.queue_redraw()
 	_show_turn_banner("Player's turn")
 	_check_end()
+
+
+func _enemy_phase_underway() -> bool:
+	for enemy in battle.get("units", []):
+		if enemy.get("side", "") == "enemy" and enemy.get("acted_this_phase", false):
+			return true
+	return false
 
 
 func _enemy_in_weapon_range(enemy: Dictionary, target: Dictionary) -> bool:
