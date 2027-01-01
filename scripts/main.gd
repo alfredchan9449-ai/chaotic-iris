@@ -206,6 +206,7 @@ const MUSIC_MUTE_DB := -80.0
 var chapter_start_player: AudioStreamPlayer
 var chapter_start_fade: Tween
 const LORE_SCROLL_PX_PER_SEC := 28.0
+const LORE_START_HOLD_SEC := 2.0
 var chapter_music_fade: Tween
 var rest_music_fade: Tween
 var lore_music_fade: Tween
@@ -219,6 +220,7 @@ var lore_scroll_id := 0
 var lore_scroll_dragging := false
 var lore_scroll_reached_end := false
 var lore_scroll_ready := false
+var lore_holding := false
 var last_sfx := ""
 var last_sfx_volume_db := 0.0
 var sfx_plays: Array = []
@@ -2004,10 +2006,33 @@ func _on_lore_scroll_gui_input(event: InputEvent) -> void:
 func _resume_lore_autoscroll() -> void:
 	if lore_scroll_dragging or lore_layer == null or not lore_layer.visible:
 		return
+	if lore_holding:
+		return
 	_mark_lore_end_if_needed()
 	if lore_scroll_reached_end and _lore_at_end():
 		return
 	_start_lore_autoscroll(lore_scroll_id)
+
+
+func _hold_lore_opening(scroll_id: int) -> void:
+	lore_holding = true
+	if lore_scroll:
+		lore_scroll.scroll_vertical = 0
+	if _headless():
+		lore_holding = false
+		return
+	var elapsed := 0.0
+	while elapsed < LORE_START_HOLD_SEC:
+		if scroll_id != lore_scroll_id or lore_layer == null or not lore_layer.visible:
+			lore_holding = false
+			return
+		if lore_scroll and not lore_scroll_dragging:
+			lore_scroll.scroll_vertical = 0
+		await get_tree().process_frame
+		elapsed += get_process_delta_time()
+	lore_holding = false
+	if lore_scroll and not lore_scroll_dragging:
+		lore_scroll.scroll_vertical = 0
 
 
 func _start_lore_autoscroll(scroll_id: int) -> void:
@@ -2041,6 +2066,7 @@ func _show_lore_scroll(text: String) -> void:
 	lore_scroll_dragging = false
 	lore_scroll_reached_end = false
 	lore_scroll_ready = false
+	lore_holding = false
 	_play_lore_music()
 	lore_layer.visible = true
 	lore_continue.visible = false
@@ -2056,6 +2082,11 @@ func _show_lore_scroll(text: String) -> void:
 		return
 	lore_scroll.scroll_vertical = 0
 	lore_scroll_ready = true
+	await _hold_lore_opening(scroll_id)
+	if scroll_id != lore_scroll_id or lore_layer == null or not lore_layer.visible:
+		return
+	if lore_scroll_dragging:
+		return
 	_start_lore_autoscroll(scroll_id)
 
 
@@ -2074,6 +2105,7 @@ func _hide_lore_panel() -> void:
 	lore_scroll_dragging = false
 	lore_scroll_reached_end = false
 	lore_scroll_ready = false
+	lore_holding = false
 	if lore_scroll:
 		lore_scroll.scroll_vertical = 0
 	if lore_layer:
