@@ -124,6 +124,15 @@ func _build_essence() -> void:
 	]
 
 
+func recruit_round_choices(round: int) -> Array:
+	# Empty ids are reserved slots. Fill them when those recruits are designed.
+	if round == 1:
+		return ["loreina", "rossven", "ignar"]
+	if round == 2:
+		return ["calipa", "", ""]
+	return []
+
+
 func character_template(id: String) -> Dictionary:
 	var all := {
 		"karl": {
@@ -200,6 +209,15 @@ func character_template(id: String) -> Dictionary:
 			"move": 4, "weapon": "squire_spellbook",
 			"gear": ["squire_robe", "squire_sash", "squire_brooch"],
 			"known_spells": ["heal", "magic_spear", "flicker"], "school": "Fire",
+		},
+		"calipa": {
+			"id": "calipa", "name": "Calipa", "class": "fighter", "level": 4,
+			"gender": "female",
+			"stats": [16, 7, 9, 8, 1, 2, 4, 7],
+			"growth": [75, 50, 85, 80, 20, 30, 30, 70],
+			"move": 4, "weapon": "squire_axe",
+			"gear": ["squire_vest", "squire_pants", "squire_gloves"],
+			"known_spells": [], "school": "",
 		},
 	}
 	var data: Dictionary = all[id].duplicate(true)
@@ -727,6 +745,10 @@ func avoid_bonus(unit: Dictionary) -> int:
 		bonus += 5
 	bonus += int(unit.get("avoid_temp", 0))
 	bonus += int(unit.get("crack_avoid", 0))
+	if str(unit.get("id", "")) == "calipa" or str(unit.get("name", "")) == "Calipa":
+		var max_hp := maxi(1, int(unit.get("max_hp", 1)))
+		if float(unit.get("hp", 0)) / float(max_hp) < 0.9:
+			bonus += 15
 	return bonus
 
 
@@ -1321,6 +1343,8 @@ func _passive_skills(data: Dictionary) -> Array:
 			out.append(_passive("ignition", "Ignition", "Fire spells deal +1 damage and bleed."))
 		"Ignar":
 			out.append(_passive("veteran", "Veteran", "If STR is higher than the enemy, damage +3. Extra +1 for each promotion."))
+		"Calipa":
+			out.append(_passive("lightning_reflexes", "Lightning reflexes", "If HP is lower than 90%, avoid +15."))
 	return out
 
 
