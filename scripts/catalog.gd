@@ -1362,6 +1362,12 @@ func school_lv2_spell_ids(school: String) -> Array:
 			return []
 
 
+func spell_unlocks_at_level_6(spell_id: String) -> bool:
+	if spell_id == "stonecrack":
+		return true
+	return is_archer_skill(spell_id) and spell_id != "aimed_shot"
+
+
 func spell_has_range(spell: Dictionary) -> bool:
 	return spell.has("range") or bool(spell.get("use_weapon_range", false)) or str(spell.get("area", "")) != "" or bool(spell.get("reactive", false))
 

@@ -360,6 +360,17 @@ var inventory_loadout: VBoxContainer
 var inventory_shared_list: VBoxContainer
 var school_pick := ""
 var school_learn_open := false
+var school_list_kind := ""
+var school_detail_id := ""
+var school_confirm_open := false
+var school_learn_dim: ColorRect
+var school_list_panel: PanelContainer
+var school_list_title: Label
+var school_list_box: VBoxContainer
+var school_detail_panel: PanelContainer
+var school_detail_box: VBoxContainer
+var school_confirm_panel: PanelContainer
+var school_confirm_label: Label
 var promote_route := ""
 var promote_confirm := false
 var promote_busy := false
@@ -914,6 +925,7 @@ func _build_ui() -> void:
 	level_promo_label.add_theme_color_override("font_color", Color(1.0, 0.92, 0.45))
 	level_stack.add_child(level_promo_label)
 	_build_spell_popup()
+	_build_school_learn_windows()
 	_build_treasure_popup()
 	_build_consume_popup()
 	_build_restart_confirm()
@@ -3047,6 +3059,9 @@ func _cancel_or_back() -> void:
 	if spell_popup and spell_popup.visible:
 		_hide_spell_popup()
 		return
+	if mode == "school" and _school_learn_window_open():
+		_school_learn_back()
+		return
 	if restart_confirm and restart_confirm.visible:
 		_hide_restart_confirm()
 		return
@@ -3083,10 +3098,12 @@ func _cancel_or_back() -> void:
 		deploy_pick = ""
 		return
 	if mode in ["party", "inventory", "school", "elixir", "shop", "recruit", "essence"]:
-		if mode == "school" and school_learn_open:
-			school_learn_open = false
-			promote_route = ""
+		if mode == "school" and _school_learn_window_open():
+			_school_learn_back()
+			return
+		if mode == "school" and (promote_confirm or promote_route != ""):
 			promote_confirm = false
+			promote_route = ""
 			_draw_school_panel()
 			return
 		if mode == "party" and party_spell_manage:
@@ -5521,6 +5538,7 @@ func _hide_rest_overlays() -> void:
 	school_pick = ""
 	party_pick = ""
 	party_spell_manage = false
+	_hide_school_learn_windows()
 	_hide_spell_popup()
 
 
@@ -6929,6 +6947,7 @@ func _growth_menu() -> void:
 		inventory_center.visible = false
 	rest_center.visible = true
 	school_pick = ""
+	_hide_school_learn_windows()
 	_mark_promotions_seen()
 	_draw_school_panel()
 	_clear_buttons()
@@ -6952,85 +6971,425 @@ func _hover_box(text: String, min_size: Vector2) -> Button:
 	return button
 
 
+func _school_can_promote(data: Dictionary) -> bool:
+	return int(data.get("promotions", 0)) == 0 and int(data.get("level", 1)) >= Catalog.promotion_unlock_level(data)
+
+
+func _school_can_choose_school(data: Dictionary) -> bool:
+	return str(data.get("class", "")) == "sorcerer" and int(data.get("level", 1)) >= 3 and str(data.get("school", "")) == "" and int(data.get("school_points", 0)) > 0
+
+
+func _school_learnable_spell_ids(data: Dictionary) -> Array:
+	var ids: Array = []
+	var class_id := str(data.get("class", ""))
+	if class_id == "sorcerer" and str(data.get("school", "")) != "":
+		for sid in Catalog.school_lv2_spell_ids(str(data.get("school", ""))):
+			var spell_id := str(sid)
+			if not Catalog.spells.has(spell_id):
+				continue
+			if spell_id in data.get("known_spells", []):
+				continue
+			if spell_id == "stonecrack":
+				if int(data.get("level", 1)) < 6:
+					continue
+			elif int(data.get("promotions", 0)) < 1:
+				continue
+			ids.append(spell_id)
+	elif class_id == "archer" and int(data.get("promotions", 0)) >= 1 and int(data.get("level", 1)) >= 6 and Catalog.learned_archer_school_skill(data) == "":
+		for sid in Catalog.archer_school_skills(str(data.get("promoted", ""))):
+			var spell_id := str(sid)
+			if Catalog.spells.has(spell_id):
+				ids.append(spell_id)
+	return ids
+
+
+func _school_can_learn(data: Dictionary) -> bool:
+	if _school_can_choose_school(data):
+		return true
+	return not _school_learnable_spell_ids(data).is_empty()
+
+
+func _school_character_can_act(cid: String) -> bool:
+	if not roster.has(cid):
+		return false
+	var data: Dictionary = roster[cid]
+	_grant_school_point(data)
+	return _school_can_promote(data) or _school_can_learn(data)
+
+
+func _school_learn_button_text(data: Dictionary) -> String:
+	if str(data.get("class", "")) == "sorcerer":
+		return "Learn spells"
+	return "Learn skill"
+
+
 func _draw_school_panel() -> void:
 	_clear_container(rest_party_row)
 	_clear_container(rest_action_row)
 	_clear_container(rest_list)
 	_clear_rest_detail()
-	school_learn_open = false
+	school_learn_open = _school_learn_window_open()
+	if school_pick != "" and not _school_character_can_act(school_pick):
+		school_pick = ""
 	for cid in _party_member_ids():
-		rest_party_row.add_child(_profile_frame(str(cid), false, _pick_school_character.bind(str(cid))))
+		var can_act := _school_character_can_act(str(cid))
+		rest_party_row.add_child(_profile_frame(str(cid), not can_act, _pick_school_character.bind(str(cid))))
 	if school_pick != "":
 		_show_rest_stats(school_pick)
 		var data: Dictionary = roster[school_pick]
-		var class_id := str(data.get("class", ""))
-		if class_id == "sorcerer" and int(data.get("level", 1)) >= 3 and str(data.get("school", "")) == "" and int(data.get("school_points", 0)) > 0:
-			school_learn_open = true
-			_add_school_choice_buttons()
-		if class_id == "archer" and int(data.get("promotions", 0)) >= 1 and int(data.get("level", 1)) >= 6 and Catalog.learned_archer_school_skill(data) == "":
-			school_learn_open = true
-			_add_archer_skill_buttons(data)
-		if class_id == "sorcerer" and str(data.get("school", "")) != "" and (int(data.get("promotions", 0)) >= 1 or int(data.get("level", 1)) >= 6):
-			_add_sorcerer_lv2_spell_buttons(data)
-		if int(data.get("promotions", 0)) == 0 and int(data.get("level", 1)) >= Catalog.promotion_unlock_level(data):
-			if promote_confirm and promote_route != "" and promote_route != "choosing":
-				_draw_promotion_confirm(data)
-			elif promote_route == "choosing":
-				pass
-			else:
-				var promote := _hover_box("Promote " + str(data["name"]), Vector2(220, 34))
+		if promote_confirm and promote_route != "" and promote_route != "choosing":
+			_draw_promotion_confirm(data)
+		elif promote_route == "choosing":
+			pass
+		else:
+			var actions := HBoxContainer.new()
+			actions.alignment = BoxContainer.ALIGNMENT_CENTER
+			actions.add_theme_constant_override("separation", 12)
+			rest_list.add_child(actions)
+			var promote := _hover_box("Promote", Vector2(180, 36))
+			promote.disabled = not _school_can_promote(data)
+			if not promote.disabled:
 				promote.pressed.connect(_begin_promote.bind(school_pick))
-				rest_list.add_child(promote)
+			actions.add_child(promote)
+			var learn := _hover_box(_school_learn_button_text(data), Vector2(180, 36))
+			learn.disabled = not _school_can_learn(data)
+			if not learn.disabled:
+				learn.pressed.connect(_open_school_learn.bind(school_pick))
+			actions.add_child(learn)
 	_sync_rest_action_row()
 
 
-func _add_school_choice_buttons() -> void:
-	var flow := HFlowContainer.new()
-	flow.alignment = FlowContainer.ALIGNMENT_CENTER
-	flow.add_theme_constant_override("h_separation", 8)
-	flow.add_theme_constant_override("v_separation", 8)
-	rest_list.add_child(flow)
-	for school in ["Water", "Fire", "Wind", "Earth", "Light", "Dark"]:
-		var button := _hover_box(school, Vector2(140, 36))
-		button.pressed.connect(_choose_school.bind(school_pick, school))
-		button.mouse_entered.connect(_show_school_prompt.bind(school))
-		button.mouse_exited.connect(_hide_item_prompt)
-		flow.add_child(button)
+func _school_learn_window_open() -> bool:
+	return (school_list_panel != null and school_list_panel.visible) or (school_detail_panel != null and school_detail_panel.visible) or (school_confirm_panel != null and school_confirm_panel.visible)
 
 
-func _add_archer_skill_buttons(data: Dictionary) -> void:
-	for sid in Catalog.archer_school_skills(str(data.get("promoted", ""))):
+func _hide_school_learn_windows() -> void:
+	school_learn_open = false
+	school_list_kind = ""
+	school_detail_id = ""
+	school_confirm_open = false
+	if school_learn_dim:
+		school_learn_dim.visible = false
+	if school_list_panel:
+		school_list_panel.visible = false
+	if school_detail_panel:
+		school_detail_panel.visible = false
+	if school_confirm_panel:
+		school_confirm_panel.visible = false
+
+
+func _show_school_learn_dim() -> void:
+	if school_learn_dim:
+		school_learn_dim.visible = true
+		school_learn_dim.move_to_front()
+
+
+func _open_school_learn(cid: String) -> void:
+	if not roster.has(cid) or not _school_can_learn(roster[cid]):
+		return
+	school_pick = cid
+	_grant_school_point(roster[cid])
+	var data: Dictionary = roster[cid]
+	if _school_can_choose_school(data):
+		_show_school_choice_list()
+	elif str(data.get("class", "")) == "sorcerer":
+		_show_school_spell_list("spells")
+	else:
+		_show_school_spell_list("skills")
+
+
+func _show_school_choice_list() -> void:
+	school_list_kind = "schools"
+	school_detail_id = ""
+	school_confirm_open = false
+	school_learn_open = true
+	_show_school_learn_dim()
+	if school_detail_panel:
+		school_detail_panel.visible = false
+	if school_confirm_panel:
+		school_confirm_panel.visible = false
+	if school_list_title:
+		school_list_title.text = "Choose a school of elements."
+	if school_list_box:
+		_clear_container(school_list_box)
+		for school in ["Water", "Fire", "Wind", "Earth", "Light", "Dark"]:
+			var button := _hover_box(school, Vector2(220, 36))
+			button.pressed.connect(_open_school_detail.bind(school))
+			school_list_box.add_child(button)
+	if school_list_panel:
+		school_list_panel.visible = true
+		school_list_panel.move_to_front()
+
+
+func _show_school_spell_list(kind: String) -> void:
+	school_list_kind = kind
+	school_detail_id = ""
+	school_confirm_open = false
+	school_learn_open = true
+	_show_school_learn_dim()
+	if school_detail_panel:
+		school_detail_panel.visible = false
+	if school_confirm_panel:
+		school_confirm_panel.visible = false
+	if school_list_title:
+		school_list_title.text = "Choose a spell." if kind == "spells" else "Choose a skill."
+	if school_list_box and school_pick != "" and roster.has(school_pick):
+		_clear_container(school_list_box)
+		for sid in _school_learnable_spell_ids(roster[school_pick]):
+			var spell_id := str(sid)
+			var button := _hover_box(str(Catalog.spells[spell_id]["name"]), Vector2(220, 36))
+			button.pressed.connect(_open_school_detail.bind(spell_id))
+			school_list_box.add_child(button)
+	if school_list_panel:
+		school_list_panel.visible = true
+		school_list_panel.move_to_front()
+
+
+func _open_school_detail(choice_id: String) -> void:
+	school_detail_id = choice_id
+	school_confirm_open = false
+	school_learn_open = true
+	_show_school_learn_dim()
+	if school_list_panel:
+		school_list_panel.visible = false
+	if school_confirm_panel:
+		school_confirm_panel.visible = false
+	_fill_school_detail(choice_id)
+	if school_detail_panel:
+		school_detail_panel.visible = true
+		school_detail_panel.move_to_front()
+
+
+func _fill_school_detail(choice_id: String) -> void:
+	if school_detail_box == null:
+		return
+	_clear_container(school_detail_box)
+	var data: Dictionary = roster[school_pick] if school_pick != "" and roster.has(school_pick) else {}
+	var title := Label.new()
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 22)
+	_apply_ui_font(title, UI_FONT_BOLD)
+	school_detail_box.add_child(title)
+	var spell_ids: Array = []
+	if school_list_kind == "schools":
+		title.text = choice_id
+		spell_ids = Catalog.school_spell_ids(choice_id)
+		spell_ids.append_array(Catalog.school_lv2_spell_ids(choice_id))
+	else:
+		title.text = str(Catalog.spells.get(choice_id, {}).get("name", choice_id))
+		spell_ids = [choice_id]
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(560, 480)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.clip_contents = true
+	school_detail_box.add_child(scroll)
+	var spells_box := VBoxContainer.new()
+	spells_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	spells_box.add_theme_constant_override("separation", 10)
+	scroll.add_child(spells_box)
+	for sid in spell_ids:
 		var spell_id := str(sid)
-		if not Catalog.spells.has(spell_id):
-			continue
-		var button := _hover_box(str(Catalog.spells[spell_id]["name"]), Vector2(220, 40))
-		button.pressed.connect(_choose_archer_skill.bind(school_pick, spell_id))
-		button.mouse_entered.connect(_show_spell_prompt.bind(spell_id))
-		button.mouse_exited.connect(_hide_item_prompt)
-		rest_list.add_child(button)
+		if Catalog.spells.has(spell_id):
+			spells_box.add_child(_school_detail_spell_block(spell_id, data))
+	var tail := Control.new()
+	tail.custom_minimum_size = Vector2(0, 8)
+	spells_box.add_child(tail)
+	var actions := HBoxContainer.new()
+	actions.alignment = BoxContainer.ALIGNMENT_CENTER
+	actions.add_theme_constant_override("separation", 12)
+	actions.custom_minimum_size = Vector2(0, 44)
+	school_detail_box.add_child(actions)
+	var learn := _hover_box("Learn", Vector2(140, 36))
+	learn.pressed.connect(_ask_school_learn)
+	actions.add_child(learn)
+	var back := _hover_box("Back", Vector2(140, 36))
+	back.pressed.connect(_school_learn_back)
+	actions.add_child(back)
 
 
-func _add_sorcerer_lv2_spell_buttons(data: Dictionary) -> void:
-	var offered := false
-	for sid in Catalog.school_lv2_spell_ids(str(data.get("school", ""))):
-		var spell_id := str(sid)
-		if not Catalog.spells.has(spell_id):
-			continue
-		if spell_id in data.get("known_spells", []):
-			continue
-		if spell_id == "stonecrack":
-			if int(data.get("level", 1)) < 6:
-				continue
-		elif int(data.get("promotions", 0)) < 1:
-			continue
-		offered = true
-		var button := _hover_box(str(Catalog.spells[spell_id]["name"]), Vector2(220, 40))
-		button.pressed.connect(_choose_sorcerer_lv2_spell.bind(school_pick, spell_id))
-		button.mouse_entered.connect(_show_spell_prompt.bind(spell_id))
-		button.mouse_exited.connect(_hide_item_prompt)
-		rest_list.add_child(button)
-	if offered:
-		school_learn_open = true
+func _school_detail_spell_block(spell_id: String, data: Dictionary) -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var box := VBoxContainer.new()
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_theme_constant_override("separation", 2)
+	row.add_child(box)
+	var role := Catalog.spell_role_label(spell_id)
+	if role != "":
+		box.add_child(_prompt_line(role, true))
+	var lines := Catalog.spell_stat_lines(spell_id, data)
+	for line_i in lines.size():
+		if line_i == 0:
+			box.add_child(_name_line(str(lines[line_i])))
+		else:
+			box.add_child(_prompt_line(str(lines[line_i]), true))
+	var shown: Dictionary = Catalog.spell_for(data, spell_id) if not data.is_empty() else Catalog.spells[spell_id]
+	var description := str(shown.get("description", ""))
+	if description != "":
+		box.add_child(_prompt_line(description, true))
+	if Catalog.spell_unlocks_at_level_6(spell_id):
+		var tag := Label.new()
+		tag.text = "unlockable after promotion"
+		tag.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		tag.custom_minimum_size = Vector2(132, 0)
+		tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		tag.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		tag.add_theme_font_size_override("font_size", 14)
+		tag.add_theme_color_override("font_color", Color(1.0, 0.9, 0.42))
+		_apply_ui_font(tag, UI_FONT_BOLD)
+		row.add_child(tag)
+	return row
+
+
+func _ask_school_learn() -> void:
+	if school_detail_id == "":
+		return
+	school_confirm_open = true
+	if school_confirm_label:
+		if school_list_kind == "schools":
+			school_confirm_label.text = "Learn %s?" % school_detail_id
+		else:
+			var spell_name := str(Catalog.spells.get(school_detail_id, {}).get("name", school_detail_id))
+			school_confirm_label.text = "Learn %s?" % spell_name
+	if school_confirm_panel:
+		school_confirm_panel.visible = true
+		school_confirm_panel.move_to_front()
+
+
+func _confirm_school_learn() -> void:
+	if school_pick == "" or school_detail_id == "":
+		return
+	var cid := school_pick
+	var choice_id := school_detail_id
+	var kind := school_list_kind
+	_hide_school_learn_windows()
+	if kind == "schools":
+		_choose_school(cid, choice_id)
+	elif kind == "skills":
+		_choose_archer_skill(cid, choice_id)
+	else:
+		_choose_sorcerer_lv2_spell(cid, choice_id)
+
+
+func _reconsider_school_learn() -> void:
+	school_confirm_open = false
+	if school_confirm_panel:
+		school_confirm_panel.visible = false
+	if school_detail_panel:
+		school_detail_panel.visible = true
+		school_detail_panel.move_to_front()
+
+
+func _school_learn_back() -> void:
+	if school_confirm_open or (school_confirm_panel and school_confirm_panel.visible):
+		_reconsider_school_learn()
+		return
+	if school_detail_panel and school_detail_panel.visible:
+		if school_list_kind == "schools":
+			_show_school_choice_list()
+		elif school_list_kind != "":
+			_show_school_spell_list(school_list_kind)
+		else:
+			_hide_school_learn_windows()
+		return
+	_hide_school_learn_windows()
+	_draw_school_panel()
+
+
+func _on_school_learn_dim_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
+		_school_learn_back()
+		school_learn_dim.accept_event()
+
+
+func _build_school_learn_windows() -> void:
+	school_learn_dim = ColorRect.new()
+	school_learn_dim.visible = false
+	school_learn_dim.color = Color(0.04, 0.05, 0.07, 0.55)
+	school_learn_dim.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	school_learn_dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	school_learn_dim.z_index = 27
+	school_learn_dim.gui_input.connect(_on_school_learn_dim_input)
+	add_child(school_learn_dim)
+
+	school_list_panel = PanelContainer.new()
+	school_list_panel.visible = false
+	school_list_panel.set_anchors_preset(PRESET_CENTER)
+	school_list_panel.offset_left = -180
+	school_list_panel.offset_top = -230
+	school_list_panel.offset_right = 180
+	school_list_panel.offset_bottom = 230
+	school_list_panel.z_index = 28
+	school_list_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	school_list_panel.add_theme_stylebox_override("panel", _frame_style(Color(0.11, 0.12, 0.16, 0.97), Color(0.78, 0.8, 0.86)))
+	add_child(school_list_panel)
+	var list_stack := VBoxContainer.new()
+	list_stack.alignment = BoxContainer.ALIGNMENT_CENTER
+	list_stack.add_theme_constant_override("separation", 10)
+	school_list_panel.add_child(list_stack)
+	school_list_title = Label.new()
+	school_list_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	school_list_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	school_list_title.add_theme_font_size_override("font_size", 20)
+	_apply_ui_font(school_list_title, UI_FONT_BOLD)
+	list_stack.add_child(school_list_title)
+	school_list_box = VBoxContainer.new()
+	school_list_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	school_list_box.add_theme_constant_override("separation", 8)
+	list_stack.add_child(school_list_box)
+
+	school_detail_panel = PanelContainer.new()
+	school_detail_panel.visible = false
+	school_detail_panel.set_anchors_preset(PRESET_CENTER)
+	school_detail_panel.offset_left = -310
+	school_detail_panel.offset_top = -348
+	school_detail_panel.offset_right = 310
+	school_detail_panel.offset_bottom = 348
+	school_detail_panel.z_index = 29
+	school_detail_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	school_detail_panel.clip_contents = true
+	school_detail_panel.add_theme_stylebox_override("panel", _frame_style(Color(0.11, 0.12, 0.16, 0.97), Color(0.78, 0.8, 0.86)))
+	add_child(school_detail_panel)
+	school_detail_box = VBoxContainer.new()
+	school_detail_box.alignment = BoxContainer.ALIGNMENT_BEGIN
+	school_detail_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	school_detail_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	school_detail_box.add_theme_constant_override("separation", 10)
+	school_detail_panel.add_child(school_detail_box)
+
+	school_confirm_panel = PanelContainer.new()
+	school_confirm_panel.visible = false
+	school_confirm_panel.set_anchors_preset(PRESET_CENTER)
+	school_confirm_panel.offset_left = -180
+	school_confirm_panel.offset_top = -80
+	school_confirm_panel.offset_right = 180
+	school_confirm_panel.offset_bottom = 80
+	school_confirm_panel.z_index = 30
+	school_confirm_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	school_confirm_panel.add_theme_stylebox_override("panel", _frame_style(Color(0.13, 0.14, 0.2, 0.98), Color(0.86, 0.88, 0.94)))
+	add_child(school_confirm_panel)
+	var confirm_stack := VBoxContainer.new()
+	confirm_stack.alignment = BoxContainer.ALIGNMENT_CENTER
+	confirm_stack.add_theme_constant_override("separation", 12)
+	school_confirm_panel.add_child(confirm_stack)
+	school_confirm_label = Label.new()
+	school_confirm_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	school_confirm_label.add_theme_font_size_override("font_size", 22)
+	_apply_ui_font(school_confirm_label, UI_FONT_BOLD)
+	confirm_stack.add_child(school_confirm_label)
+	var confirm_actions := HBoxContainer.new()
+	confirm_actions.alignment = BoxContainer.ALIGNMENT_CENTER
+	confirm_actions.add_theme_constant_override("separation", 12)
+	confirm_stack.add_child(confirm_actions)
+	var yes_btn := _hover_box("Yes", Vector2(120, 36))
+	yes_btn.pressed.connect(_confirm_school_learn)
+	confirm_actions.add_child(yes_btn)
+	var reconsider_btn := _hover_box("Reconsider", Vector2(140, 36))
+	reconsider_btn.pressed.connect(_reconsider_school_learn)
+	confirm_actions.add_child(reconsider_btn)
 
 
 func _choose_sorcerer_lv2_spell(cid: String, spell_id: String) -> void:
@@ -7051,6 +7410,7 @@ func _choose_sorcerer_lv2_spell(cid: String, spell_id: String) -> void:
 	Catalog.learn_spell(data, spell_id)
 	_log("%s learned %s." % [data["name"], Catalog.spells[spell_id]["name"]])
 	school_pick = cid
+	_hide_school_learn_windows()
 	_draw_school_panel()
 	_save_game()
 	_show_new_spell_popup(data, [spell_id])
@@ -7071,28 +7431,30 @@ func _choose_archer_skill(cid: String, spell_id: String) -> void:
 	Catalog.learn_spell(data, spell_id)
 	_log("%s learned %s." % [data["name"], Catalog.spells[spell_id]["name"]])
 	school_pick = cid
+	_hide_school_learn_windows()
 	_draw_school_panel()
 	_save_game()
 	_show_new_spell_popup(data, [spell_id])
 
 func _school_back() -> void:
+	if _school_learn_window_open():
+		_school_learn_back()
+		return
 	if promote_confirm or promote_route != "":
 		promote_confirm = false
 		promote_route = ""
-		_draw_school_panel()
-		return
-	if school_learn_open:
-		school_learn_open = false
-		school_pick = ""
 		_draw_school_panel()
 		return
 	_open_rest()
 
 
 func _pick_school_character(cid: String) -> void:
+	if not _school_character_can_act(cid):
+		return
 	school_pick = cid
 	promote_route = ""
 	promote_confirm = false
+	_hide_school_learn_windows()
 	_grant_school_point(roster[cid])
 	_draw_school_panel()
 
@@ -7135,6 +7497,7 @@ func _choose_school(cid: String, school: String) -> void:
 		Catalog.learn_spell(data, "light_coat")
 	_log("%s chose %s." % [data["name"], school])
 	school_pick = cid
+	_hide_school_learn_windows()
 	_draw_school_panel()
 	_save_game()
 	if class_id == "sorcerer" and not learned.is_empty():
