@@ -328,7 +328,8 @@ func _fill_side_stats(is_player: bool, unit: Dictionary, side: Dictionary) -> vo
 	var hit_label := player_hit_label if is_player else enemy_hit_label
 	var crit_label := player_crit_label if is_player else enemy_crit_label
 	weapon_label.text = str(Catalog.weapon_of(unit).get("name", ""))
-	attack_label.text = "Attack %s" % str(side.get("attack_text", side.get("attack", "")))
+	var magic_label := bool(side.get("magic_label", false)) or Combat.shows_magic_attack(unit)
+	attack_label.text = "%s %s" % ["Magic attack" if magic_label else "Attack", str(side.get("attack_text", side.get("attack", "")))]
 	# forecast_side.hit is Combat.hit_chance: raw hit minus the target's Avoid.
 	hit_label.text = "Hit %d%%" % int(side.get("hit", 0))
 	crit_label.text = "Crit %d%%" % int(side.get("crit", 0))

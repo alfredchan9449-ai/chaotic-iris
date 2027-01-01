@@ -31,11 +31,109 @@ The fight for the door had only just started.""",
 	"ch1_choice": "Upon the guards on the corner, would you.",
 	"announce_feil": "Feil joins. She stays in the dark and watches the high windows.",
 	"announce_hectarra": "Hectarra joins. The hall now has someone who can hold it and fight.",
-	"after1": "The counting-house door gave way. The Chaotic Iris stayed in the safe. The Sprantence street opened ahead.",
-	"after2": "They left Sprantence by the suburb road and reached a tavern. A disguised official asked them to take the Chaotic Iris again.",
-	"after3": "Taplen joined because the axe boss was trying to kill her. Falcon traveled with them. Recruitment is open.",
-	"after4": "The group spared the bandits. Norton was sent with them. He is available for the chapter 5 party.",
-	"after5": "The group pinned down the new storage of the Chaotic Iris, inside a heavily guarded mansion.",
+	"after1": """The counting-house door gave way because someone made it give way.
+
+Karl hit the last latch with his shoulder, and the night came in cold. Resa was already through, one hand on the frame, counting breaths the way she counted spells. If Hectarra was with them, the shield took the last blow meant for the hall and then the street. If Feil was with them, an arrow bought the half-second they needed to clear the steps.
+
+Behind them the captain's sword rang once on stone. Late. Angry. No longer close enough.
+
+They did not look back at the vault. The Chaotic Iris was still in its cradle. Looking would not change that.
+
+The lower wards of Sprantence woke the way poor streets wake. A shutter. A dog. A woman who saw three running figures and decided she had seen nothing. Someone tossed a heel of bread from a doorway and did not wait for thanks. The Shadows of Stanish had left enough coin on these stones, over enough years, that the street knew which way not to point.
+
+They ran until the counting-house bells thinned behind them. Then they slowed, because running forever is how you get noticed.
+
+"The informant sold the stair," Karl said.
+
+"The informant sold the clerk, the safe, and the captain," Resa said. "We can hate the whole list later."
+
+The Sprantence street opened ahead of them, wider than the counting-house hall and meaner. Lanterns. Wet cobbles. A cart left where a cart should not be left at this hour. And people who were not night clerks. Swords. A mace. A bow on a roof line. Farther down, a fire that did not belong to any hearth.
+
+The failed theft had not ended at the vault door. It had only changed rooms.
+
+The Shadows of Stanish stepped into the street, and the street stepped back with weapons.
+
+Bryon was already there. He was not dressed like a hero. He carried a mace, and the mace carried a light that did not belong to any lantern.
+
+"You steal from the rich," he said. "And the poor still eat after you pass. I have watched that longer than I have watched this mess. I am coming."
+
+No one argued. The night had already chosen stranger allies.""",
+	"after2": """They got out of the street because the street, for once, helped.
+
+A shutter opened. A crate tipped. Someone who owed the Shadows of Stanish a winter meal pointed the wrong way for the guards and the right way for the crew. Karl took the gap. Resa took the dark after it. Their companion took whatever the gap still needed. Bryon took the last of it.
+
+The mace still carried that light that did not belong to any lantern. When a hired blade caught up at the last corner, Bryon met it, and the hit landed like a spell that had learned to use iron. He did not ask for a speech. He asked for the road out.
+
+"You already know why I came," he said, once they were moving again. "The poor still eat after you pass. I came with you at the start of the street. I am still with you."
+
+No one argued. The night had already chosen him before the first turn.
+
+They left Sprantence by the suburb road, where the houses thinned and the lamps grew honest again. At the end of that road sat a travelers' rest: a tavern with a low roof, a yard, and the kind of door that promised hot water if you paid and no questions if you paid a little more.
+
+The Shadows of Stanish went in.
+
+Inside, the rest was ordinary on purpose. A fire. A board for wet cloaks. A keeper who looked at blood and priced the room anyway. For a little while the failed Chaotic Iris job stayed outside with the mud.
+
+They had narrowly escaped Sprantence, the streets from the night before. Rest was the only plan that still fit in their hands.
+
+Then the yard changed. Boots. More than tavern boots. Guards, by the cut of the step. Someone outside had traced them to this tavern.
+
+The Shadows of Stanish stood up from the table. Running had bought them a room. It would not buy them the rest of the night.""",
+	"after3": """The tavern step went quiet the way a fight goes quiet. Late, and only after someone stopped standing.
+
+Taplen was with them now. She had come out of a silhouette because the axe boss meant to kill her, and she stayed because the Shadows of Stanish had stood their ground. Falcon was there too, a traveling merchant with a pack and no wish to hold a weapon. He was not one of the fighters. He was the road's shop, walking.
+
+A traveler in a plain coat was still in the tavern. The coat was too well mended to be poor and too dull to be proud. When he spoke, the vowels belonged to Stanish, not to Sprantence's counting-house.
+
+He told them they needed to steal the Chaotic Iris again. He had confirmed sources and information. Great rewards were offered.
+
+The last try had nearly got them killed, or caught. Same gem. Same people with swords. They asked what was special about it, besides being expensive jewelry. He did not say.
+
+After reconsidering, the group chose to track down and steal the Chaotic Iris again.
+
+They left the tavern.
+
+At the rest, Falcon said he was meeting friends. A place at the table was open, if the crew wanted another pair of hands and had the gael to pay for them. Who came, if anyone came, was the crew's choice.
+
+Then the Shadows of Stanish turned back toward Sprantence.
+
+They meant to sneak in again. The Chaotic Iris had a new location, and the only honest way to it was a quiet way. Karl kept them off the main lamps. Resa kept the noise down. Taplen walked as if the dark still belonged to her. Bryon's mace stayed hooded. If Hectarra was with them, she took the rear. If Feil was with them, the high ground stayed watched.
+
+The road narrowed at a bridge.
+
+A bandit party held it. Not Sprantence guards. Not the counting-house captain. People who had decided the crossing belonged to them. There was no side path worth the name. The only way through was to beat them.""",
+	"after4": """The bandits did not get a grave. They got a choice.
+
+The Shadows of Stanish had beaten the party on the bridge, and the bridge was theirs if they wanted it that way. They chose to spare the bandits.
+
+The bandits let them through.
+
+Before the crew took the far bank, the bandits warned them of possible danger ahead: a patrol outside the outskirts of Sprantence.
+
+Norton was a member of those bandits. He was not one of the bandits the party had faced on the bridge. The bandit leader sent Norton with the group to help through possible dangers.
+
+The group gratefully welcomed him.
+
+He carried fire the way Resa carried quiet magic: ready, and not wasted on a speech. At the rest after the bridge, Norton was already with them. He was not waiting on the road ahead as a stranger. He was one of the party now.
+
+The warning stayed with them. So did the job.
+
+The group targeted the info. They located the carriage transporting the Chaotic Iris.
+
+The gem was moving. Sprantence had not finished with them, and they had not finished with Sprantence.""",
+	"after5": """The carriage had been the prize of the hour, and the guards had spent that hour trying to slow them down.
+
+The Shadows of Stanish had raced the leaving carriage. Whether the road still held it or not, the info had not gone cold.
+
+They kept to what they had targeted.
+
+They pinned down the new storage of the Chaotic Iris. It sat inside a heavily guarded mansion owned by the Chaotic Iris's owner. Not the counting-house. Not a safe with a clerk who was supposed to be asleep. A house with walls, and people paid to keep those walls shut.
+
+The group had little idea of what comes after they obtain the Chaotic Iris.
+
+What comes after could cause a potential catastrophe to humanity.
+
+They went toward the mansion anyway. The Shadows of Stanish had never been good at leaving a locked thing alone. This time the lock was a house, and the song, if it was still a song, had stopped sounding like one.""",
 	"ending": "After chapter 6 the group obtained the Chaotic Iris. Vladimir took it and vanished. Yaleo asked what they had done. This is the end of episode 1.",
 }
 
@@ -108,6 +206,7 @@ const MUSIC_MUTE_DB := -80.0
 var chapter_start_player: AudioStreamPlayer
 var chapter_start_fade: Tween
 const LORE_SCROLL_PX_PER_SEC := 28.0
+const LORE_START_HOLD_SEC := 2.0
 var chapter_music_fade: Tween
 var rest_music_fade: Tween
 var lore_music_fade: Tween
@@ -121,6 +220,7 @@ var lore_scroll_id := 0
 var lore_scroll_dragging := false
 var lore_scroll_reached_end := false
 var lore_scroll_ready := false
+var lore_holding := false
 var last_sfx := ""
 var last_sfx_volume_db := 0.0
 var sfx_plays: Array = []
@@ -1835,6 +1935,7 @@ func _show_story(key: String, next: Callable) -> void:
 	title_label.text = ""
 	body_label.text = ""
 	_clear_buttons()
+	_refresh_option_menu()
 	lore_next = next
 	_show_lore_scroll(str(STORY[key]))
 
@@ -1905,10 +2006,33 @@ func _on_lore_scroll_gui_input(event: InputEvent) -> void:
 func _resume_lore_autoscroll() -> void:
 	if lore_scroll_dragging or lore_layer == null or not lore_layer.visible:
 		return
+	if lore_holding:
+		return
 	_mark_lore_end_if_needed()
 	if lore_scroll_reached_end and _lore_at_end():
 		return
 	_start_lore_autoscroll(lore_scroll_id)
+
+
+func _hold_lore_opening(scroll_id: int) -> void:
+	lore_holding = true
+	if lore_scroll:
+		lore_scroll.scroll_vertical = 0
+	if _headless():
+		lore_holding = false
+		return
+	var elapsed := 0.0
+	while elapsed < LORE_START_HOLD_SEC:
+		if scroll_id != lore_scroll_id or lore_layer == null or not lore_layer.visible:
+			lore_holding = false
+			return
+		if lore_scroll and not lore_scroll_dragging:
+			lore_scroll.scroll_vertical = 0
+		await get_tree().process_frame
+		elapsed += get_process_delta_time()
+	lore_holding = false
+	if lore_scroll and not lore_scroll_dragging:
+		lore_scroll.scroll_vertical = 0
 
 
 func _start_lore_autoscroll(scroll_id: int) -> void:
@@ -1942,6 +2066,7 @@ func _show_lore_scroll(text: String) -> void:
 	lore_scroll_dragging = false
 	lore_scroll_reached_end = false
 	lore_scroll_ready = false
+	lore_holding = false
 	_play_lore_music()
 	lore_layer.visible = true
 	lore_continue.visible = false
@@ -1957,6 +2082,11 @@ func _show_lore_scroll(text: String) -> void:
 		return
 	lore_scroll.scroll_vertical = 0
 	lore_scroll_ready = true
+	await _hold_lore_opening(scroll_id)
+	if scroll_id != lore_scroll_id or lore_layer == null or not lore_layer.visible:
+		return
+	if lore_scroll_dragging:
+		return
 	_start_lore_autoscroll(scroll_id)
 
 
@@ -1975,6 +2105,7 @@ func _hide_lore_panel() -> void:
 	lore_scroll_dragging = false
 	lore_scroll_reached_end = false
 	lore_scroll_ready = false
+	lore_holding = false
 	if lore_scroll:
 		lore_scroll.scroll_vertical = 0
 	if lore_layer:
@@ -2201,8 +2332,7 @@ func _show_deploy_hover(cid: String, button: Button) -> void:
 	var values: Array = [unit["max_hp"], unit["str"], unit["tal"], unit["agi"], unit["int"], unit["def"], unit["wil"], unit["ins"]]
 	for i in STAT_ABBR.size():
 		deploy_hover_stats[i].text = "%s %d" % [STAT_ABBR[i], int(values[i])]
-	var magic := Combat.is_magic_attack(unit)
-	deploy_hover_attack.text = "%s %d" % ["Magic attack" if magic else "Attack", Combat.raw_attack(unit)]
+	deploy_hover_attack.text = "%s %d" % [Combat.attack_stat_label(unit), Combat.raw_attack(unit)]
 	deploy_hover.visible = true
 	_place_deploy_hover(button)
 
@@ -2516,8 +2646,7 @@ func _character_hover_text(unit: Dictionary) -> String:
 	var upper := _gear_piece_name(str(gear[0]) if gear.size() > 0 else "")
 	var lower := _gear_piece_name(str(gear[1]) if gear.size() > 1 else "")
 	var third := _gear_piece_name(str(gear[2]) if gear.size() > 2 else "")
-	var magic := Combat.is_magic_attack(unit)
-	var attack_label := "Magic attack" if magic else "Attack"
+	var attack_label := Combat.attack_stat_label(unit)
 	return "%s  Lv %d\nHP %d/%d\nSTR %d TAL %d AGI %d INT %d\nDEF %d WIL %d INS %d\nWeapon %s\nGear %s / %s / %s\n%s %d\nHit %d%%\nCrit %d%%\nAvoid %d" % [
 		unit["name"], unit["level"], unit["hp"], unit["max_hp"], unit["str"], unit["tal"], unit["agi"], unit["int"], unit["def"], unit["wil"], unit["ins"],
 		Catalog.weapon_of(unit)["name"], upper, lower, third,
@@ -2565,8 +2694,7 @@ func _fill_map_card(unit: Dictionary, is_top: bool, vs_enemy: Dictionary = {}) -
 	gear_label.text = "%s\n%s / %s / %s" % [Catalog.weapon_of(unit)["name"], upper, lower, third]
 	var spell := _shown_skill_for(unit)
 	var curse := str(spell.get("kind", "")) == "curse"
-	var magic := Combat.is_magic_attack(unit, spell)
-	var attack_label := "Magic attack" if magic else "Attack"
+	var attack_label := Combat.attack_stat_label(unit, spell)
 	var attack_value := Combat.raw_attack(unit, spell)
 	var hit_value := Combat.own_hit_rate(unit, spell)
 	var crit_value := Combat.crit_chance(unit)
@@ -2585,8 +2713,7 @@ func _fill_map_card(unit: Dictionary, is_top: bool, vs_enemy: Dictionary = {}) -
 		attack_value = int(forecast["attack"])
 		hit_value = int(forecast["hit"])
 		crit_value = int(forecast["crit"])
-		magic = bool(forecast.get("magic", magic))
-		attack_label = "Magic attack" if magic else "Attack"
+		attack_label = Combat.attack_stat_label(unit, spell)
 	if curse:
 		combat_label.text = "Curse    Hit %d%%    Avoid %d" % [hit_value, Combat.avoid_rate(unit)]
 	else:
@@ -6286,8 +6413,7 @@ func _show_rest_stats(cid: String) -> void:
 		else:
 			row.text = "none"
 			row.disabled = false
-	var magic := Combat.is_magic_attack(unit)
-	var attack_label := "Magic attack" if magic else "Attack"
+	var attack_label := Combat.attack_stat_label(unit)
 	rest_combat_label.text = "%s %d    Hit %d%%    Crit %d%%    Avoid %d" % [
 		attack_label, Combat.raw_attack(unit), Combat.own_hit_rate(unit), Combat.crit_chance(unit), Combat.avoid_rate(unit)
 	]
