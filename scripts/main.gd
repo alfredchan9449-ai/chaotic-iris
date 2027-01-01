@@ -125,6 +125,7 @@ var last_sfx := ""
 var last_sfx_volume_db := 0.0
 var sfx_plays: Array = []
 const CRIT_SFX_GAIN := 1.2
+const ARROW_SFX_GAIN := 1.5
 const SFX := {
 	"sword": "res://audio/sword-hit.mp3",
 	"axe": "res://audio/axe-hit.wav",
@@ -491,6 +492,19 @@ func _play_sfx(path: String, louder: bool = false) -> void:
 	_start_sfx(path, louder)
 
 
+func _is_arrow_sfx(path: String) -> bool:
+	return path == str(SFX["arrow_ogg"]) or path == str(SFX["arrow_wav"])
+
+
+func _sfx_linear_gain(path: String, louder: bool) -> float:
+	var gain := 1.0
+	if _is_arrow_sfx(path):
+		gain *= ARROW_SFX_GAIN
+	if louder:
+		gain *= CRIT_SFX_GAIN
+	return gain
+
+
 func _start_sfx(path: String, louder: bool = false) -> AudioStreamPlayer:
 	if path == "" or not ResourceLoader.exists(path):
 		return null
@@ -500,7 +514,8 @@ func _start_sfx(path: String, louder: bool = false) -> AudioStreamPlayer:
 	var player := AudioStreamPlayer.new()
 	player.stream = stream
 	player.bus = "SFX"
-	player.volume_db = linear_to_db(CRIT_SFX_GAIN) if louder else 0.0
+	var gain := _sfx_linear_gain(path, louder)
+	player.volume_db = 0.0 if is_equal_approx(gain, 1.0) else linear_to_db(gain)
 	add_child(player)
 	last_sfx = path
 	last_sfx_volume_db = player.volume_db
