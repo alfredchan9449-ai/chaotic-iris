@@ -8338,13 +8338,22 @@ func _spell_window(spell_id: String) -> PanelContainer:
 	return frame
 
 
+func _spell_learn_message(data: Dictionary, learned: Array) -> String:
+	var lines: PackedStringArray = []
+	var school := str(data.get("school", "")).strip_edges()
+	if school != "":
+		lines.append("%s has followed the school of %s element." % [str(data.get("name", "")), school.to_lower()])
+	for sid in learned:
+		var spell_id := str(sid)
+		if Catalog.spells.has(spell_id):
+			lines.append("Spell acquired: %s" % str(Catalog.spells[spell_id]["name"]))
+	return "\n".join(lines)
+
+
 func _show_new_spell_popup(data: Dictionary, learned: Array) -> void:
 	if spell_popup == null or learned.is_empty():
 		return
-	if learned.size() > 1:
-		spell_popup_label.text = "%s learned new spells." % str(data.get("name", "Resa"))
-	else:
-		spell_popup_label.text = "%s learned a new spell." % str(data.get("name", "Resa"))
+	spell_popup_label.text = _spell_learn_message(data, learned)
 	if spell_popup_row:
 		_clear_container(spell_popup_row)
 		for sid in learned:
