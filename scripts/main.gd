@@ -134,6 +134,11 @@ The group had little idea of what comes after they obtain the Chaotic Iris.
 What comes after could cause a potential catastrophe to humanity.
 
 They went toward the mansion anyway. The Shadows of Stanish had never been good at leaving a locked thing alone. This time the lock was a house, and the song, if it was still a song, had stopped sounding like one.""",
+	"taplen_join": """The axe boss brought Felio's hunt to the tavern. The Shadows of Stanish, the crew from Stanish, had slipped Sprantence, and he meant to end them here.
+
+He spoke of killing the peasants who hid them. Then he named Taplen, a dark sorcerer who had seen the order and would not keep quiet. His people tried to pin her down and kill her before she could reach the crew.
+
+She broke that hold. She came out of a silhouette, still hunted, and stood with the Shadows of Stanish.""",
 	"ending": "After chapter 6 the group obtained the Chaotic Iris. Vladimir took it and vanished. Yaleo asked what they had done. This is the end of episode 1.",
 }
 
@@ -283,6 +288,9 @@ var map_top_exp: ProgressBar
 var map_bottom_exp: ProgressBar
 var turn_banner: Label
 var turn_banner_tween: Tween
+var join_banner: Label
+var join_banner_tween: Tween
+var lore_waiting := false
 var retreat_banner: Label
 var chapter_banner: VBoxContainer
 var chapter_banner_title: Label
@@ -1148,6 +1156,22 @@ func _build_ui() -> void:
 	turn_banner.z_index = 17
 	_apply_ui_font(turn_banner, UI_FONT_BOLD)
 	add_child(turn_banner)
+	join_banner = Label.new()
+	join_banner.visible = false
+	join_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	join_banner.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	join_banner.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	join_banner.add_theme_font_size_override("font_size", 52)
+	join_banner.add_theme_color_override("font_color", Color(0.98, 0.95, 0.86))
+	join_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	join_banner.set_anchors_preset(PRESET_CENTER)
+	join_banner.offset_left = -420
+	join_banner.offset_top = -50
+	join_banner.offset_right = 420
+	join_banner.offset_bottom = 50
+	join_banner.z_index = 21
+	_apply_ui_font(join_banner, UI_FONT_BOLD)
+	add_child(join_banner)
 	retreat_banner = Label.new()
 	retreat_banner.visible = false
 	retreat_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1701,6 +1725,7 @@ func _show_title() -> void:
 	hover_label.text = ""
 	_hide_hover_exp()
 	_hide_turn_banner()
+	_hide_join_banner()
 	_clear_buttons()
 
 
@@ -2121,10 +2146,24 @@ func _show_lore_scroll(text: String) -> void:
 func _finish_lore() -> void:
 	var next := lore_next
 	lore_next = Callable()
+	lore_waiting = false
 	_hide_lore_panel()
 	_stop_lore_music()
 	if next.is_valid():
 		next.call()
+
+
+func _show_battle_lore(text: String) -> void:
+	lore_waiting = true
+	lore_next = func() -> void:
+		lore_waiting = false
+	_stop_chapter_music()
+	await _show_lore_scroll(text)
+	if _headless():
+		_finish_lore()
+		return
+	while lore_waiting:
+		await get_tree().process_frame
 
 
 func _hide_lore_panel() -> void:
@@ -2894,6 +2933,33 @@ func _hide_turn_banner() -> void:
 	if turn_banner:
 		turn_banner.visible = false
 		turn_banner.modulate = Color.WHITE
+
+
+func _show_join_banner(text: String) -> void:
+	if join_banner == null:
+		return
+	join_banner.text = text
+	join_banner.visible = true
+	join_banner.modulate = Color(1, 1, 1, 1)
+	if join_banner_tween and join_banner_tween.is_valid():
+		join_banner_tween.kill()
+	if _headless():
+		join_banner.visible = false
+		return
+	join_banner_tween = create_tween()
+	join_banner_tween.tween_interval(2.0)
+	join_banner_tween.tween_property(join_banner, "modulate:a", 0.0, 0.4)
+	await join_banner_tween.finished
+	_hide_join_banner()
+
+
+func _hide_join_banner() -> void:
+	if join_banner_tween and join_banner_tween.is_valid():
+		join_banner_tween.kill()
+	join_banner_tween = null
+	if join_banner:
+		join_banner.visible = false
+		join_banner.modulate = Color.WHITE
 
 
 func _note_retreat(unit: Dictionary, result: Dictionary = {}) -> void:
@@ -4706,9 +4772,9 @@ func _run_enemy_phase() -> void:
 	for enemy in battle["units"]:
 		enemy["acted_this_phase"] = false
 	battle["turn"] = int(battle["turn"]) + 1
-	battle["phase"] = "player"
+	title_label.text = deploy_map["title"] + "  Turn %d" % battle["turn"]
 	_tick_cracks()
-	_spawn_for_turn(int(battle["turn"]))
+	await _spawn_for_turn(int(battle["turn"]))
 	_resolve_essence_turn()
 	for unit in battle["units"]:
 		if unit["side"] == "player":
@@ -4717,6 +4783,7 @@ func _run_enemy_phase() -> void:
 			unit["defending"] = false
 			_tick_skill_cooldowns(unit)
 			_tick_unit_buffs(unit, true)
+	battle["phase"] = "player"
 	title_label.text = deploy_map["title"] + "  Turn %d" % battle["turn"]
 	_clear_battle_log()
 	board.queue_redraw()
@@ -4917,9 +4984,7 @@ func _spawn_for_turn(turn: int) -> void:
 	battle["pending"] = still
 	if chapter == 3 and turn == 3 and not battle.get("dialogue", false):
 		battle["dialogue"] = true
-		_log("The axe boss speaks of killing peasants, and of pinning down or killing another unknown person.")
-		_log("That person appears from a silhouette. She is a sorcerer. Taplen joins.")
-		_join_taplen()
+		await _taplen_join_sequence()
 	if chapter == 5 and turn == 8 and battle.get("ch5_failed", false):
 		for spec in deploy_map.get("conditional_waves", []):
 			if int(spec["spawn"]) == 8:
@@ -4978,6 +5043,23 @@ func _nearest_open(start: Vector2i) -> Vector2i:
 	return Vector2i(-1, -1)
 
 
+func _taplen_join_sequence() -> void:
+	combat_busy = true
+	_refresh_battle_buttons()
+	_hide_map_hover()
+	_log("The axe boss speaks of killing peasants, and of pinning down or killing another unknown person.")
+	if not _headless():
+		await get_tree().create_timer(0.6).timeout
+	await _show_battle_lore(str(STORY["taplen_join"]))
+	_join_taplen()
+	_hide_map_hover()
+	_log("That person appears from a silhouette. She is a sorcerer. Taplen joins.")
+	await _show_join_banner("Taplen has joined the party")
+	_play_chapter_music()
+	combat_busy = false
+	_refresh_battle_buttons()
+
+
 func _join_taplen() -> void:
 	if not roster.has("taplen"):
 		roster["taplen"] = Catalog.character_template("taplen")
@@ -4994,6 +5076,7 @@ func _join_taplen() -> void:
 	u["pos"] = pos
 	battle["units"].append(u)
 	board.units = battle["units"]
+	board.queue_redraw()
 
 
 func _players_alive() -> int:
