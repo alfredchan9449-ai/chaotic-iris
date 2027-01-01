@@ -446,11 +446,11 @@ func make_enemy(chapter: int, spec: Dictionary) -> Dictionary:
 		"skill_cooldowns": {},
 		"chapter_flags": {},
 		"spawn": spec.get("spawn", 1),
+		"spell_levels": {},
 	}
 	if unit["class"] == "sorcerer":
-		unit["known_spells"] = ["magic_spear"]
-		unit["equipped_spells"] = ["magic_spear"]
 		unit["school"] = _enemy_school(spec["type"])
+		_assign_enemy_sorcerer_spells(unit)
 	ensure_spell_loadout(unit)
 	_apply_inborn_and_gear(unit)
 	_apply_enemy_balance(unit, chapter, spec)
@@ -472,6 +472,83 @@ func _enemy_school(type: String) -> String:
 	if type.begins_with("water"):
 		return "Water"
 	return ""
+
+
+func school_basic_damage_spell_id(school: String) -> String:
+	match school:
+		"Water":
+			return "water_splash"
+		"Fire":
+			return "flicker"
+		"Wind":
+			return "gentle_gale"
+		"Earth":
+			return "stone_spear"
+		"Light":
+			return "blind"
+		"Dark":
+			return "cauldron"
+		_:
+			return ""
+
+
+func school_new_damage_spell_ids(school: String) -> Array:
+	# New level 2 damage spells. Terrain, shield, and curse spells are not default attacks.
+	match school:
+		"Water":
+			return ["tide"]
+		"Fire":
+			return ["firework"]
+		"Wind":
+			return ["cold_front"]
+		"Earth":
+			return ["tanglethorn"]
+		"Dark":
+			return ["tarnish"]
+		_:
+			return []
+
+
+func spell_expected_value(spell: Dictionary) -> float:
+	# Damage times hit rate, using the stored spell power and hit.
+	return float(spell.get("power", 0)) * float(spell.get("hit", 0))
+
+
+func enemy_default_spell(unit: Dictionary) -> Dictionary:
+	if str(unit.get("class", "")) != "sorcerer":
+		return {}
+	for sid in unit.get("equipped_spells", []):
+		var spell_id := str(sid)
+		if spells.has(spell_id) and str(spells[spell_id].get("kind", "")) == "magic":
+			return spell_for(unit, spell_id)
+	if spells.has("magic_spear"):
+		return spells["magic_spear"]
+	return {}
+
+
+func _assign_enemy_sorcerer_spells(unit: Dictionary) -> void:
+	var school := str(unit.get("school", ""))
+	var basic_id := school_basic_damage_spell_id(school)
+	if basic_id == "":
+		unit["known_spells"] = ["magic_spear"]
+		unit["equipped_spells"] = ["magic_spear"]
+		return
+	var known: Array = [basic_id]
+	var chosen := basic_id
+	if int(unit.get("level", 1)) >= 6:
+		if not unit.has("spell_levels") or typeof(unit["spell_levels"]) != TYPE_DICTIONARY:
+			unit["spell_levels"] = {}
+		unit["spell_levels"][basic_id] = 2
+		var best_ev := spell_expected_value(spell_for(unit, basic_id))
+		for sid in school_new_damage_spell_ids(school):
+			var spell_id := str(sid)
+			known.append(spell_id)
+			var ev := spell_expected_value(spell_for(unit, spell_id))
+			if ev > best_ev:
+				best_ev = ev
+				chosen = spell_id
+	unit["known_spells"] = known
+	unit["equipped_spells"] = [chosen]
 
 
 func enemy_stat_floor(chapter: int) -> int:
