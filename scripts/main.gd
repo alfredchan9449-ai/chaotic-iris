@@ -158,6 +158,10 @@ var joined: Array = []
 var companion := ""
 var recruit := ""
 var recruited := false
+var recruit2 := ""
+var recruited2 := false
+var recruit_round := 1
+var recruit_batch_menu_open := false
 var potions := 0
 var seeds_of_life := 0
 var pending_elixir := false
@@ -272,6 +276,7 @@ var option_panel: PanelContainer
 var option_stack: VBoxContainer
 var volume_box: VBoxContainer
 var seen_recruit := false
+var seen_recruit2 := false
 var seen_shop := false
 var seen_shop_adventurer := false
 var seen_promotion_keys: Array = []
@@ -1785,12 +1790,15 @@ func _progress_payload() -> Dictionary:
 		"companion": companion,
 		"recruit": recruit,
 		"recruited": recruited,
+		"recruit2": recruit2,
+		"recruited2": recruited2,
 		"potions": potions,
 		"seeds_of_life": seeds_of_life,
 		"pending_elixir": pending_elixir,
 		"pending_manual": pending_manual,
 		"iris_taken": iris_taken,
 		"seen_recruit": seen_recruit,
+		"seen_recruit2": seen_recruit2,
 		"seen_shop": seen_shop,
 		"seen_shop_adventurer": seen_shop_adventurer,
 		"seen_promotion_keys": seen_promotion_keys.duplicate(),
@@ -1903,12 +1911,15 @@ func _apply_progress(data: Dictionary) -> void:
 	companion = str(data.get("companion", ""))
 	recruit = str(data.get("recruit", ""))
 	recruited = bool(data.get("recruited", false))
+	recruit2 = str(data.get("recruit2", ""))
+	recruited2 = bool(data.get("recruited2", false))
 	potions = int(data.get("potions", 0))
 	seeds_of_life = int(data.get("seeds_of_life", Catalog.STARTING_SEEDS))
 	pending_elixir = bool(data.get("pending_elixir", false))
 	pending_manual = bool(data.get("pending_manual", false))
 	iris_taken = bool(data.get("iris_taken", false))
 	seen_recruit = bool(data.get("seen_recruit", false))
+	seen_recruit2 = bool(data.get("seen_recruit2", false))
 	seen_shop = bool(data.get("seen_shop", false))
 	seen_shop_adventurer = bool(data.get("seen_shop_adventurer", false))
 	seen_promotion_keys = data.get("seen_promotion_keys", [])
@@ -1952,6 +1963,9 @@ func _new_game() -> void:
 	companion = ""
 	recruit = ""
 	recruited = false
+	recruit2 = ""
+	recruited2 = false
+	recruit_round = 1
 	potions = 0
 	seeds_of_life = Catalog.STARTING_SEEDS
 	pending_elixir = false
@@ -1961,6 +1975,7 @@ func _new_game() -> void:
 	pending_manual = false
 	iris_taken = false
 	seen_recruit = false
+	seen_recruit2 = false
 	seen_shop = false
 	seen_shop_adventurer = false
 	seen_promotion_keys = []
@@ -2235,6 +2250,8 @@ func _roster_ids_for_chapter() -> Array:
 			ids.append(recruit)
 	if chapter >= 5:
 		ids.append("norton")
+	if chapter >= 6 and recruit2 != "":
+		ids.append(recruit2)
 	var out: Array = []
 	for cid in ids:
 		if cid != "" and roster.has(cid):
@@ -2251,6 +2268,8 @@ func _ensure_joins() -> void:
 		roster["norton"] = Catalog.character_template("norton")
 	if recruit != "" and not roster.has(recruit):
 		roster[recruit] = Catalog.character_template(recruit)
+	if recruit2 != "" and not roster.has(recruit2):
+		roster[recruit2] = Catalog.character_template(recruit2)
 
 
 func _begin_chapter() -> void:
@@ -3199,6 +3218,9 @@ func _cancel_or_back() -> void:
 		if mode == "party" and party_spell_manage:
 			party_spell_manage = false
 			_show_party()
+			return
+		if mode == "recruit":
+			_recruit_back()
 			return
 		_open_rest()
 		return
@@ -4374,13 +4396,14 @@ func _apply_archer_skill_after(actor: Dictionary, target: Dictionary, spell: Dic
 			_log("Piercing shot hits %s for %d." % [behind["name"], applied])
 			_note_retreat(behind, {"retreated": behind.get("retreated", false), "killed": not behind.get("alive", true)})
 	if skill_name == "Pin down":
-		for _i in 2:
-			if not target.get("alive", true):
-				break
-			var fdmg := Combat.follow_up_damage_amount(actor, target, dealt)
-			var applied_follow := _apply_flat_damage(target, fdmg)
-			_play_sfx(_arrow_sound_path())
-			_log("Pin down extra arrow hits %s for %d." % [target["name"], applied_follow])
+		if not Combat.fair_fight_blocks(actor) and not Combat.fair_fight_blocks(target):
+			for _i in 2:
+				if not target.get("alive", true):
+					break
+				var fdmg := Combat.follow_up_damage_amount(actor, target, dealt)
+				var applied_follow := _apply_flat_damage(target, fdmg)
+				_play_sfx(_arrow_sound_path())
+				_log("Pin down extra arrow hits %s for %d." % [target["name"], applied_follow])
 		if target.get("alive", true):
 			target["rooted_turns"] = 1
 			_log("%s is rooted and cannot move for 1 turn." % target["name"])
@@ -5986,10 +6009,11 @@ func _open_rest() -> void:
 	party_spell_manage = false
 	_hide_recruit_confirm()
 	_add_rest_button(_framed_rest_button("Party", _show_party, false))
-	if chapter >= 3 and not recruited:
-		_add_rest_button(_framed_rest_button("Recruitment", _recruit_menu, false, not seen_recruit))
-	else:
+	var open_rounds := _open_recruit_rounds()
+	if open_rounds.is_empty():
 		_add_rest_button(_gray_button("Recruitment"))
+	else:
+		_add_rest_button(_framed_rest_button("Recruitment", _open_recruitment, false, _recruitment_is_new()))
 	if chapter >= 3:
 		var shop_new := (chapter >= 6 and not seen_shop_adventurer) or (chapter < 6 and not seen_shop)
 		_add_rest_button(_framed_rest_button("Shop", _open_shop, false, shop_new))
@@ -6170,8 +6194,84 @@ func _party_prev_page() -> void:
 		_show_party()
 
 
-func _recruit_menu() -> void:
-	seen_recruit = true
+func _recruit_round_taken(round: int) -> bool:
+	if round == 1:
+		return recruited
+	if round == 2:
+		return recruited2
+	return true
+
+
+func _recruit_round_open(round: int) -> bool:
+	if _recruit_round_taken(round):
+		return false
+	if round == 1:
+		return chapter >= 3
+	if round == 2:
+		return chapter >= 5
+	return false
+
+
+func _open_recruit_rounds() -> Array:
+	var rounds: Array = []
+	for round in [1, 2]:
+		if _recruit_round_open(round):
+			rounds.append(round)
+	return rounds
+
+
+func _recruitment_is_new() -> bool:
+	for round in _open_recruit_rounds():
+		if int(round) == 1 and not seen_recruit:
+			return true
+		if int(round) == 2 and not seen_recruit2:
+			return true
+	return false
+
+
+func _open_recruitment() -> void:
+	var rounds := _open_recruit_rounds()
+	if rounds.size() > 1:
+		_recruit_batch_menu()
+	elif rounds.size() == 1:
+		_recruit_menu(int(rounds[0]))
+
+
+func _recruit_batch_menu() -> void:
+	mode = "recruit"
+	recruit_batch_menu_open = true
+	title_label.text = "Recruitment"
+	body_label.text = ""
+	rest_menu.visible = false
+	rest_center.visible = true
+	_hide_recruit_confirm()
+	_clear_container(rest_party_row)
+	_clear_container(rest_action_row)
+	_clear_container(rest_list)
+	_clear_rest_detail()
+	_sync_rest_action_row()
+	for round in _open_recruit_rounds():
+		rest_list.add_child(_framed_rest_button("Batch %d" % int(round), _recruit_menu.bind(int(round)), false))
+	_show_rest_back(_open_rest)
+
+
+func _recruit_back() -> void:
+	if recruit_batch_menu_open:
+		_open_rest()
+		return
+	if _open_recruit_rounds().size() > 1:
+		_recruit_batch_menu()
+		return
+	_open_rest()
+
+
+func _recruit_menu(round: int = 1) -> void:
+	recruit_round = round
+	recruit_batch_menu_open = false
+	if round == 2:
+		seen_recruit2 = true
+	else:
+		seen_recruit = true
 	mode = "recruit"
 	title_label.text = "Recruitment"
 	body_label.text = "Recruitment costs 1000 gael."
@@ -6182,15 +6282,39 @@ func _recruit_menu() -> void:
 	_clear_container(rest_action_row)
 	_clear_container(rest_list)
 	_clear_rest_detail()
-	for cid in ["loreina", "rossven", "ignar"]:
-		rest_party_row.add_child(_recruit_card(cid))
-	var none := Button.new()
-	none.text = "Recruit no one"
-	none.custom_minimum_size = Vector2(180, 36)
-	none.pressed.connect(_skip_recruit)
-	rest_action_row.add_child(none)
+	for cid in Catalog.recruit_round_choices(round):
+		if str(cid) == "":
+			rest_party_row.add_child(_recruit_unset_card())
+		else:
+			rest_party_row.add_child(_recruit_card(str(cid)))
+	if round != 2:
+		var none := Button.new()
+		none.text = "Recruit no one"
+		none.custom_minimum_size = Vector2(180, 36)
+		none.pressed.connect(_skip_recruit)
+		rest_action_row.add_child(none)
 	_sync_rest_action_row()
-	_show_rest_back(_open_rest)
+	_show_rest_back(_recruit_back)
+
+
+func _recruit_unset_card() -> PanelContainer:
+	var frame := PanelContainer.new()
+	frame.custom_minimum_size = Vector2(220, 280)
+	frame.mouse_filter = Control.MOUSE_FILTER_STOP
+	frame.add_theme_stylebox_override("panel", _frame_style(Color(0.12, 0.13, 0.16), Color(0.42, 0.44, 0.5)))
+	var stack := VBoxContainer.new()
+	stack.alignment = BoxContainer.ALIGNMENT_CENTER
+	stack.add_theme_constant_override("separation", 4)
+	stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame.add_child(stack)
+	var name_label := Label.new()
+	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	name_label.add_theme_font_size_override("font_size", 20)
+	_apply_ui_font(name_label, UI_FONT_BOLD)
+	name_label.text = "Choice not set yet"
+	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stack.add_child(name_label)
+	return frame
 
 
 func _recruit_card(cid: String) -> PanelContainer:
@@ -6252,7 +6376,7 @@ func _on_recruit_card_input(event: InputEvent, cid: String) -> void:
 		_play_option_click()
 		_ask_recruit(cid)
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
-		_open_rest()
+		_recruit_back()
 
 
 func _ask_recruit(cid: String) -> void:
@@ -6276,14 +6400,20 @@ func _confirm_recruit() -> void:
 
 
 func _try_recruit(id: String) -> void:
+	if id == "" or id not in Catalog.recruit_round_choices(recruit_round):
+		return
 	if gael < 1000:
 		_log("Need 1000 gael.")
 		body_label.text = "Recruitment costs 1000 gael. The party has %d gael." % gael
 		return
 	gael -= 1000
 	_play_sfx(str(SFX["purchase"]))
-	recruit = id
-	recruited = true
+	if recruit_round == 2:
+		recruit2 = id
+		recruited2 = true
+	else:
+		recruit = id
+		recruited = true
 	roster[id] = Catalog.character_template(id)
 	_log("%s joined." % roster[id]["name"])
 	_open_rest()
@@ -7832,7 +7962,7 @@ func _draw_promotion_choices() -> void:
 		var ready := Catalog.promotion_route_ready(data, route)
 		var button := _hover_box(str(route["name"]), Vector2(260, 40))
 		button.disabled = not ready
-		if str(route.get("id", "")) == "spellbow":
+		if str(route.get("id", "")) == "spellbow" and not ready:
 			button.disabled = true
 			_gray_deploy_name(button)
 		if ready:
@@ -8712,6 +8842,8 @@ func _capture_fight_snapshot() -> void:
 		"companion": companion,
 		"recruit": recruit,
 		"recruited": recruited,
+		"recruit2": recruit2,
+		"recruited2": recruited2,
 		"potions": potions,
 		"seeds_of_life": seeds_of_life,
 		"pending_elixir": pending_elixir,
@@ -8734,6 +8866,8 @@ func _confirm_restart_level() -> void:
 	companion = str(fight_snapshot.get("companion", companion))
 	recruit = str(fight_snapshot.get("recruit", recruit))
 	recruited = bool(fight_snapshot.get("recruited", recruited))
+	recruit2 = str(fight_snapshot.get("recruit2", recruit2))
+	recruited2 = bool(fight_snapshot.get("recruited2", recruited2))
 	potions = int(fight_snapshot.get("potions", potions))
 	seeds_of_life = int(fight_snapshot.get("seeds_of_life", seeds_of_life))
 	pending_elixir = bool(fight_snapshot.get("pending_elixir", pending_elixir))
