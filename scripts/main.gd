@@ -3726,7 +3726,7 @@ func _attack_hover_text(actor: Dictionary, enemy: Dictionary) -> String:
 	var actor_opts := _attack_opts(actor, enemy, false)
 	var enemy_opts := _attack_opts(enemy, actor, true)
 	if enemy["class"] == "sorcerer":
-		enemy_opts["spell"] = Catalog.spells["magic_spear"]
+		enemy_opts["spell"] = _counter_spell(enemy)
 	return Combat.hover_forecast(actor, enemy, actor_opts, enemy_opts, _enemy_can_counter(enemy, actor))
 
 
@@ -3744,7 +3744,7 @@ func _shown_skill_for(unit: Dictionary) -> Dictionary:
 	if str(unit.get("class", "")) != "sorcerer":
 		return {}
 	if unit.get("side", "") == "enemy":
-		return Catalog.spells["magic_spear"]
+		return Catalog.enemy_default_spell(unit)
 	for sid in unit.get("equipped_spells", []):
 		var spell_id := str(sid)
 		if Catalog.spells.has(spell_id) and str(Catalog.spells[spell_id].get("kind", "")) == "magic":
@@ -3804,7 +3804,7 @@ func _skill_hover_text(actor: Dictionary, enemy: Dictionary) -> String:
 	var actor_opts := _attack_opts(actor, enemy, false, spell)
 	var enemy_opts := _attack_opts(enemy, actor, true)
 	if enemy["class"] == "sorcerer":
-		enemy_opts["spell"] = Catalog.spells["magic_spear"]
+		enemy_opts["spell"] = _counter_spell(enemy)
 	return Combat.hover_forecast(actor, enemy, actor_opts, enemy_opts, _enemy_can_counter(enemy, actor))
 
 
@@ -3903,7 +3903,7 @@ func _counter_spell(unit: Dictionary) -> Dictionary:
 	if unit.get("class", "") != "sorcerer":
 		return {}
 	if unit.get("side", "") == "enemy":
-		return Catalog.spells["magic_spear"]
+		return Catalog.enemy_default_spell(unit)
 	for sid in Catalog.usable_skill_ids(unit):
 		var spell_id := str(sid)
 		if Catalog.spells.has(spell_id) and str(Catalog.spells[spell_id].get("kind", "")) == "magic":
@@ -3965,7 +3965,7 @@ func _play_attack_visual(attacker: Dictionary, defender: Dictionary, result: Dic
 	var player_opts := _attack_opts(player, enemy, attacker.get("side", "") != "player", spell if attacker.get("side", "") == "player" else {})
 	var enemy_opts := _attack_opts(enemy, player, attacker.get("side", "") != "enemy", spell if attacker.get("side", "") == "enemy" else {})
 	if enemy.get("class", "") == "sorcerer" and attacker.get("side", "") != "enemy":
-		enemy_opts["spell"] = Catalog.spells["magic_spear"]
+		enemy_opts["spell"] = _counter_spell(enemy)
 	var player_side := Combat.forecast_side(player, enemy, player_opts)
 	var enemy_side := Combat.forecast_side(enemy, player, enemy_opts)
 	combat_view.skip_anim = _headless()
