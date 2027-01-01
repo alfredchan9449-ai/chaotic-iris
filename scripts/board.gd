@@ -120,6 +120,7 @@ func _draw() -> void:
 			if slot_marks.has(Vector2i(x, y)):
 				draw_rect(rect, Color(0.95, 0.85, 0.25, 0.28))
 				draw_string(_map_font(), rect.position + Vector2(4, tile_size - 10), str(slot_marks[Vector2i(x, y)]), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1, 0.95, 0.4))
+	_draw_barricade_frames(grid, w, h)
 	for unit in units:
 		if not unit.get("alive", true):
 			continue
@@ -157,6 +158,33 @@ func _draw() -> void:
 			if shield_x < bar_pos.x:
 				shield_x = bar_pos.x
 			draw_rect(Rect2(Vector2(shield_x, bar_pos.y), Vector2(shield_w, 4)), Color(0.95, 0.96, 0.98, 0.95))
+
+
+func _draw_barricade_frames(grid: Array, w: int, h: int) -> void:
+	var frame_w := 3.0
+	var frame_col := Color(0.9, 0.84, 0.62)
+	for y in h:
+		for x in w:
+			var ch := str(grid[y]).substr(x, 1)
+			if ch != "*" and ch != "#":
+				continue
+			var left := origin.x + float(x * tile_size)
+			var top := origin.y + float(y * tile_size)
+			var span := float(tile_size - 1)
+			if not _barricade_joins(grid, w, h, x, y - 1, ch):
+				draw_rect(Rect2(left, top, span, frame_w), frame_col)
+			if not _barricade_joins(grid, w, h, x, y + 1, ch):
+				draw_rect(Rect2(left, top + span - frame_w, span, frame_w), frame_col)
+			if not _barricade_joins(grid, w, h, x - 1, y, ch):
+				draw_rect(Rect2(left, top, frame_w, span), frame_col)
+			if not _barricade_joins(grid, w, h, x + 1, y, ch):
+				draw_rect(Rect2(left + span - frame_w, top, frame_w, span), frame_col)
+
+
+func _barricade_joins(grid: Array, w: int, h: int, x: int, y: int, ch: String) -> bool:
+	if x < 0 or y < 0 or x >= w or y >= h:
+		return false
+	return str(grid[y]).substr(x, 1) == ch
 
 
 func _unit_tile_pos(unit: Dictionary) -> Vector2:
