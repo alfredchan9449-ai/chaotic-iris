@@ -15,6 +15,7 @@ var tile_size: int = 36
 var origin: Vector2 = Vector2(8, 8)
 var slot_marks: Dictionary = {}
 var unit_draw: Dictionary = {}
+var shown_hp: Dictionary = {}
 var map_font: Font
 var opened_tiles: Array = []
 var cracks: Array = []
@@ -122,7 +123,7 @@ func _draw() -> void:
 				draw_string(_map_font(), rect.position + Vector2(4, tile_size - 10), str(slot_marks[Vector2i(x, y)]), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1, 0.95, 0.4))
 	_draw_barricade_frames(grid, w, h)
 	for unit in units:
-		if not unit.get("alive", true):
+		if not _unit_drawn(unit):
 			continue
 		var tile_pos := _unit_tile_pos(unit)
 		var center := origin + Vector2(tile_pos.x * tile_size + tile_size * 0.5, tile_pos.y * tile_size + tile_size * 0.5)
@@ -146,7 +147,11 @@ func _draw() -> void:
 		draw_string(font, center + Vector2(-label_size.x * 0.5, 5), label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, label_col)
 		var hp_w := tile_size - 8
 		var max_hp := float(maxi(1, unit["max_hp"]))
-		var ratio := float(unit["hp"]) / max_hp
+		var hp_now := int(unit["hp"])
+		var uid_hp := str(unit.get("id", ""))
+		if uid_hp != "" and shown_hp.has(uid_hp):
+			hp_now = int(shown_hp[uid_hp])
+		var ratio := float(hp_now) / max_hp
 		var bar_pos := origin + Vector2(tile_pos.x * tile_size + 4, tile_pos.y * tile_size + tile_size - 7)
 		draw_rect(Rect2(bar_pos, Vector2(hp_w, 4)), Color(0.1, 0.1, 0.1))
 		draw_rect(Rect2(bar_pos, Vector2(hp_w * ratio, 4)), Color(0.3, 0.85, 0.4))
@@ -185,6 +190,13 @@ func _barricade_joins(grid: Array, w: int, h: int, x: int, y: int, ch: String) -
 	if x < 0 or y < 0 or x >= w or y >= h:
 		return false
 	return str(grid[y]).substr(x, 1) == ch
+
+
+func _unit_drawn(unit: Dictionary) -> bool:
+	if unit.get("alive", true):
+		return true
+	var uid := str(unit.get("id", ""))
+	return uid != "" and shown_hp.has(uid) and int(shown_hp[uid]) > 0
 
 
 func _unit_tile_pos(unit: Dictionary) -> Vector2:
