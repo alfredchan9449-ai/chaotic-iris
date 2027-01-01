@@ -4859,8 +4859,8 @@ func _enemy_attack(enemy: Dictionary, target: Dictionary) -> bool:
 
 
 func _boss_holds_position(enemy: Dictionary) -> bool:
-	# Chapter 2, 3, and 4 bosses keep waiting in place. Other bosses move like other units.
-	return bool(enemy.get("boss", false)) and chapter in [2, 3, 4]
+	# Chapter 1, 5, and 6 bosses keep waiting in place. Chapter 2, 3, and 4 bosses move like other units.
+	return bool(enemy.get("boss", false)) and chapter in [1, 5, 6]
 
 
 func _enemy_is_archer(enemy: Dictionary) -> bool:
