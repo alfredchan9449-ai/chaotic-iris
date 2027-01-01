@@ -81,6 +81,9 @@ var log_scroll: ScrollContainer
 var side_box: VBoxContainer
 var board_center: CenterContainer
 var button_box: HBoxContainer
+var choice_layer: CenterContainer
+var choice_label: Label
+var choice_buttons: HBoxContainer
 var deploy_hover: PanelContainer
 var deploy_hover_name: Label
 var deploy_hover_class: Label
@@ -100,7 +103,10 @@ const REST_MUSIC := "res://audio/rest.wav"
 var lore_music: AudioStreamPlayer
 const LORE_MUSIC := "res://audio/lore-music.wav"
 const MUSIC_FADE_SEC := 2.0
+const CHAPTER_START_FADE_SEC := 6.0
 const MUSIC_MUTE_DB := -80.0
+var chapter_start_player: AudioStreamPlayer
+var chapter_start_fade: Tween
 const LORE_SCROLL_PX_PER_SEC := 28.0
 var chapter_music_fade: Tween
 var rest_music_fade: Tween
@@ -141,6 +147,8 @@ const SFX := {
 	"arrow_wav": "res://audio/arrow-attack.wav",
 	"purchase": "res://audio/purchase.wav",
 	"shield": "res://audio/shield.wav",
+	"hover": "res://audio/hover.wav",
+	"click": "res://audio/click.wav",
 }
 const SETTINGS_PATH := "user://chaotic_iris_settings.json"
 var volume_master := 100
@@ -286,10 +294,12 @@ func _ready() -> void:
 	_ensure_audio_buses()
 	_load_settings()
 	_migrate_legacy_save()
+	get_tree().node_added.connect(_on_tree_node_added)
 	_build_ui()
 	_setup_chapter_music()
 	_setup_rest_music()
 	_setup_lore_music()
+	_setup_chapter_start_player()
 	_apply_volumes()
 	_show_title()
 
@@ -500,18 +510,103 @@ func _start_sfx(path: String, louder: bool = false) -> AudioStreamPlayer:
 	return player
 
 
-func _play_sfx_until_finished(path: String) -> void:
-	var player := _start_sfx(path, false)
-	var length := 0.0
-	if player and player.stream:
-		length = float(player.stream.get_length())
-	var wait_s := length if length > 0.0 else 1.2
-	var started := Time.get_ticks_msec()
-	var finished := false
-	if player:
-		player.finished.connect(func() -> void: finished = true)
-	while not finished and float(Time.get_ticks_msec() - started) / 1000.0 < wait_s + 0.2:
-		await get_tree().process_frame
+func _setup_chapter_start_player() -> void:
+	chapter_start_player = AudioStreamPlayer.new()
+	chapter_start_player.name = "ChapterStart"
+	chapter_start_player.bus = "SFX"
+	add_child(chapter_start_player)
+	_load_chapter_start_stream()
+
+
+func _load_chapter_start_stream() -> void:
+	if chapter_start_player == null:
+		return
+	var path := str(SFX["chapter_start"])
+	if not ResourceLoader.exists(path):
+		chapter_start_player.stream = null
+		return
+	var stream = load(path)
+	if stream is AudioStreamWAV:
+		stream.loop_mode = AudioStreamWAV.LOOP_DISABLED
+	chapter_start_player.stream = stream
+	chapter_start_player.bus = "SFX"
+
+
+func _kill_chapter_start_fade() -> void:
+	if chapter_start_fade and chapter_start_fade.is_valid():
+		chapter_start_fade.kill()
+	chapter_start_fade = null
+
+
+func _set_chapter_start_linear(linear: float) -> void:
+	if chapter_start_player == null:
+		return
+	if linear <= 0.0:
+		chapter_start_player.volume_db = MUSIC_MUTE_DB
+		return
+	chapter_start_player.volume_db = linear_to_db(linear)
+
+
+func _play_chapter_start_sound() -> void:
+	if chapter_start_player == null:
+		_setup_chapter_start_player()
+	if chapter_start_player.stream == null:
+		_load_chapter_start_stream()
+	if chapter_start_player == null or chapter_start_player.stream == null:
+		return
+	_kill_chapter_start_fade()
+	chapter_start_player.bus = "SFX"
+	chapter_start_player.volume_db = 0.0
+	chapter_start_player.play()
+	last_sfx = str(SFX["chapter_start"])
+	last_sfx_volume_db = chapter_start_player.volume_db
+	sfx_plays.append(last_sfx)
+
+
+func _play_chapter_start_and_fade() -> void:
+	_play_chapter_start_sound()
+	if chapter_start_player == null or not chapter_start_player.playing:
+		await get_tree().create_timer(CHAPTER_START_FADE_SEC).timeout
+		return
+	var tween := create_tween()
+	chapter_start_fade = tween
+	tween.tween_method(_set_chapter_start_linear, 1.0, 0.0, CHAPTER_START_FADE_SEC)
+	await tween.finished
+	_kill_chapter_start_fade()
+	if chapter_start_player:
+		chapter_start_player.stop()
+		chapter_start_player.volume_db = 0.0
+
+
+func _on_tree_node_added(node: Node) -> void:
+	_hook_option_sounds(node)
+
+
+func _hook_option_sounds(node: Node) -> void:
+	if node is BaseButton:
+		_hook_button_sounds(node)
+
+
+func _hook_button_sounds(button: BaseButton) -> void:
+	if button.has_meta("option_sfx"):
+		return
+	button.set_meta("option_sfx", true)
+	button.mouse_entered.connect(_play_option_hover.bind(button))
+	button.pressed.connect(_play_option_click.bind(button))
+
+
+func _play_option_hover(node: Node = null) -> void:
+	if node is BaseButton and (node as BaseButton).disabled:
+		return
+	if node is CanvasItem and not (node as CanvasItem).is_visible_in_tree():
+		return
+	_play_sfx(str(SFX["hover"]))
+
+
+func _play_option_click(node: Node = null) -> void:
+	if node is BaseButton and (node as BaseButton).disabled:
+		return
+	_play_sfx(str(SFX["click"]))
 
 
 func _arrow_sound_path() -> String:
@@ -774,6 +869,7 @@ func _build_ui() -> void:
 	title_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title_status.visible = false
 	title_box.add_child(title_status)
+	_build_choice_layer()
 	action_popup = PanelContainer.new()
 	action_popup.visible = false
 	action_popup.z_index = 15
@@ -1376,6 +1472,50 @@ func _frame_style(bg: Color, border: Color) -> StyleBoxFlat:
 	return style
 
 
+func _build_choice_layer() -> void:
+	choice_layer = CenterContainer.new()
+	choice_layer.visible = false
+	choice_layer.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	choice_layer.mouse_filter = Control.MOUSE_FILTER_STOP
+	choice_layer.z_index = 17
+	add_child(choice_layer)
+	var stack := VBoxContainer.new()
+	stack.alignment = BoxContainer.ALIGNMENT_CENTER
+	stack.add_theme_constant_override("separation", 18)
+	choice_layer.add_child(stack)
+	choice_label = Label.new()
+	choice_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	choice_label.add_theme_font_size_override("font_size", 22)
+	_apply_ui_font(choice_label, UI_FONT_SEMIBOLD)
+	stack.add_child(choice_label)
+	choice_buttons = HBoxContainer.new()
+	choice_buttons.alignment = BoxContainer.ALIGNMENT_CENTER
+	choice_buttons.add_theme_constant_override("separation", 16)
+	stack.add_child(choice_buttons)
+
+
+func _hide_choice_layer() -> void:
+	if choice_layer:
+		choice_layer.visible = false
+	_clear_choice_buttons()
+
+
+func _clear_choice_buttons() -> void:
+	if choice_buttons == null:
+		return
+	for child in choice_buttons.get_children():
+		choice_buttons.remove_child(child)
+		child.queue_free()
+
+
+func _choice_btn(text: String, cb: Callable) -> void:
+	var button := Button.new()
+	button.text = text
+	button.custom_minimum_size = Vector2(180, 36)
+	button.pressed.connect(cb)
+	choice_buttons.add_child(button)
+
+
 func _clear_buttons() -> void:
 	_hide_deploy_hover()
 	for c in button_box.get_children():
@@ -1423,6 +1563,7 @@ func _show_title() -> void:
 	_hide_option_menu()
 	_hide_rest_back()
 	_hide_save_slots()
+	_hide_choice_layer()
 	title_box.visible = true
 	title_status.visible = false
 	title_status.text = ""
@@ -1446,6 +1587,7 @@ func _show_play_ui() -> void:
 	button_box.visible = true
 	if ui_root:
 		ui_root.offset_right = -12
+	_hide_choice_layer()
 	_hide_action_popup()
 	_hide_reward_panel()
 	_hide_rest_overlays()
@@ -1685,6 +1827,7 @@ func _show_story(key: String, next: Callable) -> void:
 	_stop_rest_music()
 	mode = "story"
 	_show_play_ui()
+	_hide_choice_layer()
 	_hide_reward_panel()
 	board.visible = false
 	side_box.visible = false
@@ -1846,13 +1989,20 @@ func _ask_companion() -> void:
 	_hide_lore_panel()
 	mode = "choice"
 	_show_play_ui()
-	title_label.text = STORY["ch1_choice"]
-	title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ui_root.visible = false
+	board.visible = false
+	side_box.visible = false
+	title_box.visible = false
+	title_label.text = ""
 	body_label.text = ""
-	body_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_clear_buttons()
-	_btn("Stay in the dark", func(): _pick_companion("feil"))
-	_btn("Rush in and fight", func(): _pick_companion("hectarra"))
+	if choice_layer:
+		choice_layer.visible = true
+	if choice_label:
+		choice_label.text = STORY["ch1_choice"]
+	_clear_choice_buttons()
+	_choice_btn("Stay in the dark", func(): _pick_companion("feil"))
+	_choice_btn("Rush in and fight", func(): _pick_companion("hectarra"))
 
 
 func _pick_companion(id: String) -> void:
@@ -5238,6 +5388,7 @@ func _hide_rest_overlays() -> void:
 		recruit_confirm.visible = false
 	if chapter_banner:
 		chapter_banner.visible = false
+	_hide_choice_layer()
 	inventory_pick = ""
 	inventory_mode = ""
 	school_pick = ""
@@ -5599,6 +5750,7 @@ func _recruit_card(cid: String) -> PanelContainer:
 	frame.add_theme_stylebox_override("panel", _frame_style(Color(0.14, 0.16, 0.22), Color(0.78, 0.8, 0.86)))
 	frame.gui_input.connect(_on_recruit_card_input.bind(cid))
 	frame.mouse_entered.connect(_light_recruit_card.bind(frame, true))
+	frame.mouse_entered.connect(_play_option_hover.bind(frame))
 	frame.mouse_exited.connect(_light_recruit_card.bind(frame, false))
 	var stack := VBoxContainer.new()
 	stack.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -5645,6 +5797,7 @@ func _light_recruit_card(frame: PanelContainer, lit: bool) -> void:
 
 func _on_recruit_card_input(event: InputEvent, cid: String) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		_play_option_click()
 		_ask_recruit(cid)
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
 		_open_rest()
@@ -7383,6 +7536,7 @@ func _chapter_place_name() -> String:
 
 func _show_chapter_intro() -> void:
 	_hide_lore_panel()
+	_hide_choice_layer()
 	_stop_lore_music()
 	_hide_retreat_banner()
 	_hide_recruit_confirm()
@@ -7407,10 +7561,10 @@ func _show_chapter_intro() -> void:
 	chapter_banner.visible = true
 	chapter_banner.modulate = Color.WHITE
 	if _headless():
-		_play_sfx(str(SFX["chapter_start"]))
+		_play_chapter_start_sound()
 		chapter_banner.visible = false
 		return
-	await _play_sfx_until_finished(str(SFX["chapter_start"]))
+	await _play_chapter_start_and_fade()
 	var tween := create_tween()
 	tween.tween_property(chapter_banner, "modulate:a", 0.0, 0.45)
 	await tween.finished
