@@ -4392,13 +4392,14 @@ func _apply_archer_skill_after(actor: Dictionary, target: Dictionary, spell: Dic
 			_log("Piercing shot hits %s for %d." % [behind["name"], applied])
 			_note_retreat(behind, {"retreated": behind.get("retreated", false), "killed": not behind.get("alive", true)})
 	if skill_name == "Pin down":
-		for _i in 2:
-			if not target.get("alive", true):
-				break
-			var fdmg := Combat.follow_up_damage_amount(actor, target, dealt)
-			var applied_follow := _apply_flat_damage(target, fdmg)
-			_play_sfx(_arrow_sound_path())
-			_log("Pin down extra arrow hits %s for %d." % [target["name"], applied_follow])
+		if not Combat.fair_fight_blocks(actor) and not Combat.fair_fight_blocks(target):
+			for _i in 2:
+				if not target.get("alive", true):
+					break
+				var fdmg := Combat.follow_up_damage_amount(actor, target, dealt)
+				var applied_follow := _apply_flat_damage(target, fdmg)
+				_play_sfx(_arrow_sound_path())
+				_log("Pin down extra arrow hits %s for %d." % [target["name"], applied_follow])
 		if target.get("alive", true):
 			target["rooted_turns"] = 1
 			_log("%s is rooted and cannot move for 1 turn." % target["name"])
@@ -7888,7 +7889,7 @@ func _draw_promotion_choices() -> void:
 		var ready := Catalog.promotion_route_ready(data, route)
 		var button := _hover_box(str(route["name"]), Vector2(260, 40))
 		button.disabled = not ready
-		if str(route.get("id", "")) == "spellbow":
+		if str(route.get("id", "")) == "spellbow" and not ready:
 			button.disabled = true
 			_gray_deploy_name(button)
 		if ready:

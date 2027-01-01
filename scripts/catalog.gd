@@ -129,7 +129,7 @@ func recruit_round_choices(round: int) -> Array:
 	if round == 1:
 		return ["loreina", "rossven", "ignar"]
 	if round == 2:
-		return ["calipa", "", ""]
+		return ["calipa", "pisto", "altride"]
 	return []
 
 
@@ -214,10 +214,28 @@ func character_template(id: String) -> Dictionary:
 			"id": "calipa", "name": "Calipa", "class": "fighter", "level": 4,
 			"gender": "female",
 			"stats": [16, 7, 9, 8, 1, 2, 4, 7],
-			"growth": [75, 50, 85, 80, 20, 30, 30, 70],
+			"growth": [65, 50, 85, 80, 20, 30, 30, 70],
 			"move": 4, "weapon": "squire_axe",
 			"gear": ["squire_vest", "squire_pants", "squire_gloves"],
 			"known_spells": [], "school": "",
+		},
+		"pisto": {
+			"id": "pisto", "name": "Pisto", "class": "fighter", "level": 2,
+			"gender": "male",
+			"stats": [16, 5, 5, 3, 3, 4, 3, 3],
+			"growth": [80, 55, 45, 35, 45, 70, 60, 65],
+			"move": 4, "weapon": "adventurer_lance",
+			"gear": ["squire_vest", "", "squire_gloves"],
+			"known_spells": [], "school": "",
+		},
+		"altride": {
+			"id": "altride", "name": "Altride", "class": "archer", "level": 4,
+			"gender": "male",
+			"stats": [15, 5, 6, 7, 8, 3, 4, 8],
+			"growth": [65, 50, 70, 75, 75, 30, 50, 90],
+			"move": 4, "weapon": "squire_bow",
+			"gear": ["squire_vest", "", "squire_gloves"],
+			"known_spells": ["aimed_shot"], "school": "",
 		},
 	}
 	var data: Dictionary = all[id].duplicate(true)
@@ -607,6 +625,8 @@ func _apply_inborn_and_gear(unit: Dictionary) -> void:
 	var promotions := int(unit.get("promotions", 0))
 	if unit["name"] == "Feil":
 		unit["tal"] += 2 + 2 * promotions
+	if unit["name"] == "Altride":
+		unit["ins"] += 4 + 4 * promotions
 	if unit["name"] in ["Bryon", "Rossven"]:
 		var bravery := 3 + 3 * promotions
 		unit["max_hp"] += bravery
@@ -1334,7 +1354,7 @@ func _passive_skills(data: Dictionary) -> Array:
 		"Hectarra":
 			out.append(_passive("fast_learner", "Fast learner", "Combat EXP +30%."))
 		"Feil":
-			out.append(_passive("snipers_wrist", "Sniper's Wrist", "TAL +2. Extra +2 for each promotion."))
+			out.append(_passive("snipers_wrist", "Sniper's Wrist", "TAL +2. Extra +2 after each promotion."))
 		"Bryon":
 			out.append(_passive("bravery", "Bravery", "HP +3. Extra +3 for each promotion."))
 		"Taplen":
@@ -1342,9 +1362,13 @@ func _passive_skills(data: Dictionary) -> Array:
 		"Norton":
 			out.append(_passive("ignition", "Ignition", "Fire spells deal +1 damage and bleed."))
 		"Ignar":
-			out.append(_passive("veteran", "Veteran", "If STR is higher than the enemy, damage +3. Extra +1 for each promotion."))
+			out.append(_passive("veteran", "Veteran", "If STR is higher than the enemy, damage +2. Extra +1 for each promotion."))
 		"Calipa":
 			out.append(_passive("lightning_reflexes", "Lightning reflexes", "If HP is lower than 90%, avoid +15."))
+		"Pisto":
+			out.append(_passive("fair_fight", "Fair fight", "Neither Pisto nor the opponent can have follow-up damage."))
+		"Altride":
+			out.append(_passive("clear_mind", "Clear mind", "INS +4. Extra +4 after each promotion."))
 	return out
 
 
@@ -1548,7 +1572,7 @@ func promotion_route_ready(data: Dictionary, route: Dictionary) -> bool:
 		return false
 	if int(data.get("promotions", 0)) > 0:
 		return false
-	if str(route.get("id", "")) == "spellbow":
+	if str(route.get("id", "")) == "spellbow" and str(data.get("id", "")) != "altride" and str(data.get("name", "")) != "Altride":
 		return false
 	if route.has("school") and str(data.get("school", "")) != str(route["school"]):
 		return false
