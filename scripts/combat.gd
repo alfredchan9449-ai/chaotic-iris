@@ -163,7 +163,7 @@ func other_attack_bonus(attacker: Dictionary, defender: Dictionary, opts: Dictio
 		if attacker.get("promoted", "") == "assassin":
 			bonus += 2
 	if attacker["name"] == "Ignar" and int(attacker["str"]) > int(defender["str"]):
-		bonus += 2 + int(attacker.get("promotions", 0))
+		bonus += 3 + int(attacker.get("promotions", 0))
 	if attacker["name"] == "Loreina":
 		var key: String = defender["id"]
 		if int(attacker.get("expose_hits", {}).get(key, 0)) > 0:

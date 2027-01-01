@@ -1354,7 +1354,7 @@ func _passive_skills(data: Dictionary) -> Array:
 		"Hectarra":
 			out.append(_passive("fast_learner", "Fast learner", "Combat EXP +30%."))
 		"Feil":
-			out.append(_passive("snipers_wrist", "Sniper's Wrist", "TAL +2. Extra +2 after each promotion."))
+			out.append(_passive("snipers_wrist", "Sniper's Wrist", "TAL +2. Extra +2 for each promotion."))
 		"Bryon":
 			out.append(_passive("bravery", "Bravery", "HP +3. Extra +3 for each promotion."))
 		"Taplen":
@@ -1362,7 +1362,7 @@ func _passive_skills(data: Dictionary) -> Array:
 		"Norton":
 			out.append(_passive("ignition", "Ignition", "Fire spells deal +1 damage and bleed."))
 		"Ignar":
-			out.append(_passive("veteran", "Veteran", "If STR is higher than the enemy, damage +2. Extra +1 for each promotion."))
+			out.append(_passive("veteran", "Veteran", "If STR is higher than the enemy, damage +3. Extra +1 for each promotion."))
 		"Calipa":
 			out.append(_passive("lightning_reflexes", "Lightning reflexes", "If HP is lower than 90%, avoid +15."))
 		"Pisto":
