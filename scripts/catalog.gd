@@ -94,7 +94,7 @@ func _build_spells() -> void:
 		"wisp": {"name": "Wisp", "kind": "shield", "school": "Light", "hit": 80, "cooldown": 0, "no_cooldown": true, "shield_int": 0.3, "reactive": true, "always_trigger": true, "description": "Always triggers. When an enemy starts combat, shields self for 30% INT before damage. Shields do not stack. A new shield refreshes to the highest shield cast or left."},
 		"tarnish": {"name": "Tarnish", "kind": "magic", "school": "Dark", "range": 2, "min_range": 1, "power": 5, "hit": 60, "cooldown": 2, "crit_bonus": 18, "description": "Dark damage. Power 5. Crit +18."},
 		"wither": {"name": "Wither", "kind": "curse", "school": "Dark", "range": 2, "min_range": 1, "hit": 75, "cooldown": 4, "wither_str": 4, "wither_int": 4, "wither_agi": 2, "wither_turns": 2, "wither_hp": 0.2, "description": "Curse spell. Enemy STR -4, INT -4, AGI -2, and loses 20% HP at the end of each of 2 turns."},
-		"aimed_shot": {"name": "Aimed shot", "kind": "physical", "school": "", "range": 0, "power": 0, "hit": 0, "power_bonus": 3, "hit_bonus": 10, "cooldown": 2, "follow_up": true, "use_weapon_range": true, "arrow": true, "description": "Follow-up possible. Uses weapon range."},
+		"aimed_shot": {"name": "Aimed shot", "kind": "physical", "school": "", "range": 0, "power": 0, "hit": 0, "power_bonus": 3, "hit_bonus": 10, "cooldown": 2, "follow_up": true, "use_weapon_range": true, "arrow": true, "description": "+3 power and +10 hit. After promotion, stronger shooting skills can be learned."},
 		"longshot": {"name": "Longshot", "kind": "physical", "school": "", "range": 0, "power": 0, "hit": 0, "cooldown": 2, "use_weapon_range": true, "arrow": true, "description": "Bonus damage +2 at range 2 and +3 at range 3."},
 		"piercing_shot": {"name": "Piercing shot", "kind": "physical", "school": "", "range": 0, "power": 0, "hit": 0, "cooldown": 1, "use_weapon_range": true, "arrow": true, "no_follow": true, "pierce": true, "description": "Deal 80% damage to the unit 1 hex behind the target. Cannot follow up."},
 		"evasive_shot": {"name": "Evasive shot", "kind": "physical", "school": "", "range": 0, "power": 0, "hit": 0, "cooldown": 2, "use_weapon_range": true, "arrow": true, "description": "Shoot as if normally, then gain +30 avoid for 1 turn."},
@@ -102,6 +102,25 @@ func _build_spells() -> void:
 		"falling_star": {"name": "Falling Star", "kind": "physical", "school": "", "range": 0, "power": 0, "hit": 0, "cooldown": 2, "use_weapon_range": true, "arrow": true, "description": "Deal 50% of the arrow's damage to at most 2 targets adjacent to the target."},
 		"fairy_shot": {"name": "Fairy Shot", "kind": "physical", "school": "", "range": 0, "power": 0, "hit": 0, "cooldown": 1, "use_weapon_range": true, "arrow": true, "description": "Gain +2 WIL and +3 INS for 1 turn, then shoot."},
 		"whisper": {"name": "Whisper", "kind": "physical", "school": "", "range": 0, "power": 0, "hit": 0, "cooldown": 2, "use_weapon_range": true, "arrow": true, "pure_magic": true, "crit_bonus": 30, "wil_ignore": 0.25, "description": "The shot becomes purely magical. This shot has +30 crit and ignores 25% of the target's WIL."},
+		"slash": {"name": "Slash", "kind": "physical", "school": "", "range": 0, "power": 0, "hit": 0, "cooldown": 2, "use_weapon_range": true, "class_skill": true, "slash": true, "description": "CD 2. The next hit bleeds for 2 actions."},
+		"dangerous_game": {"name": "Dangerous game", "kind": "physical", "school": "", "range": 0, "power": 0, "hit": 0, "cooldown": 2, "use_weapon_range": true, "class_skill": true, "dangerous_game": true, "description": "CD 2. This combat has TAL*1.5, DEF*0.8, and WIL*0.8."},
+		"body_crusher": {"name": "Body crusher", "kind": "physical", "school": "", "range": 0, "power": 0, "hit": 0, "cooldown": 3, "use_weapon_range": true, "class_skill": true, "body_crusher": true, "description": "CD 3. This attack deals +1 damage, and for every 3 STR higher than the enemy, extra +1 bonus damage (max 4 total)."},
+		"sturdy_fighter": {"name": "Sturdy fighter", "kind": "buff", "school": "", "range": 0, "cooldown": 2, "class_skill": true, "self_cast": true, "no_action": true, "description": "CD 2. A self buff that does not cost any actions. Gain +1 damage reduction and +3 HP regeneration at the start of the turn, for 2 turns."},
+		"offensive_stance": {"name": "Offensive stance", "kind": "buff", "school": "", "range": 0, "cooldown": 2, "class_skill": true, "self_cast": true, "no_action": true, "description": "CD 2. A self buff that does not cost any actions. Gains +1 STR and +10 hit for 2 turns."},
+		"restore": {"name": "Restore", "kind": "buff", "school": "", "range": 0, "cooldown": 4, "class_skill": true, "self_cast": true, "description": "CD 4. Restore (STR+TAL)*0.5 HP to self. The next damage received is reduced by 2."},
+		"team_morale": {"name": "Team morale", "kind": "buff", "school": "", "range": 0, "cooldown": 3, "class_skill": true, "self_cast": true, "description": "CD 3. Gives allies within 2 hexes a shield of DEF*0.4 value that lasts for 1 turn."},
+		"team_leader": {"name": "Team leader", "kind": "physical", "school": "", "range": 0, "power": 0, "hit": 0, "cooldown": 1, "use_weapon_range": true, "class_skill": true, "team_leader": true, "description": "CD 1. If this enemy attacked last turn, this attack deals +2 damage to them."},
+		"team_mentality": {"name": "Team mentality", "kind": "buff", "school": "", "range": 0, "cooldown": 3, "class_skill": true, "self_cast": true, "description": "CD 3. Gives allies within 2 hexes a shield of WIL*0.4 value that lasts for 1 turn."},
+		"avenge": {"name": "Avenge", "kind": "physical", "school": "", "range": 0, "power": 0, "hit": 0, "cooldown": 0, "use_weapon_range": true, "class_skill": true, "avenge": true, "description": "If this enemy attacks this character last turn, this attack always hits and follows up damage."},
+		"energy": {"name": "Energy", "kind": "buff", "school": "", "range": 0, "cooldown": 3, "class_skill": true, "self_cast": true, "no_action": true, "description": "CD 3. A self buff that does not cost any actions. Gains +2 HP regeneration for 2 turns. For each instance of damage received, +1 HP regeneration."},
+		"ultimate_violence": {"name": "Ultimate violence", "kind": "buff", "school": "", "range": 0, "cooldown": 3, "class_skill": true, "self_cast": true, "no_action": true, "description": "CD 3. A self buff that does not cost any actions. For every 5 HP missing, +1 STR for 2 turns."},
+		"mystic_shield": {"name": "Mystic shield", "kind": "buff", "school": "", "range": 0, "cooldown": 4, "class_skill": true, "self_cast": true, "description": "CD 4. Gains deflect 40% damage for 2 attacks."},
+		"spellflux": {"name": "Spellflux", "kind": "buff", "school": "", "range": 0, "cooldown": 5, "class_skill": true, "self_cast": true, "description": "CD 5. For 2 turns, for every instance of magic damage received, gains +1 WIL. After 2 turns, for every WIL gained this way, converts it into bonus damage dealt for 2 turns."},
+		"double": {"name": "Double", "kind": "physical", "school": "", "range": 0, "power": 0, "hit": 0, "cooldown": 1, "use_weapon_range": true, "class_skill": true, "guaranteed_follow": true, "description": "CD 1. Attack. Guarantees a follow-up on the mace hit."},
+		"traction": {"name": "Traction", "kind": "physical", "school": "", "range": 2, "min_range": 2, "power": 0, "hit": 0, "cooldown": 2, "class_skill": true, "traction": true, "description": "CD 2. Pulls an enemy 1 hex closer from range 2 into melee, and deals magic damage. Magic damage is calculated as if the purifier attacks once. The pull cannot move an enemy into terrain or a hex already occupied by a character."},
+		"trickster": {"name": "Trickster", "kind": "physical", "school": "", "range": 0, "power": 0, "hit": 0, "cooldown": 1, "use_weapon_range": true, "class_skill": true, "trickster": true, "description": "CD 1. This attack throws 1 more dagger towards a random enemy in range. Cannot be retaliated."},
+		"bloodtide": {"name": "Bloodtide", "kind": "physical", "school": "", "range": 0, "power": 0, "hit": 0, "cooldown": 1, "use_weapon_range": true, "class_skill": true, "bloodtide": true, "description": "CD 1. For every enemy killed this chapter, this attack has +5 crit. Whenever an attack crits, restore 15% max HP."},
+		"battle_charge": {"name": "Battle charge", "kind": "buff", "school": "", "range": 0, "cooldown": 2, "class_skill": true, "self_cast": true, "no_action": true, "description": "CD 2. Gains +2 movement this turn. If also attacks, damage dealt +1."},
 	}
 
 
@@ -406,6 +425,13 @@ func make_unit_from_character(data: Dictionary) -> Dictionary:
 		"school": data.get("school", ""),
 		"shelter_used": bool(data.get("shelter_used", false)),
 		"warden_energy": int(data.get("warden_energy", 0)),
+		"class_passive": str(data.get("class_passive", "")),
+		"class_active": str(data.get("class_active", "")),
+		"chapter_kills": int(data.get("chapter_kills", 0)),
+		"hexes_moved": int(data.get("hexes_moved", 0)),
+		"equestrian_charges": int(data.get("equestrian_charges", 0)),
+		"equestrian_cd": int(data.get("equestrian_cd", 0)),
+		"spellflux_wil": int(data.get("spellflux_wil", 0)),
 		"side": "player",
 		"boss": false,
 		"alive": true,
@@ -637,6 +663,8 @@ func _apply_inborn_and_gear(unit: Dictionary) -> void:
 		unit["def"] += 1
 	if str(unit.get("promoted", "")) == "warden":
 		unit["wil"] += 1
+	if str(unit.get("class_passive", "")) == "heavy_armory" and _heavy_armor_count(unit) >= 2:
+		unit["str"] += 1
 	for slot in unit["gear"]:
 		if slot == "" or not armor.has(slot):
 			continue
@@ -749,6 +777,7 @@ func hit_bonus(unit: Dictionary) -> int:
 			bonus += 5
 	if "precision" in unit.get("essence_equipped", []):
 		bonus += 10
+	bonus += int(unit.get("hit_temp", 0))
 	return bonus
 
 
@@ -811,7 +840,17 @@ func class_label(class_id: String) -> String:
 	return class_id
 
 
+func _heavy_armor_count(unit: Dictionary) -> int:
+	var n := 0
+	for slot in unit.get("gear", []):
+		if str(slot) != "" and armor.has(slot) and str(armor[slot].get("set", "")) == "mail":
+			n += 1
+	return n
+
+
 func can_equip_piece(unit: Dictionary, piece_id: String) -> bool:
+	if str(unit.get("class_passive", "")) == "heavy_armory" and piece_id != "" and armor.has(piece_id) and str(armor[piece_id].get("set", "")) == "mail":
+		return true
 	return str(unit.get("class", "")) in gear_classes(piece_id)
 
 
@@ -829,6 +868,9 @@ func damage_reduction(unit: Dictionary) -> int:
 		dr += 1
 	elif mail_pieces >= 2 and mail_grade in ["Well-made", "Craftman's"]:
 		dr += 1
+	if str(unit.get("class_passive", "")) == "heavy_armory" and mail_pieces >= 2:
+		dr += 1
+	dr += int(unit.get("dr_temp", 0))
 	return dr
 
 
@@ -994,13 +1036,23 @@ const ARCHER_SKILL_IDS := [
 	"falling_star", "fairy_shot", "whisper",
 ]
 
+const CLASS_SKILL_IDS := [
+	"slash", "dangerous_game", "body_crusher", "sturdy_fighter", "offensive_stance", "restore",
+	"team_morale", "team_leader", "team_mentality", "avenge", "energy", "ultimate_violence",
+	"mystic_shield", "spellflux", "double", "traction", "trickster", "bloodtide", "battle_charge",
+]
+
 
 func is_archer_skill(spell_id: String) -> bool:
 	return spell_id in ARCHER_SKILL_IDS
 
 
+func is_class_skill(spell_id: String) -> bool:
+	return spell_id in CLASS_SKILL_IDS
+
+
 func is_managed_spell(spell_id: String) -> bool:
-	return spells.has(spell_id) and not is_archer_skill(spell_id)
+	return spells.has(spell_id) and not is_archer_skill(spell_id) and not is_class_skill(spell_id)
 
 
 func archer_school_skills(promoted: String) -> Array:
@@ -1049,9 +1101,12 @@ func ensure_spell_loadout(data: Dictionary) -> void:
 			cleaned_known.append(known_id)
 		elif str(data.get("class", "")) == "archer" and is_archer_skill(known_id) and known_id not in cleaned_known:
 			cleaned_known.append(known_id)
+		elif is_class_skill(known_id) and known_id not in cleaned_known:
+			cleaned_known.append(known_id)
 	if str(data.get("class", "")) == "archer" and "aimed_shot" not in cleaned_known:
 		cleaned_known.append("aimed_shot")
 	data["known_spells"] = cleaned_known
+	ensure_class_skills(data)
 	if not data.has("equipped_spells") or typeof(data["equipped_spells"]) != TYPE_ARRAY:
 		data["equipped_spells"] = data["known_spells"].duplicate()
 	var known: Array = data["known_spells"]
@@ -1087,6 +1142,9 @@ func learn_spell(data: Dictionary, spell_id: String) -> void:
 	ensure_spell_loadout(data)
 	if spell_id not in data["known_spells"]:
 		data["known_spells"].append(spell_id)
+	if is_class_skill(spell_id):
+		data["class_active"] = spell_id
+		return
 	try_equip_spell(data, spell_id)
 
 
@@ -1101,6 +1159,9 @@ func usable_skill_ids(unit: Dictionary) -> Array:
 		var spell_id := str(sid)
 		if spell_id not in ids:
 			ids.append(spell_id)
+	var active := str(unit.get("class_active", ""))
+	if is_class_skill(active) and active not in ids:
+		ids.append(active)
 	return ids
 
 
@@ -1188,6 +1249,11 @@ func spell_stat_lines(spell_id: String, data: Dictionary = {}) -> PackedStringAr
 	var spell: Dictionary = spell_for(data, spell_id) if not data.is_empty() else spells[spell_id]
 	lines.append(str(spell["name"]))
 	var kind := str(spell.get("kind", ""))
+	if kind == "buff" and bool(spell.get("class_skill", false)):
+		if bool(spell.get("no_action", false)):
+			lines.append("Self buff. Does not cost an action.")
+		elif bool(spell.get("self_cast", false)):
+			lines.append("Self buff.")
 	if kind == "heal":
 		if float(spell.get("heal_ratio", 1.0)) > 1.0:
 			lines.append("Heal 130% INT")
@@ -1292,7 +1358,7 @@ func character_skills(data: Dictionary) -> Array:
 		var spell_id := str(sid)
 		if not spells.has(spell_id):
 			continue
-		if not is_archer_skill(spell_id) and not is_managed_spell(spell_id):
+		if not is_archer_skill(spell_id) and not is_managed_spell(spell_id) and not is_class_skill(spell_id):
 			continue
 		var spell: Dictionary = spell_for(data, spell_id)
 		skills.append({
@@ -1313,26 +1379,40 @@ func _passive_skills(data: Dictionary) -> Array:
 	match class_id:
 		"fighter":
 			out.append(_passive("precision", "Precision", "Hit +5. Extra +5 for each promotion."))
+			match str(data.get("promoted", "")):
+				"swordsman":
+					out.append(_passive("perfect_timing", "Perfect timing", "During combat, has a (TAL*1.2)% chance of blocking the physical retaliate damage."))
+				"axeman":
+					out.append(_passive("pit_fighting", "Pit fighting", "When receiving ranged damage, has a (TAL*1.5)% chance of deflecting 50% of the damage received. Deflect means the axeman receives only part of the damage and returns the other part."))
+				"lancer":
+					match str(data.get("class_passive", "")):
+						"heavy_armory":
+							out.append(_passive("heavy_armory", "Heavy armory", "Can equip heavy armor gear. When equipping at least 2 pieces of heavy armor gear, gains +1 STR and +1 damage reduction."))
+						"piercing":
+							out.append(_passive("piercing", "Piercing", "When actively attacking, has a (TAL+STR)% chance of dealing +2 damage, and extra +2 against tanks."))
+						_:
+							out.append(_passive("piercing", "Piercing", "When actively attacking, has a (TAL+STR)% chance of dealing +2 damage, and extra +2 against tanks."))
+							out.append(_passive("heavy_armory", "Heavy armory", "Can equip heavy armor gear. When equipping at least 2 pieces of heavy armor gear, gains +1 STR and +1 damage reduction."))
 		"sorcerer":
 			out.append(_passive("wisdom", "Wisdom", "INT +1. Extra +1 for each promotion."))
 		"archer":
 			out.append(_passive("precision", "Precision", "Hit +5. Extra +5 for each promotion."))
 			match str(data.get("promoted", "")):
 				"longbowman":
-					out.append(_passive("patience", "Patience", "Never follow-up damage. Instead, the shot gains bonus damage equal to 50% TAL."))
+					out.append(_passive("patience", "Patience", "No follow-up. The shot gains bonus damage equal to 50% TAL."))
 				"crossbowman":
-					out.append(_passive("multishot", "Multishot", "Shoot twice. Each shot deals 70% of the original damage. Both shots have (TAL*2)% chance of follow-up damage."))
+					out.append(_passive("multishot", "Multishot", "Two shots at 70% damage. Each shot has a (TAL times 2)% follow-up chance."))
 				"spellbow":
-					out.append(_passive("magic_shot", "Magic Shot", "30% of the shot is physical and 70% is magic. The magic part has ((INT + TAL)*2) bonus crit chance. Crit deals 1.3 times damage."))
+					out.append(_passive("magic_shot", "Magic Shot", "30% of the shot is physical and 70% is magic. DEF reduces only the physical 30%. WIL reduces only the magic 70%. The magic part gains ((INT + TAL) times 2) bonus crit chance. A crit deals 1.3 times damage."))
 		"tank":
-			out.append(_passive("resistance", "Resistance", "Lower of DEF or WIL +1. Extra +1 for each promotion."))
+			out.append(_passive("resistance", "Resistance", "Whichever of DEF or WIL is lower gets +1 in damage calculation. Extra +1 for each promotion."))
 			match str(data.get("promoted", "")):
 				"guardian":
-					out.append(_passive("shelter", "Shelter", "DEF +1. Once per map, take the damage an adjacent ally receives if that damage would kill the ally."))
+					out.append(_passive("shelter", "Shelter", "+1 DEF. Once per map, can take damage that would kill an adjacent ally."))
 				"warden":
-					out.append(_passive("strong_willed", "Strong-willed", "WIL +1. Receiving magic damage stores 20% of that damage as energy. The next attack spends all energy as bonus magic damage."))
+					out.append(_passive("strong_willed", "Strong-willed", "+1 WIL. Stores 20% of magic damage received as energy, and spends it as bonus magic damage on the next attack."))
 				"juggernaut":
-					out.append(_passive("berserk", "Berserk", "HP 100%: STR +2. 70-99%: STR +1, AGI +1. 50-69%: AGI +1, avoid +5. 30-49%: DEF +2, WIL +2. Below 30%: the next attack restores 80% of that damage as HP."))
+					out.append(_passive("berserk", "Berserk", "At 100% HP, STR +2. From 70% to 99%, STR +1 and AGI +1. From 50% to 69%, AGI +1 and avoid +5. From 30% to 49%, DEF +2 and WIL +2. Below 30%, the next attack restores 80% of that damage as HP."))
 		"magic_tank":
 			var drain_level := 1 + int(data.get("promotions", 0))
 			var drain_pct := 20
@@ -1340,12 +1420,28 @@ func _passive_skills(data: Dictionary) -> Array:
 				drain_pct = 30
 			elif drain_level == 2:
 				drain_pct = 25
-			out.append(_passive("mace_drain", "Mace drain", "Level %d. Mace hit is magic. Restore %d%% of that damage as HP." % [mini(drain_level, 3), drain_pct]))
+			out.append(_passive("mace_drain", "Mace drain", "A mace hit deals purely magical damage. Level %d restores %d%% of that damage as HP." % [mini(drain_level, 3), drain_pct]))
+			match str(data.get("promoted", "")):
+				"sentinel":
+					out.append(_passive("cleanse", "Cleanse", "Magic damage +1. Debuffs received last 1 less turn."))
+				"purifier":
+					out.append(_passive("soul_crushing", "Soul crushing", "Mace hit deals +2 damage. Enemy STR -2 and WIL -2 for 2 turns."))
 		"rogue":
-			out.append(_passive("dexterity", "Dexterity", "Crit +10. Avoid +10. Extra +5 for each promotion."))
+			out.append(_passive("dexterity", "Dexterity", "Crit +10, avoid +10. Both rise by 5 after each promotion."))
 			out.append(_passive("backstab", "Backstab", "Hitting from behind deals +2 damage."))
+			match str(data.get("promoted", "")):
+				"juggler":
+					out.append(_passive("throw", "Throw", "Daggers can be thrown. Range 1 is melee. Range 2 is a throw and deals +2 damage. Follow-up damage 30% to 50%."))
+				"assassin":
+					out.append(_passive("cutthroat", "Cutthroat", "Crit +5. Damage +2 from behind. Follow-up damage 40% to 60%."))
 		"jockey":
 			out.append(_passive("jockey_guard", "Guard", "If an attack hits, the next damage received is reduced by 2."))
+			match str(data.get("promoted", "")):
+				"knight":
+					out.append(_passive("protect_and_fight", "Protect and fight", "Damage dealt +2 if an ally is adjacent. Damage received -2 if at least 2 enemies are adjacent. Knight is a jockey promotion, not a tank."))
+				"hussar":
+					out.append(_passive("hit_and_run", "Hit and run", "Active attack damage +1. After an active attack, can move at most 2 hexes."))
+					out.append(_passive("equestrian_mastery", "Equestrian mastery", "CD 2. CD counts after the charge is consumed. For every 10 hexes moved, a charge is stored. The next attack consumes the charge, dealing 50% bonus damage and restore 80% of this bonus damage as HP."))
 	match name:
 		"Karl":
 			out.append(_passive("karl_follow_up", "Follow-up", "If AGI is higher than the enemy, follow-up is guaranteed."))
@@ -1374,6 +1470,91 @@ func _passive_skills(data: Dictionary) -> Array:
 
 func _passive(id: String, name: String, description: String) -> Dictionary:
 	return {"id": id, "name": name, "kind": "passive", "description": description}
+
+
+func promotion_active_ids(route_id: String) -> Array:
+	match route_id:
+		"swordsman":
+			return ["slash", "dangerous_game"]
+		"axeman":
+			return ["body_crusher", "sturdy_fighter"]
+		"lancer":
+			return ["offensive_stance", "restore"]
+		"guardian":
+			return ["team_morale", "team_leader"]
+		"warden":
+			return ["team_mentality", "avenge"]
+		"juggernaut":
+			return ["energy", "ultimate_violence"]
+		"sentinel":
+			return ["mystic_shield", "spellflux"]
+		"juggler":
+			return ["trickster"]
+		"assassin":
+			return ["bloodtide"]
+		"knight":
+			return ["battle_charge"]
+		_:
+			return []
+
+
+func promotion_passive_ids(route_id: String) -> Array:
+	if route_id == "lancer":
+		return ["piercing", "heavy_armory"]
+	return []
+
+
+func purifier_level6_skills() -> Array:
+	return ["double", "traction"]
+
+
+func learned_purifier_skill(data: Dictionary) -> String:
+	for sid in data.get("known_spells", []):
+		var spell_id := str(sid)
+		if spell_id in purifier_level6_skills():
+			return spell_id
+	var active := str(data.get("class_active", ""))
+	if active in purifier_level6_skills():
+		return active
+	return ""
+
+
+func grant_class_skill(data: Dictionary, spell_id: String) -> void:
+	if not is_class_skill(spell_id):
+		return
+	if not data.has("known_spells") or typeof(data["known_spells"]) != TYPE_ARRAY:
+		data["known_spells"] = []
+	if spell_id not in data["known_spells"]:
+		data["known_spells"].append(spell_id)
+	data["class_active"] = spell_id
+
+
+func grant_promotion_skills(data: Dictionary) -> void:
+	var route_id := str(data.get("promoted", ""))
+	if route_id == "":
+		return
+	var passives := promotion_passive_ids(route_id)
+	if passives.size() == 1:
+		data["class_passive"] = str(passives[0])
+	elif passives.size() > 1 and str(data.get("class_passive", "")) == "":
+		pass
+	var actives := promotion_active_ids(route_id)
+	if actives.size() == 1:
+		grant_class_skill(data, str(actives[0]))
+	elif actives.size() > 1 and str(data.get("class_active", "")) != "":
+		grant_class_skill(data, str(data.get("class_active", "")))
+
+
+func ensure_class_skills(data: Dictionary) -> void:
+	if int(data.get("promotions", 0)) < 1:
+		return
+	grant_promotion_skills(data)
+	var active := str(data.get("class_active", ""))
+	if is_class_skill(active):
+		if not data.has("known_spells") or typeof(data["known_spells"]) != TYPE_ARRAY:
+			data["known_spells"] = []
+		if active not in data["known_spells"]:
+			data["known_spells"].append(active)
 
 
 func ensure_essence_state(data: Dictionary) -> void:
@@ -1491,11 +1672,13 @@ func spell_unlocks_at_level_6(spell_id: String) -> bool:
 	for school in ["Water", "Fire", "Wind", "Earth", "Light", "Dark"]:
 		if spell_id in school_lv2_spell_ids(school):
 			return true
-	return is_archer_skill(spell_id) and spell_id != "aimed_shot"
+	if is_archer_skill(spell_id) and spell_id != "aimed_shot":
+		return true
+	return spell_id in purifier_level6_skills()
 
 
 func spell_has_range(spell: Dictionary) -> bool:
-	return spell.has("range") or bool(spell.get("use_weapon_range", false)) or str(spell.get("area", "")) != "" or bool(spell.get("reactive", false))
+	return spell.has("range") or bool(spell.get("use_weapon_range", false)) or str(spell.get("area", "")) != "" or bool(spell.get("reactive", false)) or bool(spell.get("self_cast", false))
 
 
 func elixir_effect(item_id: String) -> String:
@@ -1596,11 +1779,11 @@ func promotion_weapon_text(route: Dictionary) -> String:
 func promotion_passive_text(route_id: String) -> String:
 	match route_id:
 		"swordsman":
-			return "Precision. Sword fighter line."
+			return "Perfect timing. During combat, a (TAL*1.2)% chance of blocking physical retaliate damage."
 		"axeman":
-			return "Precision. Axe fighter line."
+			return "Pit fighting. When receiving ranged damage, a (TAL*1.5)% chance of deflecting 50% of the damage received."
 		"lancer":
-			return "Precision. Lance fighter line."
+			return "Piercing or Heavy armory. Piercing: active attack (TAL+STR)% chance of +2 damage, extra +2 against tanks. Heavy armory: can equip heavy armor; 2 pieces give +1 STR and +1 damage reduction."
 		"spell_caster_water", "spell_caster_fire", "spell_caster_wind", "spell_caster_earth":
 			return "Wisdom. INT +1, and extra +1 for each promotion."
 		"priest":
@@ -1608,29 +1791,29 @@ func promotion_passive_text(route_id: String) -> String:
 		"conjurer":
 			return "Wisdom. Dark school damage and drain."
 		"longbowman":
-			return "Patience. Never follow-up damage. Instead, bonus damage equal to 50% TAL."
+			return "Patience. No follow-up. The shot gains bonus damage equal to 50% TAL."
 		"crossbowman":
-			return "Multishot. Two shots at 70% damage. Each has (TAL*2)% follow-up chance."
+			return "Multishot. Two shots at 70% damage. Each shot has a (TAL times 2)% follow-up chance."
 		"spellbow":
-			return "Magic Shot. 30% physical and 70% magic. Magic crit bonus ((INT + TAL)*2). Crit deals 1.3 times damage."
+			return "Magic Shot. 30% physical and 70% magic. Magic crit bonus ((INT + TAL) times 2). Crit deals 1.3 times damage."
 		"guardian":
-			return "Shelter. DEF +1. Once per map, take lethal damage for an adjacent ally."
+			return "Shelter. +1 DEF. Once per map, take damage that would kill an adjacent ally."
 		"warden":
-			return "Strong-willed. WIL +1. Magic damage stores energy for the next attack."
+			return "Strong-willed. +1 WIL. Stores 20% of magic damage received as energy for the next attack."
 		"juggernaut":
 			return "Berserk. Bonuses change with current HP."
 		"sentinel":
-			return "Soul crushing. Mace hit +2, and the enemy has STR -2 and WIL -2 for 2 turns."
-		"purifier":
 			return "Cleanse. Magic damage +1. Debuffs received last 1 less turn."
+		"purifier":
+			return "Soul crushing. Mace hit +2, and the enemy has STR -2 and WIL -2 for 2 turns."
 		"juggler":
-			return "Dexterity. Daggers can be thrown to range 2."
+			return "Throw. Daggers can be thrown. Range 2 deals +2 damage. Follow-up damage 30% to 50%."
 		"assassin":
-			return "Cutthroat. Crit +5. Damage +2 from behind."
+			return "Cutthroat. Crit +5. Damage +2 from behind. Follow-up damage 40% to 60%."
 		"knight":
-			return "Protect. Damage dealt +2 if an ally is adjacent. Damage received -2 if at least 2 enemies are adjacent."
+			return "Protect and fight. Damage dealt +2 if an ally is adjacent. Damage received -2 if at least 2 enemies are adjacent."
 		"hussar":
-			return "Hit and run. Active attack damage +1. After an active attack, can move at most 2 hexes."
+			return "Hit and run. Active attack damage +1. After an active attack, can move at most 2 hexes. Equestrian mastery stores a charge every 10 hexes moved."
 		_:
 			return "Class passive follows the new class."
 

@@ -299,6 +299,8 @@ var map_top_combat: Label
 var map_bottom_combat: Label
 var map_top_exp: ProgressBar
 var map_bottom_exp: ProgressBar
+var map_top_counter: VBoxContainer
+var map_bottom_counter: VBoxContainer
 var turn_banner: Label
 var turn_banner_tween: Tween
 var join_banner: Label
@@ -396,6 +398,11 @@ var school_confirm_label: Label
 var promote_route := ""
 var promote_confirm := false
 var promote_busy := false
+var promote_choice := ""
+var promote_choice_dim: ColorRect
+var promote_choice_panel: PanelContainer
+var promote_choice_title: Label
+var promote_choice_box: VBoxContainer
 var spell_popup_dim: ColorRect
 var spell_popup: PanelContainer
 var spell_popup_label: Label
@@ -877,6 +884,7 @@ func _build_ui() -> void:
 	map_top_gear = top_bits["gear"]
 	map_top_combat = top_bits["combat"]
 	map_top_exp = top_bits["exp"]
+	map_top_counter = top_bits["counter"]
 	map_stack.add_child(map_top_card)
 	var bottom_bits := _make_map_card(false)
 	map_bottom_card = bottom_bits["card"]
@@ -886,6 +894,7 @@ func _build_ui() -> void:
 	map_bottom_gear = bottom_bits["gear"]
 	map_bottom_combat = bottom_bits["combat"]
 	map_bottom_exp = bottom_bits["exp"]
+	map_bottom_counter = bottom_bits["counter"]
 	map_stack.add_child(map_bottom_card)
 	hover_label = Label.new()
 	hover_label.visible = false
@@ -962,6 +971,7 @@ func _build_ui() -> void:
 	level_stack.add_child(level_promo_label)
 	_build_spell_popup()
 	_build_school_learn_windows()
+	_build_promotion_choice_window()
 	_build_treasure_popup()
 	_build_consume_popup()
 	_build_restart_confirm()
@@ -1378,6 +1388,10 @@ func _make_map_card(is_top: bool) -> Dictionary:
 	exp.custom_minimum_size = Vector2(240, 12)
 	exp.visible = is_top
 	card.add_child(exp)
+	var counter := VBoxContainer.new()
+	counter.add_theme_constant_override("separation", 2)
+	counter.visible = false
+	card.add_child(counter)
 	return {
 		"card": card,
 		"name": name_label,
@@ -1386,6 +1400,7 @@ func _make_map_card(is_top: bool) -> Dictionary:
 		"gear": gear,
 		"combat": combat,
 		"exp": exp,
+		"counter": counter,
 	}
 
 
@@ -1869,6 +1884,17 @@ func _restore_roster(data: Dictionary) -> Dictionary:
 		entry["move"] = int(entry.get("move", 4))
 		entry["promotions"] = int(entry.get("promotions", 0))
 		entry["promoted"] = str(entry.get("promoted", ""))
+		entry["class_passive"] = str(entry.get("class_passive", ""))
+		entry["class_active"] = str(entry.get("class_active", ""))
+		entry["chapter_kills"] = int(entry.get("chapter_kills", 0))
+		entry["hexes_moved"] = int(entry.get("hexes_moved", 0))
+		entry["equestrian_charges"] = int(entry.get("equestrian_charges", 0))
+		Catalog.ensure_class_skills(entry)
+		if str(entry.get("promoted", "")) == "lancer" and str(entry.get("class_passive", "")) == "":
+			entry["class_passive"] = "piercing"
+		var pending_actives: Array = Catalog.promotion_active_ids(str(entry.get("promoted", "")))
+		if pending_actives.size() > 1 and str(entry.get("class_active", "")) == "":
+			Catalog.grant_class_skill(entry, str(pending_actives[0]))
 		entry["carried_potions"] = int(entry.get("carried_potions", 0))
 		entry["retreated"] = bool(entry.get("retreated", false))
 		entry["school"] = str(entry.get("school", ""))
@@ -2300,6 +2326,7 @@ func _begin_chapter() -> void:
 	battle["deploy"] = {}
 	_preset_chapter_deploy()
 	_reset_essence_chapter_progress()
+	_reset_chapter_skill_progress()
 	_refresh_deploy_buttons()
 	_draw_deploy_markers()
 	_fit_board()
@@ -2646,6 +2673,14 @@ func _setup_battle() -> void:
 		u["fight_start_level"] = int(u["level"])
 		u["shelter_used"] = false
 		u["warden_energy"] = 0
+		u["class_passive"] = str(roster[cid].get("class_passive", ""))
+		u["class_active"] = str(roster[cid].get("class_active", ""))
+		u["chapter_kills"] = int(roster[cid].get("chapter_kills", 0))
+		u["hexes_moved"] = int(roster[cid].get("hexes_moved", 0))
+		u["equestrian_charges"] = int(roster[cid].get("equestrian_charges", 0))
+		u["equestrian_cd"] = 0
+		u["spellflux_wil"] = 0
+		u["spellflux_bonus"] = 0
 		_reset_essence_level_progress(cid)
 		units.append(u)
 	var pending: Array = []
@@ -2755,6 +2790,7 @@ func _fill_map_card(unit: Dictionary, is_top: bool, vs_enemy: Dictionary = {}) -
 	var gear_label: Label = map_top_gear if is_top else map_bottom_gear
 	var combat_label: Label = map_top_combat if is_top else map_bottom_combat
 	var exp_bar: ProgressBar = map_top_exp if is_top else map_bottom_exp
+	var counter_box: VBoxContainer = map_top_counter if is_top else map_bottom_counter
 	var card: VBoxContainer = map_top_card if is_top else map_bottom_card
 	if unit.is_empty():
 		card.visible = false
@@ -2821,6 +2857,47 @@ func _fill_map_card(unit: Dictionary, is_top: bool, vs_enemy: Dictionary = {}) -
 		exp_bar.value = mini(100, int(unit.get("exp", 0)))
 	else:
 		exp_bar.visible = false
+	_fill_stored_counter(counter_box, unit)
+
+
+func _fill_stored_counter(box: VBoxContainer, unit: Dictionary) -> void:
+	if box == null:
+		return
+	_clear_container(box)
+	var rows: Array = Combat.stored_values(unit)
+	if rows.is_empty():
+		box.visible = false
+		return
+	box.visible = true
+	for row in rows:
+		var value := int(row.get("value", 0))
+		var line := Label.new()
+		line.text = str(row.get("name", ""))
+		line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		line.add_theme_font_size_override("font_size", 12)
+		box.add_child(line)
+		var remaining := value
+		while remaining > 0 or value == 0:
+			var squares := HBoxContainer.new()
+			squares.alignment = BoxContainer.ALIGNMENT_CENTER
+			squares.add_theme_constant_override("separation", 3)
+			var count := mini(10, remaining) if value > 0 else 0
+			if value == 0:
+				var empty := ColorRect.new()
+				empty.custom_minimum_size = Vector2(10, 10)
+				empty.color = Color(0.22, 0.24, 0.28)
+				squares.add_child(empty)
+				box.add_child(squares)
+				break
+			for _i in count:
+				var square := ColorRect.new()
+				square.custom_minimum_size = Vector2(10, 10)
+				square.color = Color(0.95, 0.82, 0.28)
+				squares.add_child(square)
+			box.add_child(squares)
+			remaining -= count
+			if remaining <= 0:
+				break
 
 
 func _our_map_unit() -> Dictionary:
@@ -3473,6 +3550,13 @@ func _choose_skill(sid: String) -> void:
 	if bool(skill.get("reactive", false)):
 		_log("%s triggers when an enemy starts combat." % str(skill["name"]))
 		return
+	if bool(skill.get("self_cast", false)):
+		await _cast_self_class_skill(actor, sid, skill)
+		return
+	if bool(skill.get("dangerous_game", false)):
+		actor["dangerous_game"] = true
+	if bool(skill.get("bloodtide", false)):
+		actor["bloodtide_ready"] = true
 	if not Catalog.spell_has_range(skill):
 		_log("%s cannot be cast because range is unset." % str(skill["name"]))
 		return
@@ -3668,6 +3752,7 @@ func _move_unit(unit: Dictionary, pos: Vector2i) -> void:
 	unit["facing"] = pos - from
 	unit["pos"] = pos
 	unit["moved"] = true
+	_note_hexes_moved(unit, Combat.manhattan(from, pos))
 	_refresh_crack_avoid()
 	var bleed := Combat.apply_end_action_bleed(unit)
 	if bleed != "":
@@ -3819,6 +3904,9 @@ func _skill_can_target(actor: Dictionary, target: Dictionary) -> bool:
 		var weapon: Dictionary = Catalog.weapon_of(actor)
 		min_range = int(weapon["min_range"])
 		max_range = int(weapon["max_range"])
+	if bool(spell.get("traction", false)):
+		min_range = 2
+		max_range = 2
 	if _skill_is_ally_target(spell) and dist == 0:
 		return true
 	if dist < min_range or dist > max_range:
@@ -4120,6 +4208,8 @@ func _player_attack(actor: Dictionary, target: Dictionary, spell: Dictionary = {
 	_apply_cold_front(actor, spell, result)
 	await _grant_combat_exp(actor, target, result)
 	_begin_combat_seq(actor, target, result, spell, true)
+	if bool(actor.get("skip_counter", false)):
+		combat_seq["skip_counter"] = true
 	await _auto_retaliate_if_needed()
 	combat_busy = false
 	_refresh_battle_buttons()
@@ -4443,6 +4533,7 @@ func _tick_unit_buffs(unit: Dictionary, after_action: bool) -> void:
 		Combat.tick_stat_drop(unit)
 		Combat.tick_move_down(unit)
 		Combat.tick_cold_front(unit)
+		_tick_class_buff_end(unit)
 		var wither := Combat.apply_end_turn_wither(unit)
 		if wither != "":
 			_log(wither)
@@ -4461,6 +4552,8 @@ func _grant_boss_gael(enemy: Dictionary) -> void:
 
 func _auto_retaliate_if_needed() -> void:
 	if combat_seq.is_empty() or str(combat_seq.get("stage", "")) != "initiator":
+		return
+	if bool(combat_seq.get("skip_counter", false)):
 		return
 	var actor := _unit_by_id(combat_seq["actor_id"])
 	var target := _unit_by_id(combat_seq["target_id"])
@@ -4695,6 +4788,12 @@ func _try_spell(pos: Vector2i, target: Dictionary) -> void:
 		await _cast_wither(actor, target, spell)
 		return
 	_start_skill_cooldown(actor, sid)
+	if bool(spell.get("traction", false)):
+		await _cast_traction(actor, target, spell)
+		return
+	if bool(spell.get("trickster", false)):
+		await _cast_trickster(actor, target, spell)
+		return
 	await _player_attack(actor, target, spell)
 
 
@@ -4799,6 +4898,7 @@ func _run_enemy_phase() -> void:
 			continue
 		enemy["acted_this_phase"] = true
 		_tick_skill_cooldowns(enemy)
+		_tick_class_turn_start(enemy)
 		var started := await _enemy_act(enemy)
 		_tick_unit_buffs(enemy, true)
 		if started:
@@ -4820,6 +4920,7 @@ func _run_enemy_phase() -> void:
 			unit["moved"] = false
 			unit["defending"] = false
 			_tick_skill_cooldowns(unit)
+			_tick_class_turn_start(unit)
 			_tick_unit_buffs(unit, true)
 	battle["phase"] = "player"
 	title_label.text = deploy_map["title"] + "  Turn %d" % battle["turn"]
@@ -5120,6 +5221,7 @@ func _animate_unit_path(unit: Dictionary, path: Array) -> void:
 			board.units = battle["units"]
 			board.queue_redraw()
 	unit["pos"] = path[path.size() - 1]
+	_note_hexes_moved(unit, maxi(0, path.size() - 1))
 	_refresh_crack_avoid()
 	if board:
 		board.unit_draw.erase(uid)
@@ -5561,6 +5663,11 @@ func _sync_roster_unit(unit: Dictionary) -> void:
 	data["school_point_granted"] = bool(unit.get("school_point_granted", data.get("school_point_granted", false)))
 	data["promotions"] = unit.get("promotions", 0)
 	data["promoted"] = unit.get("promoted", "")
+	data["class_passive"] = unit.get("class_passive", data.get("class_passive", ""))
+	data["class_active"] = unit.get("class_active", data.get("class_active", ""))
+	data["chapter_kills"] = int(unit.get("chapter_kills", data.get("chapter_kills", 0)))
+	data["hexes_moved"] = int(unit.get("hexes_moved", data.get("hexes_moved", 0)))
+	data["equestrian_charges"] = int(unit.get("equestrian_charges", data.get("equestrian_charges", 0)))
 	data["essence_owned"] = data.get("essence_owned", unit.get("essence_owned", []))
 	data["essence_equipped"] = data.get("essence_equipped", unit.get("essence_equipped", []))
 	Catalog.ensure_essence_state(data)
@@ -7384,7 +7491,9 @@ func _growth_menu() -> void:
 		inventory_center.visible = false
 	rest_center.visible = true
 	school_pick = ""
+	promote_choice = ""
 	_hide_school_learn_windows()
+	_hide_promotion_choice_window()
 	_mark_promotions_seen()
 	_draw_school_panel()
 	_clear_buttons()
@@ -7437,6 +7546,11 @@ func _school_learnable_spell_ids(data: Dictionary) -> Array:
 			var spell_id := str(sid)
 			if Catalog.spells.has(spell_id):
 				ids.append(spell_id)
+	elif str(data.get("promoted", "")) == "purifier" and int(data.get("level", 1)) >= 6 and Catalog.learned_purifier_skill(data) == "":
+		for sid in Catalog.purifier_level6_skills():
+			var skill_id := str(sid)
+			if Catalog.spells.has(skill_id):
+				ids.append(skill_id)
 	return ids
 
 
@@ -7466,7 +7580,9 @@ func _draw_school_panel() -> void:
 	_clear_container(rest_list)
 	_clear_rest_detail()
 	school_learn_open = _school_learn_window_open()
-	if school_pick != "" and not _school_character_can_act(school_pick):
+	if promote_choice == "":
+		_hide_promotion_choice_window()
+	if school_pick != "" and promote_choice == "" and not _school_character_can_act(school_pick):
 		school_pick = ""
 	for cid in _party_member_ids():
 		var can_act := _school_character_can_act(str(cid))
@@ -7474,7 +7590,9 @@ func _draw_school_panel() -> void:
 	if school_pick != "":
 		_show_rest_stats(school_pick)
 		var data: Dictionary = roster[school_pick]
-		if promote_confirm and promote_route != "" and promote_route != "choosing":
+		if promote_choice != "":
+			_draw_promotion_skill_choice(data)
+		elif promote_confirm and promote_route != "" and promote_route != "choosing":
 			_draw_promotion_confirm(data)
 		elif promote_route == "choosing":
 			pass
@@ -7706,7 +7824,10 @@ func _confirm_school_learn() -> void:
 	if kind == "schools":
 		_choose_school(cid, choice_id)
 	elif kind == "skills":
-		_choose_archer_skill(cid, choice_id)
+		if roster.has(cid) and str(roster[cid].get("promoted", "")) == "purifier":
+			_choose_purifier_skill(cid, choice_id)
+		else:
+			_choose_archer_skill(cid, choice_id)
 	else:
 		_choose_sorcerer_lv2_spell(cid, choice_id)
 
@@ -7873,9 +7994,32 @@ func _choose_archer_skill(cid: String, spell_id: String) -> void:
 	_save_game()
 	_show_new_spell_popup(data, [spell_id])
 
+
+func _choose_purifier_skill(cid: String, spell_id: String) -> void:
+	if not roster.has(cid):
+		return
+	var data: Dictionary = roster[cid]
+	if str(data.get("promoted", "")) != "purifier":
+		return
+	if int(data.get("level", 1)) < 6:
+		return
+	if Catalog.learned_purifier_skill(data) != "":
+		return
+	if spell_id not in Catalog.purifier_level6_skills():
+		return
+	Catalog.learn_spell(data, spell_id)
+	_log("%s learned %s." % [data["name"], Catalog.spells[spell_id]["name"]])
+	school_pick = cid
+	_hide_school_learn_windows()
+	_draw_school_panel()
+	_save_game()
+	_show_new_spell_popup(data, [spell_id])
+
 func _school_back() -> void:
 	if _school_learn_window_open():
 		_school_learn_back()
+		return
+	if promote_choice != "":
 		return
 	if promote_confirm or promote_route != "":
 		promote_confirm = false
@@ -7971,6 +8115,7 @@ func _draw_promotion_choices() -> void:
 		button.mouse_exited.connect(_hide_item_prompt)
 		rest_list.add_child(button)
 	promote_route = "choosing"
+	_scroll_rest_to_choices()
 
 
 func _show_promotion_hover(route: Dictionary) -> void:
@@ -8002,6 +8147,15 @@ func _draw_promotion_confirm(data: Dictionary) -> void:
 	var no := _hover_box("Reconsider", Vector2(160, 36))
 	no.pressed.connect(_school_back)
 	rest_list.add_child(no)
+	_scroll_rest_to_choices()
+
+
+func _scroll_rest_to_choices() -> void:
+	if rest_scroll == null or rest_list == null:
+		return
+	await get_tree().process_frame
+	if rest_scroll and rest_list and rest_list.get_child_count() > 0:
+		rest_scroll.ensure_control_visible(rest_list)
 
 
 func _promotion_route_by_id(data: Dictionary, route_id: String) -> Dictionary:
@@ -8049,6 +8203,9 @@ func _apply_promotion(cid: String, route_id: String) -> void:
 			await get_tree().create_timer(0.28).timeout
 	d["promotions"] = 1
 	d["promoted"] = str(route["id"])
+	d["class_passive"] = ""
+	d["class_active"] = ""
+	Catalog.grant_promotion_skills(d)
 	var upgraded: Array = Catalog.upgrade_learned_spells(d)
 	Catalog.upgrade_taplen_gear(d)
 	if upgraded.size() > 0:
@@ -8094,7 +8251,148 @@ func _apply_promotion(cid: String, route_id: String) -> void:
 		while consume_awaiting:
 			await get_tree().process_frame
 	promote_busy = false
+	_begin_promotion_skill_choice(cid)
+
+
+func _begin_promotion_skill_choice(cid: String) -> void:
+	if not roster.has(cid):
+		_draw_school_panel()
+		return
+	var data: Dictionary = roster[cid]
+	var route_id := str(data.get("promoted", ""))
+	if Catalog.promotion_passive_ids(route_id).size() > 1 and str(data.get("class_passive", "")) == "":
+		promote_choice = "passive"
+		school_pick = cid
+		_draw_school_panel()
+		return
+	if Catalog.promotion_active_ids(route_id).size() > 1 and str(data.get("class_active", "")) == "":
+		promote_choice = "active"
+		school_pick = cid
+		_draw_school_panel()
+		return
+	promote_choice = ""
+	_hide_promotion_choice_window()
 	_draw_school_panel()
+
+
+func _build_promotion_choice_window() -> void:
+	promote_choice_dim = ColorRect.new()
+	promote_choice_dim.visible = false
+	promote_choice_dim.color = Color(0.04, 0.05, 0.07, 0.55)
+	promote_choice_dim.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	promote_choice_dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	promote_choice_dim.z_index = 30
+	add_child(promote_choice_dim)
+	promote_choice_panel = PanelContainer.new()
+	promote_choice_panel.visible = false
+	promote_choice_panel.set_anchors_preset(PRESET_CENTER)
+	promote_choice_panel.offset_left = -280
+	promote_choice_panel.offset_top = -250
+	promote_choice_panel.offset_right = 280
+	promote_choice_panel.offset_bottom = 250
+	promote_choice_panel.z_index = 31
+	promote_choice_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	promote_choice_panel.add_theme_stylebox_override("panel", _frame_style(Color(0.11, 0.12, 0.16, 0.97), Color(0.78, 0.8, 0.86)))
+	add_child(promote_choice_panel)
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	promote_choice_panel.add_child(scroll)
+	var stack := VBoxContainer.new()
+	stack.alignment = BoxContainer.ALIGNMENT_CENTER
+	stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	stack.add_theme_constant_override("separation", 10)
+	scroll.add_child(stack)
+	promote_choice_title = Label.new()
+	promote_choice_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	promote_choice_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	promote_choice_title.add_theme_font_size_override("font_size", 20)
+	_apply_ui_font(promote_choice_title, UI_FONT_BOLD)
+	stack.add_child(promote_choice_title)
+	promote_choice_box = VBoxContainer.new()
+	promote_choice_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	promote_choice_box.add_theme_constant_override("separation", 12)
+	stack.add_child(promote_choice_box)
+
+
+func _hide_promotion_choice_window() -> void:
+	if promote_choice_panel:
+		promote_choice_panel.visible = false
+	if promote_choice_dim:
+		promote_choice_dim.visible = false
+
+
+func _draw_promotion_skill_choice(data: Dictionary) -> void:
+	_clear_container(rest_list)
+	if promote_choice_box == null:
+		return
+	_clear_container(promote_choice_box)
+	if promote_choice == "passive":
+		promote_choice_title.text = "Choose 1 passive for %s." % str(data["name"])
+	else:
+		promote_choice_title.text = "Choose 1 active for %s." % str(data["name"])
+	var ids: Array = Catalog.promotion_passive_ids(str(data.get("promoted", ""))) if promote_choice == "passive" else Catalog.promotion_active_ids(str(data.get("promoted", "")))
+	for sid in ids:
+		var skill_id := str(sid)
+		var box := VBoxContainer.new()
+		box.add_theme_constant_override("separation", 4)
+		var button := _hover_box(_promotion_choice_name(skill_id), Vector2(280, 36))
+		button.pressed.connect(_choose_promotion_skill.bind(skill_id))
+		box.add_child(button)
+		for line in _promotion_choice_info(skill_id):
+			var info := _prompt_line(str(line), true)
+			info.custom_minimum_size = Vector2(480, 0)
+			box.add_child(info)
+		promote_choice_box.add_child(box)
+	promote_choice_dim.visible = true
+	promote_choice_panel.visible = true
+	promote_choice_panel.move_to_front()
+
+
+func _promotion_choice_name(skill_id: String) -> String:
+	if Catalog.spells.has(skill_id):
+		return str(Catalog.spells[skill_id]["name"])
+	match skill_id:
+		"piercing":
+			return "Piercing"
+		"heavy_armory":
+			return "Heavy armory"
+		_:
+			return skill_id.capitalize()
+
+
+func _promotion_choice_info(skill_id: String) -> PackedStringArray:
+	var lines: PackedStringArray = []
+	if Catalog.spells.has(skill_id):
+		lines.append(str(Catalog.spells[skill_id].get("description", "")))
+		var cd := int(Catalog.spells[skill_id].get("cooldown", 0))
+		if cd > 0:
+			lines.append("Cooldown %d" % cd)
+		return lines
+	if skill_id == "piercing":
+		lines.append("When actively attacking, has a (TAL+STR)% chance of dealing +2 damage, and extra +2 against tanks.")
+	elif skill_id == "heavy_armory":
+		lines.append("Can equip heavy armor gear. When equipping at least 2 pieces of heavy armor gear, gains +1 STR and +1 damage reduction.")
+	return lines
+
+
+func _choose_promotion_skill(skill_id: String) -> void:
+	if school_pick == "" or not roster.has(school_pick):
+		return
+	var data: Dictionary = roster[school_pick]
+	if promote_choice == "passive":
+		if skill_id not in Catalog.promotion_passive_ids(str(data.get("promoted", ""))):
+			return
+		data["class_passive"] = skill_id
+		_log("%s learned %s." % [data["name"], _promotion_choice_name(skill_id)])
+	elif promote_choice == "active":
+		if skill_id not in Catalog.promotion_active_ids(str(data.get("promoted", ""))):
+			return
+		Catalog.grant_class_skill(data, skill_id)
+		_log("%s learned %s." % [data["name"], _promotion_choice_name(skill_id)])
+	_save_game()
+	_begin_promotion_skill_choice(school_pick)
 
 
 func _promote(cid: String) -> void:
@@ -8161,6 +8459,209 @@ func _essence_data(unit: Dictionary) -> Dictionary:
 func _essence_progress(data: Dictionary) -> Dictionary:
 	Catalog.ensure_essence_state(data)
 	return data["essence_progress"]
+
+
+func _reset_chapter_skill_progress() -> void:
+	for cid in roster:
+		var data: Dictionary = roster[cid]
+		data["chapter_kills"] = 0
+		data["hexes_moved"] = 0
+		data["equestrian_charges"] = 0
+
+
+func _note_hexes_moved(unit: Dictionary, steps: int) -> void:
+	if steps <= 0:
+		return
+	unit["hexes_moved"] = int(unit.get("hexes_moved", 0)) + steps
+	if str(unit.get("promoted", "")) != "hussar":
+		return
+	while int(unit.get("hexes_moved", 0)) >= 10:
+		unit["hexes_moved"] = int(unit["hexes_moved"]) - 10
+		unit["equestrian_charges"] = int(unit.get("equestrian_charges", 0)) + 1
+		_log("%s stores an Equestrian mastery charge." % unit["name"])
+
+
+func _tick_class_turn_start(unit: Dictionary) -> void:
+	if unit.is_empty() or not unit.get("alive", true):
+		return
+	unit["attacked_last_turn"] = bool(unit.get("attacked_this_turn", false))
+	unit["attacked_this_turn"] = false
+	unit["last_hit_by_last_turn"] = str(unit.get("last_hit_by", ""))
+	if int(unit.get("shield_turns", 0)) > 0:
+		unit["shield_turns"] = int(unit["shield_turns"]) - 1
+		if int(unit["shield_turns"]) <= 0:
+			unit["shield"] = 0
+	if int(unit.get("equestrian_cd", 0)) > 0:
+		unit["equestrian_cd"] = int(unit["equestrian_cd"]) - 1
+	var regen := 0
+	if int(unit.get("sturdy_turns", 0)) > 0:
+		regen += 3
+	if int(unit.get("energy_turns", 0)) > 0:
+		regen += int(unit.get("energy_regen", 2))
+	if regen > 0:
+		unit["hp"] = mini(int(unit["max_hp"]), int(unit["hp"]) + regen)
+		_log("%s regenerates %d HP." % [unit["name"], regen])
+	if int(unit.get("spellflux_store_turns", 0)) > 0:
+		unit["spellflux_store_turns"] = int(unit["spellflux_store_turns"]) - 1
+		if int(unit["spellflux_store_turns"]) <= 0:
+			unit["spellflux_bonus"] = int(unit.get("spellflux_wil", 0))
+			unit["spellflux_bonus_turns"] = 2
+			_log("%s converts Spellflux into +%d damage for 2 turns." % [unit["name"], int(unit["spellflux_bonus"])])
+	elif int(unit.get("spellflux_bonus_turns", 0)) > 0:
+		unit["spellflux_bonus_turns"] = int(unit["spellflux_bonus_turns"]) - 1
+		if int(unit["spellflux_bonus_turns"]) <= 0:
+			unit["spellflux_bonus"] = 0
+			unit["spellflux_wil"] = 0
+
+
+func _tick_class_buff_end(unit: Dictionary) -> void:
+	if int(unit.get("sturdy_turns", 0)) > 0:
+		unit["sturdy_turns"] = int(unit["sturdy_turns"]) - 1
+		if int(unit["sturdy_turns"]) <= 0:
+			unit["dr_temp"] = 0
+	if int(unit.get("stance_turns", 0)) > 0:
+		unit["stance_turns"] = int(unit["stance_turns"]) - 1
+		if int(unit["stance_turns"]) <= 0:
+			unit["str_temp"] = 0
+			unit["hit_temp"] = 0
+	if int(unit.get("energy_turns", 0)) > 0:
+		unit["energy_turns"] = int(unit["energy_turns"]) - 1
+		if int(unit["energy_turns"]) <= 0:
+			unit["energy_regen"] = 0
+	if int(unit.get("violence_turns", 0)) > 0:
+		unit["violence_turns"] = int(unit["violence_turns"]) - 1
+		if int(unit["violence_turns"]) <= 0:
+			unit["violence_str"] = 0
+	if bool(unit.get("battle_charge", false)):
+		unit["battle_charge"] = false
+		if unit.has("base_move_charge"):
+			unit["move"] = int(unit["base_move_charge"])
+			unit.erase("base_move_charge")
+
+
+func _cast_self_class_skill(actor: Dictionary, sid: String, skill: Dictionary) -> void:
+	_hide_action_popup()
+	_start_skill_cooldown(actor, sid)
+	match sid:
+		"sturdy_fighter":
+			actor["dr_temp"] = 1
+			actor["sturdy_turns"] = 2
+			_log("%s uses Sturdy fighter. +1 damage reduction and +3 HP regeneration for 2 turns." % actor["name"])
+		"offensive_stance":
+			actor["str_temp"] = 1
+			actor["hit_temp"] = 10
+			actor["stance_turns"] = 2
+			_log("%s uses Offensive stance. +1 STR and +10 hit for 2 turns." % actor["name"])
+		"restore":
+			var heal := int(round(float(Combat.stat_of(actor, "str") + Combat.stat_of(actor, "tal")) * 0.5))
+			actor["hp"] = mini(int(actor["max_hp"]), int(actor["hp"]) + heal)
+			actor["restore_guard"] = true
+			_log("%s uses Restore and recovers %d HP." % [actor["name"], heal])
+		"team_morale":
+			_apply_team_shield(actor, int(round(float(Combat.stat_of(actor, "def")) * 0.4)))
+			_log("%s uses Team morale." % actor["name"])
+		"team_mentality":
+			_apply_team_shield(actor, int(round(float(Combat.stat_of(actor, "wil")) * 0.4)))
+			_log("%s uses Team mentality." % actor["name"])
+		"energy":
+			actor["energy_turns"] = 2
+			actor["energy_regen"] = 2
+			_log("%s uses Energy. +2 HP regeneration for 2 turns." % actor["name"])
+		"ultimate_violence":
+			var missing := maxi(0, int(actor["max_hp"]) - int(actor["hp"]))
+			actor["violence_str"] = int(missing / 5)
+			actor["violence_turns"] = 2
+			_log("%s uses Ultimate violence. STR +%d for 2 turns." % [actor["name"], int(actor["violence_str"])])
+		"mystic_shield":
+			actor["mystic_shield_hits"] = 2
+			_log("%s uses Mystic shield. Deflect 40% for 2 attacks." % actor["name"])
+		"spellflux":
+			actor["spellflux_store_turns"] = 2
+			actor["spellflux_wil"] = 0
+			actor["spellflux_bonus"] = 0
+			_log("%s uses Spellflux." % actor["name"])
+		"battle_charge":
+			if not actor.has("base_move_charge"):
+				actor["base_move_charge"] = int(actor["move"])
+			actor["move"] = int(actor["move"]) + 2
+			actor["battle_charge"] = true
+			if actor.get("moved", false):
+				actor["moved"] = false
+			_log("%s uses Battle charge. +2 movement this turn." % actor["name"])
+		_:
+			_log("%s uses %s." % [actor["name"], skill.get("name", sid)])
+	_sync_roster_unit(actor)
+	if bool(skill.get("no_action", false)):
+		_recompute_ranges(actor)
+		_show_action_window()
+		board.queue_redraw()
+		_refresh_map_panel(actor)
+		return
+	await _try_open_tile(actor)
+	actor["acted"] = true
+	move_undo = {}
+	selected_id = ""
+	awaiting = ""
+	board.reachable = {}
+	board.attackable = {}
+	board.queue_redraw()
+	_refresh_battle_buttons()
+	_after_player_action()
+
+
+func _apply_team_shield(actor: Dictionary, amount: int) -> void:
+	for other in battle.get("units", []):
+		if str(other.get("side", "")) != str(actor.get("side", "")):
+			continue
+		if not other.get("alive", true):
+			continue
+		if Combat.manhattan(actor["pos"], other["pos"]) > 2:
+			continue
+		other["shield"] = maxi(int(other.get("shield", 0)), amount)
+		other["shield_turns"] = 1
+		other["shield_caster"] = str(actor.get("cid", actor.get("id", "")))
+	_play_sfx(str(SFX["shield"]))
+
+
+func _cast_traction(actor: Dictionary, target: Dictionary, spell: Dictionary) -> void:
+	var dest: Vector2i = actor["pos"]
+	var from: Vector2i = target["pos"]
+	var step := Vector2i(signi(dest.x - from.x), signi(dest.y - from.y))
+	if absi(step.x) >= absi(step.y):
+		step = Vector2i(step.x, 0)
+	else:
+		step = Vector2i(0, step.y)
+	var pull: Vector2i = from + step
+	if pull != dest and _in_bounds(pull) and not _blocked_move(pull) and _unit_at(pull).is_empty():
+		target["pos"] = pull
+		_log("%s pulls %s closer." % [actor["name"], target["name"]])
+	else:
+		_log("Traction cannot pull %s into that hex." % target["name"])
+	await _player_attack(actor, target, spell)
+
+
+func _cast_trickster(actor: Dictionary, target: Dictionary, spell: Dictionary) -> void:
+	actor["skip_counter"] = true
+	await _player_attack(actor, target, spell)
+	combat_seq["skip_counter"] = true
+	actor["skip_counter"] = false
+	var weapon: Dictionary = Catalog.weapon_of(actor)
+	var choices: Array = []
+	for other in battle.get("units", []):
+		if other.get("side", "") != "enemy" or not other.get("alive", true):
+			continue
+		var dist := Combat.manhattan(actor["pos"], other["pos"])
+		if dist >= int(weapon["min_range"]) and dist <= int(weapon["max_range"]):
+			choices.append(other)
+	if choices.is_empty():
+		return
+	var extra: Dictionary = choices[randi() % choices.size()]
+	_log("%s throws 1 more dagger towards %s." % [actor["name"], extra["name"]])
+	var extra_opts := _attack_opts(actor, extra, false, spell)
+	var extra_result := Combat.resolve_attack(actor, extra, extra_opts)
+	_note_retreat(extra, extra_result)
+	_log(str(extra_result.get("log", "")))
+	combat_seq["skip_counter"] = true
 
 
 func _reset_essence_chapter_progress() -> void:
