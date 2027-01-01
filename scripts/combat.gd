@@ -113,6 +113,21 @@ func is_magic_attack(attacker: Dictionary, spell: Dictionary = {}) -> bool:
 	return uses_magic_stats(attacker, spell)
 
 
+func shows_magic_attack(attacker: Dictionary, spell: Dictionary = {}) -> bool:
+	# Label only. Damage still uses is_magic_attack and the locked formulas.
+	if is_magic_attack(attacker, spell):
+		return true
+	var klass := str(attacker.get("class", ""))
+	if klass == "sorcerer" or klass == "magic_tank":
+		return true
+	var weapon: Dictionary = Catalog.weapon_of(attacker)
+	return bool(weapon.get("magic", false))
+
+
+func attack_stat_label(attacker: Dictionary, spell: Dictionary = {}) -> String:
+	return "Magic attack" if shows_magic_attack(attacker, spell) else "Attack"
+
+
 func skill_uses_weapon(spell: Dictionary) -> bool:
 	return not spell.is_empty() and bool(spell.get("use_weapon_range", false) or spell.get("kind", "") == "physical")
 
@@ -354,12 +369,14 @@ func forecast_side(attacker: Dictionary, defender: Dictionary, opts: Dictionary 
 		"crit": crit_chance(attacker, spell),
 		"follow_up": follow,
 		"magic": is_magic_attack(attacker, spell),
+		"magic_label": shows_magic_attack(attacker, spell),
 	}
 
 
 func forecast_text(side: Dictionary) -> String:
-	return "%s\nHP %d\nAttack %s\nHit %d%%\nCrit %d%%" % [
-		side["name"], side["hp"], side["attack_text"], side["hit"], side["crit"]
+	var attack_name := "Magic attack" if bool(side.get("magic_label", side.get("magic", false))) else "Attack"
+	return "%s\nHP %d\n%s %s\nHit %d%%\nCrit %d%%" % [
+		side["name"], side["hp"], attack_name, side["attack_text"], side["hit"], side["crit"]
 	]
 
 
@@ -370,7 +387,7 @@ func hover_forecast(actor: Dictionary, enemy: Dictionary, actor_opts: Dictionary
 		var right := forecast_side(enemy, actor, enemy_opts)
 		text += "\n\n" + forecast_text(right)
 	else:
-		text += "\n\n%s\nHP %d\nAttack —\nHit —\nCrit —" % [enemy["name"], int(enemy["hp"])]
+		text += "\n\n%s\nHP %d\n%s —\nHit —\nCrit —" % [enemy["name"], int(enemy["hp"]), attack_stat_label(enemy)]
 	return text
 
 
