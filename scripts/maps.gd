@@ -121,7 +121,7 @@ func _ch2() -> Dictionary:
 			{"code": "C", "tile": "F6", "type": "mace_tank", "level": 2, "spawn": 1, "boss": false, "name": "Mace tank"},
 			{"code": "D", "tile": "I6", "type": "archer", "level": 2, "spawn": 1, "boss": false, "name": "Archer"},
 			{"code": "E", "tile": "B7", "type": "fire_sorcerer", "level": 2, "spawn": 1, "boss": false, "name": "Fire sorcerer"},
-			{"code": "F", "tile": "C10", "type": "wind_sorcerer", "level": 3, "spawn": 2, "boss": true, "name": "Wind sorcerer boss"},
+			{"code": "F", "tile": "C10", "type": "wind_sorcerer", "level": 3, "spawn": 5, "boss": true, "name": "Wind sorcerer boss"},
 			{"code": "G", "tile": "I11", "type": "spear", "level": 2, "spawn": 3, "boss": false, "name": "Spear fighter"},
 			{"code": "H", "tile": "H10", "type": "archer", "level": 2, "spawn": 3, "boss": false, "name": "Archer"},
 		],

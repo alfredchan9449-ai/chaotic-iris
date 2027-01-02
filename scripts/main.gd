@@ -5243,20 +5243,20 @@ func _nearest_player(enemy: Dictionary) -> Dictionary:
 
 
 func _spawn_for_turn(turn: int) -> void:
+	var spawned := false
 	var still: Array = []
 	for spec in battle["pending"]:
 		if int(spec["spawn"]) == turn:
-			_spawn_enemy(spec)
+			if _spawn_enemy(spec):
+				spawned = true
 		else:
 			still.append(spec)
 	battle["pending"] = still
-	if chapter == 3 and turn == 3 and not battle.get("dialogue", false):
-		battle["dialogue"] = true
-		await _taplen_join_sequence()
 	if chapter == 5 and turn == 8 and battle.get("ch5_failed", false):
 		for spec in deploy_map.get("conditional_waves", []):
 			if int(spec["spawn"]) == 8:
-				_spawn_enemy(spec)
+				if _spawn_enemy(spec):
+					spawned = true
 	if chapter == 6 and turn in deploy_map.get("spawn_waves", []):
 		var kinds := ["sword", "axe", "lance"]
 		var codes := ["Y", "Z", "AA", "AB", "AC", "AD", "AE", "AF", "AG", "AH", "AI", "AJ", "AK", "AL", "AM"]
@@ -5273,27 +5273,35 @@ func _spawn_for_turn(turn: int) -> void:
 				"name": kind.capitalize() + " spawn",
 				"promoted": true,
 			}
-			_spawn_enemy(spec)
+			if _spawn_enemy(spec):
+				spawned = true
 	if chapter == 5 and turn == 6 and int(battle.get("boss_dead_turn", 0)) == 0:
 		battle["ch5_failed"] = true
 		_log("The boss was not defeated within 5 turns. The Adventurer mail and vest reward is lost. Horserider waves begin.")
 		for spec in deploy_map.get("conditional_waves", []):
 			if int(spec["spawn"]) == 6:
-				_spawn_enemy(spec)
+				if _spawn_enemy(spec):
+					spawned = true
+	if spawned and turn > 1:
+		await _show_join_banner("Enemies have spawned.")
+	if chapter == 3 and turn == 3 and not battle.get("dialogue", false):
+		battle["dialogue"] = true
+		await _taplen_join_sequence()
 
 
-func _spawn_enemy(spec: Dictionary) -> void:
+func _spawn_enemy(spec: Dictionary) -> bool:
 	var pos := Maps.parse_coord(spec["tile"], deploy_map["height"])
 	if not _unit_at(pos).is_empty():
 		pos = _nearest_open(pos)
 	if pos.x < 0:
 		_log("%s could not spawn." % spec["name"])
-		return
+		return false
 	var e := Catalog.make_enemy(chapter, spec)
 	e["pos"] = pos
 	battle["units"].append(e)
 	board.units = battle["units"]
 	_log("%s appeared on %s." % [e["name"], Maps.tile_name(pos, deploy_map["height"])])
+	return true
 
 
 func _nearest_open(start: Vector2i) -> Vector2i:
@@ -9356,32 +9364,33 @@ func _capture_fight_snapshot() -> void:
 
 func _confirm_restart_level() -> void:
 	_hide_restart_confirm()
-	if fight_snapshot.is_empty():
-		_begin_chapter()
-		return
-	chapter = int(fight_snapshot.get("chapter", chapter))
-	gael = int(fight_snapshot.get("gael", gael))
-	inventory = fight_snapshot.get("inventory", []).duplicate()
-	roster = fight_snapshot.get("roster", {}).duplicate(true)
-	joined = fight_snapshot.get("joined", []).duplicate()
-	companion = str(fight_snapshot.get("companion", companion))
-	recruit = str(fight_snapshot.get("recruit", recruit))
-	recruited = bool(fight_snapshot.get("recruited", recruited))
-	recruit2 = str(fight_snapshot.get("recruit2", recruit2))
-	recruited2 = bool(fight_snapshot.get("recruited2", recruited2))
-	potions = int(fight_snapshot.get("potions", potions))
-	seeds_of_life = int(fight_snapshot.get("seeds_of_life", seeds_of_life))
-	pending_elixir = bool(fight_snapshot.get("pending_elixir", pending_elixir))
-	pending_manual = bool(fight_snapshot.get("pending_manual", pending_manual))
-	iris_taken = bool(fight_snapshot.get("iris_taken", iris_taken))
-	var deploy: Dictionary = fight_snapshot.get("deploy", {}).duplicate(true)
+	if not fight_snapshot.is_empty():
+		chapter = int(fight_snapshot.get("chapter", chapter))
+		gael = int(fight_snapshot.get("gael", gael))
+		inventory = fight_snapshot.get("inventory", []).duplicate()
+		roster = fight_snapshot.get("roster", {}).duplicate(true)
+		joined = fight_snapshot.get("joined", []).duplicate()
+		companion = str(fight_snapshot.get("companion", companion))
+		recruit = str(fight_snapshot.get("recruit", recruit))
+		recruited = bool(fight_snapshot.get("recruited", recruited))
+		recruit2 = str(fight_snapshot.get("recruit2", recruit2))
+		recruited2 = bool(fight_snapshot.get("recruited2", recruited2))
+		potions = int(fight_snapshot.get("potions", potions))
+		seeds_of_life = int(fight_snapshot.get("seeds_of_life", seeds_of_life))
+		pending_elixir = bool(fight_snapshot.get("pending_elixir", pending_elixir))
+		pending_manual = bool(fight_snapshot.get("pending_manual", pending_manual))
+		iris_taken = bool(fight_snapshot.get("iris_taken", iris_taken))
 	_hide_combat_view()
 	_hide_action_popup()
+	_hide_turn_banner()
+	_hide_join_banner()
 	combat_seq = {}
 	combat_busy = false
-	battle = {"deploy": deploy}
-	_setup_battle()
-	_capture_fight_snapshot()
+	selected_id = ""
+	awaiting = ""
+	move_undo = {}
+	battle = {}
+	_begin_chapter()
 
 
 func _ensure_audio_buses() -> void:
