@@ -4605,8 +4605,7 @@ func _try_heal(target: Dictionary) -> void:
 	target["hp"] = target_hp_after
 	_log("%s healed %s for %d. %s HP %d." % [actor["name"], target["name"], amount, target["name"], target["hp"]])
 	_note_essence_heal(actor, target)
-	if actor["name"] == "Resa":
-		await _grant_exp_now(actor, int(round(float(Combat.exp_for_hit(1, 1, chapter)) * 1.2)), true)
+	await _grant_exp_now(actor, Combat.exp_for_heal(actor, chapter), true)
 	_hide_combat_view()
 	combat_busy = false
 	await _try_open_tile(actor)
