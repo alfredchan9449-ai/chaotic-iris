@@ -142,7 +142,7 @@ func shows_magic_attack(attacker: Dictionary, spell: Dictionary = {}) -> bool:
 	if is_magic_attack(attacker, spell):
 		return true
 	var klass := str(attacker.get("class", ""))
-	if klass == "sorcerer" or klass == "magic_tank":
+	if klass == "sorcerer" or klass == "enchanter" or klass == "magic_tank":
 		return true
 	var weapon: Dictionary = Catalog.weapon_of(attacker)
 	return bool(weapon.get("magic", false))
