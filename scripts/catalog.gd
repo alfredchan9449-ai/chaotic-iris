@@ -256,6 +256,15 @@ func character_template(id: String) -> Dictionary:
 			"gear": ["squire_vest", "", "squire_gloves"],
 			"known_spells": ["aimed_shot"], "school": "",
 		},
+		"yaleo": {
+			"id": "yaleo", "name": "Yaleo", "class": "enchanter", "level": 4,
+			"gender": "female",
+			"stats": [18, 1, 6, 5, 7, 3, 10, 6],
+			"growth": [80, 15, 55, 40, 55, 40, 90, 70],
+			"move": 4, "weapon": "adventurer_shop_spellbook",
+			"gear": ["squire_robe", "", ""],
+			"known_spells": ["heal", "magic_spear", "light_coat"], "school": "",
+		},
 	}
 	var data: Dictionary = all[id].duplicate(true)
 	data["carried_potions"] = int(data.get("carried_potions", 0))
@@ -718,7 +727,7 @@ func weapon_of(unit: Dictionary) -> Dictionary:
 	if wid != "" and weapons.has(wid):
 		weapon = weapons[wid].duplicate(true)
 	else:
-		var magic: bool = str(unit.get("class", "")) in ["sorcerer", "magic_tank"]
+		var magic: bool = str(unit.get("class", "")) in ["sorcerer", "enchanter", "magic_tank"]
 		weapon = {"name": "None", "kind": "none", "grade": "", "power": 0, "hit": 50, "min_range": 1, "max_range": 1, "crit": 0, "magic": magic}
 	if str(unit.get("promoted", "")) == "juggler" and str(weapon.get("kind", "")) == "dagger":
 		weapon["max_range"] = 2
@@ -740,7 +749,7 @@ func weapon_classes(weapon_id: String) -> Array:
 		"dagger":
 			return ["rogue"]
 		"spellbook":
-			return ["sorcerer"]
+			return ["sorcerer", "enchanter"]
 		_:
 			return []
 
@@ -827,7 +836,7 @@ func gear_classes(piece_id: String) -> Array:
 		"mail":
 			return ["tank", "magic_tank", "jockey"]
 		"robe":
-			return ["sorcerer"]
+			return ["sorcerer", "enchanter"]
 		"shield":
 			return ["tank"]
 		_:
@@ -838,6 +847,10 @@ func class_label(class_id: String) -> String:
 	if class_id == "magic_tank":
 		return "magic tank"
 	return class_id
+
+
+func is_spellcaster(data: Dictionary) -> bool:
+	return str(data.get("class", "")) in ["sorcerer", "enchanter"]
 
 
 func _heavy_armor_count(unit: Dictionary) -> int:
@@ -1090,8 +1103,26 @@ func _ensure_sorcerer_inborn(data: Dictionary) -> void:
 		data["known_spells"].append("magic_spear")
 
 
+func _ensure_enchanter_inborn(data: Dictionary) -> void:
+	if str(data.get("class", "")) != "enchanter":
+		return
+	if str(data.get("side", "player")) == "enemy":
+		return
+	if str(data.get("weapon", "")) == "":
+		data["weapon"] = "adventurer_shop_spellbook"
+	if not data.has("known_spells") or typeof(data["known_spells"]) != TYPE_ARRAY:
+		data["known_spells"] = []
+	if "heal" not in data["known_spells"]:
+		data["known_spells"].append("heal")
+	if "magic_spear" not in data["known_spells"]:
+		data["known_spells"].append("magic_spear")
+	if "light_coat" not in data["known_spells"]:
+		data["known_spells"].append("light_coat")
+
+
 func ensure_spell_loadout(data: Dictionary) -> void:
 	_ensure_sorcerer_inborn(data)
+	_ensure_enchanter_inborn(data)
 	if not data.has("known_spells") or typeof(data["known_spells"]) != TYPE_ARRAY:
 		data["known_spells"] = []
 	var cleaned_known: Array = []
@@ -1115,7 +1146,7 @@ func ensure_spell_loadout(data: Dictionary) -> void:
 		var spell_id := str(sid)
 		if spell_id in known and is_managed_spell(spell_id) and spell_id not in equipped:
 			equipped.append(spell_id)
-	if str(data.get("class", "")) == "sorcerer":
+	if is_spellcaster(data):
 		while equipped.size() > SPELL_EQUIP_LIMIT:
 			equipped.pop_back()
 	data["equipped_spells"] = equipped
@@ -1127,7 +1158,7 @@ func try_equip_spell(data: Dictionary, spell_id: String) -> bool:
 		return false
 	if spell_id in data["equipped_spells"]:
 		return true
-	if str(data.get("class", "")) == "sorcerer" and data["equipped_spells"].size() >= SPELL_EQUIP_LIMIT:
+	if is_spellcaster(data) and data["equipped_spells"].size() >= SPELL_EQUIP_LIMIT:
 		return false
 	data["equipped_spells"].append(spell_id)
 	return true
@@ -1150,7 +1181,7 @@ func learn_spell(data: Dictionary, spell_id: String) -> void:
 
 func usable_skill_ids(unit: Dictionary) -> Array:
 	ensure_spell_loadout(unit)
-	if str(unit.get("class", "")) == "sorcerer":
+	if is_spellcaster(unit):
 		return unit.get("equipped_spells", []).duplicate()
 	var ids: Array = []
 	if str(unit.get("class", "")) == "archer":
@@ -1395,6 +1426,8 @@ func _passive_skills(data: Dictionary) -> Array:
 							out.append(_passive("heavy_armory", "Heavy armory", "Can equip heavy armor gear. When equipping at least 2 pieces of heavy armor gear, gains +1 STR and +1 damage reduction."))
 		"sorcerer":
 			out.append(_passive("wisdom", "Wisdom", "INT +1. Extra +1 for each promotion."))
+		"enchanter":
+			out.append(_passive("enchantment", "Enchantment", "Whenever you buff a friendly character, they gain a shield (value = INT * 0.2) for 1 turn."))
 		"archer":
 			out.append(_passive("precision", "Precision", "Hit +5. Extra +5 for each promotion."))
 			match str(data.get("promoted", "")):
@@ -1465,6 +1498,8 @@ func _passive_skills(data: Dictionary) -> Array:
 			out.append(_passive("fair_fight", "Fair fight", "Neither Pisto nor the opponent can have follow-up damage."))
 		"Altride":
 			out.append(_passive("clear_mind", "Clear mind", "INS +4. Extra +4 after each promotion."))
+		"Yaleo":
+			out.append(_passive("speedcast", "Speedcast", "Casting the first buff allows you to cast another spell."))
 	return out
 
 

@@ -146,6 +146,13 @@ Bryon was already there. He was not dressed like a hero. He carried a mace, and 
 "You steal from the rich," he said. "And the poor still eat after you pass. I have watched that longer than I have watched this mess. I am coming."
 
 No one argued. The night had already chosen stranger allies.""",
+	"yaleo_join": """After chapter 6 the group obtained the Chaotic Iris. With 7000 gael in front of them, they agreed to hand it over.
+
+Just as they were about to hand it over, a girl rushed in and tried to stop them: "Dont give it to him! Hes up to no good with the iris!"
+
+Vladimir smirked: "its too late, Yaleo." He cast a blinding spell, grabbed the Iris, and vanished.
+
+Yaleo angrily accused the group: "what hvae you done. Do you know what he wants to do with the iris?" """,
 	"ending": "After chapter 6 the group obtained the Chaotic Iris. Vladimir took it and vanished. Yaleo asked what they had done. This is the end of episode 1.",
 }
 
@@ -160,6 +167,7 @@ var recruit := ""
 var recruited := false
 var recruit2 := ""
 var recruited2 := false
+var yaleo_joined := false
 var recruit_round := 1
 var recruit_batch_menu_open := false
 var potions := 0
@@ -1807,6 +1815,7 @@ func _progress_payload() -> Dictionary:
 		"recruited": recruited,
 		"recruit2": recruit2,
 		"recruited2": recruited2,
+		"yaleo_joined": yaleo_joined,
 		"potions": potions,
 		"seeds_of_life": seeds_of_life,
 		"pending_elixir": pending_elixir,
@@ -1871,6 +1880,19 @@ func _json_int_dict(values: Variant) -> Dictionary:
 	return out
 
 
+func _restore_essence_progress(values: Variant) -> Dictionary:
+	var out := {}
+	if typeof(values) != TYPE_DICTIONARY:
+		return out
+	for key in values:
+		var value: Variant = values[key]
+		if typeof(value) == TYPE_DICTIONARY:
+			out[str(key)] = _json_int_dict(value)
+		else:
+			out[str(key)] = int(value)
+	return out
+
+
 func _restore_roster(data: Dictionary) -> Dictionary:
 	var out: Dictionary = {}
 	for cid in data:
@@ -1912,7 +1934,7 @@ func _restore_roster(data: Dictionary) -> Dictionary:
 		entry["essence_ready"] = _json_string_array(entry.get("essence_ready", []))
 		entry["essence_owned"] = _json_string_array(entry.get("essence_owned", []))
 		entry["essence_equipped"] = _json_string_array(entry.get("essence_equipped", []))
-		entry["essence_progress"] = _json_int_dict(entry.get("essence_progress", {}))
+		entry["essence_progress"] = _restore_essence_progress(entry.get("essence_progress", {}))
 		out[str(cid)] = entry
 	return out
 
@@ -1939,6 +1961,7 @@ func _apply_progress(data: Dictionary) -> void:
 	recruited = bool(data.get("recruited", false))
 	recruit2 = str(data.get("recruit2", ""))
 	recruited2 = bool(data.get("recruited2", false))
+	yaleo_joined = bool(data.get("yaleo_joined", false))
 	potions = int(data.get("potions", 0))
 	seeds_of_life = int(data.get("seeds_of_life", Catalog.STARTING_SEEDS))
 	pending_elixir = bool(data.get("pending_elixir", false))
@@ -1991,6 +2014,7 @@ func _new_game() -> void:
 	recruited = false
 	recruit2 = ""
 	recruited2 = false
+	yaleo_joined = false
 	recruit_round = 1
 	potions = 0
 	seeds_of_life = Catalog.STARTING_SEEDS
@@ -2278,6 +2302,8 @@ func _roster_ids_for_chapter() -> Array:
 		ids.append("norton")
 	if chapter >= 6 and recruit2 != "":
 		ids.append(recruit2)
+	if yaleo_joined:
+		ids.append("yaleo")
 	var out: Array = []
 	for cid in ids:
 		if cid != "" and roster.has(cid):
@@ -2296,6 +2322,8 @@ func _ensure_joins() -> void:
 		roster[recruit] = Catalog.character_template(recruit)
 	if recruit2 != "" and not roster.has(recruit2):
 		roster[recruit2] = Catalog.character_template(recruit2)
+	if yaleo_joined and not roster.has("yaleo"):
+		roster["yaleo"] = Catalog.character_template("yaleo")
 
 
 func _begin_chapter() -> void:
@@ -2429,6 +2457,8 @@ func _occupation_label(unit: Dictionary) -> String:
 	match klass:
 		"sorcerer":
 			return "Sorcerer"
+		"enchanter":
+			return "Enchanter"
 		"tank":
 			return "Tank"
 		"archer":
@@ -3855,7 +3885,7 @@ func _shown_skill_for(unit: Dictionary) -> Dictionary:
 		and awaiting == "spell"
 	):
 		return _pending_skill(unit)
-	if str(unit.get("class", "")) != "sorcerer":
+	if not Catalog.is_spellcaster(unit):
 		return {}
 	if unit.get("side", "") == "enemy":
 		return Catalog.enemy_default_spell(unit)
@@ -4017,7 +4047,7 @@ func _grant_combat_exp(player: Dictionary, enemy: Dictionary, result: Dictionary
 
 
 func _counter_spell(unit: Dictionary) -> Dictionary:
-	if unit.get("class", "") != "sorcerer":
+	if not Catalog.is_spellcaster(unit):
 		return {}
 	if unit.get("side", "") == "enemy":
 		return Catalog.enemy_default_spell(unit)
@@ -4328,14 +4358,7 @@ func _cast_stonecrack(actor: Dictionary, pos: Vector2i, sid: String, spell: Dict
 	_log("%s cast %s. A crack opens on the adjacent hex for %d turns." % [actor["name"], spell["name"], turns])
 	await _grant_exp_now(actor, Combat.exp_for_support(chapter), true)
 	await _try_open_tile(actor)
-	actor["acted"] = true
-	move_undo = {}
-	selected_id = ""
-	board.reachable = {}
-	board.attackable = {}
-	board.queue_redraw()
-	_refresh_battle_buttons()
-	_after_player_action()
+	_finish_spell_action(actor, spell)
 
 
 func _cast_tide(actor: Dictionary, spell: Dictionary) -> void:
@@ -4395,13 +4418,7 @@ func _cast_wither(actor: Dictionary, target: Dictionary, spell: Dictionary) -> v
 	await _grant_exp_now(actor, Combat.exp_for_support(chapter) if not connected else Combat.exp_for_hit(int(actor.get("level", 1)), int(target.get("level", 1)), chapter), true)
 	combat_busy = false
 	await _try_open_tile(actor)
-	actor["acted"] = true
-	selected_id = ""
-	board.reachable = {}
-	board.attackable = {}
-	board.queue_redraw()
-	_refresh_battle_buttons()
-	_after_player_action()
+	_finish_spell_action(actor, spell)
 
 
 func _try_wisp(target: Dictionary) -> void:
@@ -4603,6 +4620,7 @@ func _finish_combat_seq() -> void:
 	var actor := _unit_by_id(combat_seq["actor_id"])
 	var target := _unit_by_id(combat_seq["target_id"])
 	var player_initiated: bool = combat_seq.get("player_initiated", true)
+	var finished_spell: Dictionary = combat_seq.get("spell", {})
 	combat_seq = {}
 	combat_busy = false
 	_hide_combat_view()
@@ -4624,6 +4642,9 @@ func _finish_combat_seq() -> void:
 				_log("%s can move at most 2 hexes." % actor["name"])
 				_refresh_battle_buttons()
 				board.queue_redraw()
+				return
+			if actor.get("speedcast_extra", false) or (_has_speedcast(actor) and _spell_is_buff(finished_spell) and not bool(actor.get("speedcast_spent", false))):
+				_finish_spell_action(actor, finished_spell)
 				return
 			actor["acted"] = true
 	selected_id = ""
@@ -4702,14 +4723,7 @@ func _try_heal(target: Dictionary) -> void:
 	_hide_combat_view()
 	combat_busy = false
 	await _try_open_tile(actor)
-	actor["acted"] = true
-	move_undo = {}
-	selected_id = ""
-	awaiting = ""
-	board.queue_redraw()
-	_refresh_battle_buttons()
-	_clear_battle_log()
-	_after_player_action()
+	_finish_spell_action(actor, Catalog.spell_for(actor, "heal"))
 
 
 func _play_heal_visual(healer: Dictionary, target: Dictionary, healer_hp: int, target_hp_before: int, target_hp_after: int) -> void:
@@ -4814,6 +4828,9 @@ func _cast_shield(actor: Dictionary, target: Dictionary, sid: String, spell: Dic
 		actor["shield_caster"] = str(actor.get("cid", actor.get("id", "")))
 	if combat_view:
 		combat_view.set_receiver_shield(int(target["shield"]))
+	_apply_enchantment(actor, target)
+	if combat_view:
+		combat_view.set_receiver_shield(int(target["shield"]))
 	_start_skill_cooldown(actor, sid)
 	_log("%s cast %s on %s." % [actor["name"], spell["name"], target["name"]])
 	await _grant_exp_now(actor, Combat.exp_for_support(chapter), true)
@@ -4822,9 +4839,59 @@ func _cast_shield(actor: Dictionary, target: Dictionary, sid: String, spell: Dic
 	_hide_combat_view()
 	combat_busy = false
 	await _try_open_tile(actor)
+	_finish_spell_action(actor, spell)
+
+
+func _spell_is_buff(spell: Dictionary) -> bool:
+	return str(spell.get("kind", "")) in ["shield", "buff"]
+
+
+func _apply_enchantment(actor: Dictionary, target: Dictionary) -> void:
+	if str(actor.get("class", "")) != "enchanter":
+		return
+	if target.is_empty() or str(target.get("side", "")) != "player":
+		return
+	var amount := int(round(float(actor.get("int", 0)) * 0.2))
+	if amount <= 0:
+		return
+	var before := int(target.get("shield", 0))
+	target["shield"] = maxi(before, amount)
+	if before <= 0 or int(target.get("shield_turns", 0)) > 0 or before < amount:
+		target["shield_turns"] = maxi(int(target.get("shield_turns", 0)), 1)
+	target["shield_caster"] = str(actor.get("cid", actor.get("id", "")))
+	_play_sfx(str(SFX["shield"]))
+	_log("%s Enchantment shields %s for %d." % [actor["name"], target["name"], amount])
+	board.queue_redraw()
+
+
+func _has_speedcast(actor: Dictionary) -> bool:
+	return str(actor.get("class", "")) == "enchanter" or str(actor.get("id", "")) == "yaleo" or str(actor.get("name", "")) == "Yaleo"
+
+
+func _finish_spell_action(actor: Dictionary, spell: Dictionary) -> void:
+	if actor.get("speedcast_extra", false):
+		actor["speedcast_extra"] = false
+		actor["speedcast_spent"] = true
+	elif _has_speedcast(actor) and not bool(actor.get("speedcast_spent", false)) and _spell_is_buff(spell):
+		actor["speedcast_extra"] = true
+		actor["speedcast_spent"] = true
+		actor["acted"] = false
+		move_undo = {}
+		selected_id = str(actor.get("id", ""))
+		awaiting = ""
+		_hide_action_popup()
+		_recompute_ranges(actor)
+		_show_action_window()
+		board.queue_redraw()
+		_refresh_battle_buttons()
+		_refresh_map_panel(actor)
+		_log("%s can cast another spell." % actor["name"])
+		_clear_battle_log()
+		return
 	actor["acted"] = true
 	move_undo = {}
 	selected_id = ""
+	awaiting = ""
 	board.reachable = {}
 	board.attackable = {}
 	board.queue_redraw()
@@ -4918,6 +4985,8 @@ func _run_enemy_phase() -> void:
 			unit["acted"] = false
 			unit["moved"] = false
 			unit["defending"] = false
+			unit["speedcast_extra"] = false
+			unit["speedcast_spent"] = false
 			_tick_skill_cooldowns(unit)
 			_tick_class_turn_start(unit)
 			_tick_unit_buffs(unit, true)
@@ -5362,6 +5431,31 @@ func _join_taplen() -> void:
 	battle["units"].append(u)
 	board.units = battle["units"]
 	board.queue_redraw()
+
+
+func _yaleo_join_sequence() -> void:
+	_hide_reward_panel()
+	_hide_choice_layer()
+	_hide_lore_panel()
+	_stop_lore_music()
+	board.visible = false
+	side_box.visible = false
+	button_box.visible = false
+	if yaleo_joined and roster.has("yaleo"):
+		_open_rest()
+		return
+	await _show_battle_lore(str(STORY["yaleo_join"]))
+	_join_yaleo()
+	await _show_join_banner("Yaleo has joined the party")
+	_open_rest()
+
+
+func _join_yaleo() -> void:
+	yaleo_joined = true
+	if not roster.has("yaleo"):
+		roster["yaleo"] = Catalog.character_template("yaleo")
+	_reset_essence_level_progress("yaleo")
+	_save_game()
 
 
 func _players_alive() -> int:
@@ -5948,7 +6042,7 @@ func _after_reward() -> void:
 	elif chapter == 5:
 		_show_story("after5", _open_rest)
 	else:
-		_show_story("ending", _show_title)
+		await _yaleo_join_sequence()
 
 
 func _hide_rest_overlays() -> void:
@@ -6170,11 +6264,11 @@ func _show_party() -> void:
 	if party_page < page_count - 1:
 		rest_party_row.add_child(_party_page_arrow("▶", _party_next_page))
 	if party_pick != "" and roster.has(party_pick):
-		if party_spell_manage and str(roster[party_pick].get("class", "")) == "sorcerer":
+		if party_spell_manage and Catalog.is_spellcaster(roster[party_pick]):
 			_draw_spell_management(party_pick)
 		else:
 			_show_rest_stats(party_pick)
-			if str(roster[party_pick].get("class", "")) == "sorcerer":
+			if Catalog.is_spellcaster(roster[party_pick]):
 				var manage := Button.new()
 				manage.text = "Spell management"
 				manage.pressed.connect(_open_spell_management)
@@ -6192,7 +6286,7 @@ func _select_party_character(cid: String) -> void:
 func _open_spell_management() -> void:
 	if party_pick == "" or not roster.has(party_pick):
 		return
-	if str(roster[party_pick].get("class", "")) != "sorcerer":
+	if not Catalog.is_spellcaster(roster[party_pick]):
 		return
 	party_spell_manage = true
 	_show_party()
@@ -9345,6 +9439,7 @@ func _capture_fight_snapshot() -> void:
 		"recruited": recruited,
 		"recruit2": recruit2,
 		"recruited2": recruited2,
+		"yaleo_joined": yaleo_joined,
 		"potions": potions,
 		"seeds_of_life": seeds_of_life,
 		"pending_elixir": pending_elixir,
@@ -9369,6 +9464,7 @@ func _confirm_restart_level() -> void:
 	recruited = bool(fight_snapshot.get("recruited", recruited))
 	recruit2 = str(fight_snapshot.get("recruit2", recruit2))
 	recruited2 = bool(fight_snapshot.get("recruited2", recruited2))
+	yaleo_joined = bool(fight_snapshot.get("yaleo_joined", yaleo_joined))
 	potions = int(fight_snapshot.get("potions", potions))
 	seeds_of_life = int(fight_snapshot.get("seeds_of_life", seeds_of_life))
 	pending_elixir = bool(fight_snapshot.get("pending_elixir", pending_elixir))
