@@ -326,6 +326,16 @@ var title_box: VBoxContainer
 var title_status: Label
 var action_popup: PanelContainer
 var action_popup_box: VBoxContainer
+var status_center: Control
+var status_frame: PanelContainer
+var status_name_label: Label
+var status_stat_labels: Array = []
+var status_weapon_btn: Button
+var status_gear_rows: Array = []
+var status_combat_label: Label
+var status_skill_row: HFlowContainer
+var status_exp_bar: ProgressBar
+var status_close_btn: Button
 var reward_panel: CenterContainer
 var reward_row: HBoxContainer
 var reward_shield_row: HBoxContainer
@@ -1042,6 +1052,7 @@ func _build_ui() -> void:
 	add_child(action_popup)
 	action_popup_box = VBoxContainer.new()
 	action_popup.add_child(action_popup_box)
+	_build_status_window()
 	reward_panel = CenterContainer.new()
 	reward_panel.visible = false
 	reward_panel.set_anchors_preset(PRESET_FULL_RECT)
@@ -1736,6 +1747,7 @@ func _show_title() -> void:
 	_hide_level_up()
 	_hide_spell_popup()
 	_hide_action_popup()
+	_hide_status_window()
 	_hide_reward_panel()
 	_hide_rest_overlays()
 	_hide_combat_view()
@@ -1770,6 +1782,7 @@ func _show_play_ui() -> void:
 		ui_root.offset_right = -12
 	_hide_choice_layer()
 	_hide_action_popup()
+	_hide_status_window()
 	_hide_reward_panel()
 	_hide_rest_overlays()
 
@@ -2710,6 +2723,7 @@ func _setup_battle() -> void:
 	title_label.text = deploy_map["title"] + "  Turn 1"
 	body_label.text = ""
 	_hide_action_popup()
+	_hide_status_window()
 	_hide_deploy_hover()
 	_hide_map_hover()
 	_fit_board()
@@ -3262,6 +3276,9 @@ func _cancel_or_back() -> void:
 			return
 		if level_busy or combat_busy or not combat_seq.is_empty():
 			return
+		if status_center and status_center.visible:
+			_close_status_window()
+			return
 		if not move_undo.is_empty():
 			_cancel_movement()
 			return
@@ -3309,6 +3326,8 @@ func _battle_click(pos: Vector2i) -> void:
 	if battle.get("phase", "") != "player":
 		return
 	if level_busy or combat_busy or not combat_seq.is_empty():
+		return
+	if status_center and status_center.visible:
 		return
 	var clicked := _unit_at(pos)
 	if awaiting == "heal":
@@ -3367,6 +3386,7 @@ func _select_unit(unit: Dictionary) -> void:
 	move_undo = {}
 	awaiting = ""
 	_hide_action_popup()
+	_hide_status_window()
 	board.selected = unit["pos"]
 	_recompute_ranges(unit)
 	_show_unit_panel(unit)
@@ -3412,11 +3432,237 @@ func _open_action_popup(actor: Dictionary, anchor: Dictionary = {}) -> void:
 	_popup_btn("Use skill", _begin_skill_menu)
 	_popup_btn("Use item", _begin_item_menu)
 	_popup_btn("Defend", _defend_unit)
+	if _unit_has_status(actor):
+		_popup_btn("Status", _open_status_window)
 	if not move_undo.is_empty():
 		_popup_btn("Cancel movement", _cancel_movement)
 	action_popup.visible = true
 	_place_action_popup(actor, anchor)
 	_refresh_battle_buttons()
+
+
+func _unit_has_status(actor: Dictionary) -> bool:
+	var cid := str(actor.get("cid", actor.get("id", "")))
+	return cid == "resa"
+
+
+func _build_status_window() -> void:
+	status_center = Control.new()
+	status_center.visible = false
+	status_center.set_anchors_preset(PRESET_FULL_RECT)
+	status_center.mouse_filter = Control.MOUSE_FILTER_STOP
+	status_center.z_index = 20
+	status_center.gui_input.connect(_on_status_gui_input)
+	add_child(status_center)
+	var dim := ColorRect.new()
+	dim.color = Color(0.04, 0.05, 0.07, 0.55)
+	dim.set_anchors_preset(PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	dim.gui_input.connect(_on_status_gui_input)
+	status_center.add_child(dim)
+	var holder := CenterContainer.new()
+	holder.set_anchors_preset(PRESET_FULL_RECT)
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	status_center.add_child(holder)
+	status_frame = PanelContainer.new()
+	status_frame.custom_minimum_size = Vector2(620, 0)
+	status_frame.mouse_filter = Control.MOUSE_FILTER_STOP
+	status_frame.add_theme_stylebox_override("panel", _frame_style(Color(0.11, 0.12, 0.16, 0.98), Color(0.78, 0.8, 0.86)))
+	holder.add_child(status_frame)
+	var stack := VBoxContainer.new()
+	stack.alignment = BoxContainer.ALIGNMENT_BEGIN
+	stack.add_theme_constant_override("separation", 6)
+	status_frame.add_child(stack)
+	var title := Label.new()
+	title.text = "Status"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 20)
+	_apply_ui_font(title, UI_FONT_SEMIBOLD)
+	stack.add_child(title)
+	status_name_label = Label.new()
+	status_name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	status_name_label.add_theme_font_size_override("font_size", 18)
+	stack.add_child(status_name_label)
+	var stat_grid := GridContainer.new()
+	stat_grid.columns = 4
+	stat_grid.add_theme_constant_override("h_separation", 18)
+	stat_grid.add_theme_constant_override("v_separation", 8)
+	stat_grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	stack.add_child(stat_grid)
+	status_stat_labels.clear()
+	for abbr in STAT_ABBR:
+		var cell := Label.new()
+		cell.custom_minimum_size = Vector2(118, 24)
+		cell.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		cell.add_theme_font_override("font", _rest_mono())
+		cell.add_theme_font_size_override("font_size", 16)
+		cell.text = "%s  0" % abbr
+		stat_grid.add_child(cell)
+		status_stat_labels.append(cell)
+	status_weapon_btn = _item_row_button("Weapon")
+	status_weapon_btn.mouse_entered.connect(_show_weapon_prompt)
+	status_weapon_btn.mouse_exited.connect(_hide_item_prompt)
+	stack.add_child(status_weapon_btn)
+	var gear_box := VBoxContainer.new()
+	gear_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	gear_box.add_theme_constant_override("separation", 2)
+	stack.add_child(gear_box)
+	status_gear_rows.clear()
+	var gear_slot_names := ["Upper piece", "Lower piece", "Accessory or helmet"]
+	for i in 3:
+		var gear_line := HBoxContainer.new()
+		gear_line.alignment = BoxContainer.ALIGNMENT_CENTER
+		gear_line.add_theme_constant_override("separation", 8)
+		gear_box.add_child(gear_line)
+		var slot_label := Label.new()
+		slot_label.text = gear_slot_names[i]
+		slot_label.custom_minimum_size = Vector2(168, 22)
+		slot_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		slot_label.add_theme_font_size_override("font_size", 13)
+		slot_label.add_theme_color_override("font_color", Color(0.72, 0.74, 0.8))
+		gear_line.add_child(slot_label)
+		var row := _item_row_button("none")
+		row.custom_minimum_size = Vector2(220, 20)
+		row.mouse_entered.connect(_show_gear_prompt.bind(i))
+		row.mouse_exited.connect(_hide_item_prompt)
+		gear_line.add_child(row)
+		status_gear_rows.append(row)
+	var utility_line := HBoxContainer.new()
+	utility_line.alignment = BoxContainer.ALIGNMENT_CENTER
+	utility_line.add_theme_constant_override("separation", 8)
+	gear_box.add_child(utility_line)
+	var utility_label := Label.new()
+	utility_label.text = "Utility item"
+	utility_label.custom_minimum_size = Vector2(168, 22)
+	utility_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	utility_label.add_theme_font_size_override("font_size", 13)
+	utility_label.add_theme_color_override("font_color", Color(0.72, 0.74, 0.8))
+	utility_line.add_child(utility_label)
+	var utility_row := _item_row_button("Potion")
+	utility_row.custom_minimum_size = Vector2(220, 20)
+	utility_row.disabled = true
+	utility_line.add_child(utility_row)
+	status_combat_label = Label.new()
+	status_combat_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	stack.add_child(status_combat_label)
+	var skill_title := Label.new()
+	skill_title.text = "Skills"
+	skill_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	skill_title.add_theme_font_size_override("font_size", 16)
+	stack.add_child(skill_title)
+	status_skill_row = HFlowContainer.new()
+	status_skill_row.alignment = FlowContainer.ALIGNMENT_CENTER
+	status_skill_row.add_theme_constant_override("h_separation", 8)
+	status_skill_row.add_theme_constant_override("v_separation", 4)
+	stack.add_child(status_skill_row)
+	status_exp_bar = ProgressBar.new()
+	status_exp_bar.min_value = 0
+	status_exp_bar.max_value = 100
+	status_exp_bar.custom_minimum_size = Vector2(280, 16)
+	status_exp_bar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	stack.add_child(status_exp_bar)
+	status_close_btn = Button.new()
+	status_close_btn.text = "Close"
+	status_close_btn.custom_minimum_size = Vector2(180, 36)
+	status_close_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	status_close_btn.pressed.connect(_close_status_window)
+	stack.add_child(status_close_btn)
+
+
+func _on_status_gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
+		_close_status_window()
+		status_center.accept_event()
+
+
+func _open_status_window() -> void:
+	if selected_id == "":
+		return
+	var actor := _unit_by_id(selected_id)
+	if actor.is_empty() or not _unit_has_status(actor):
+		return
+	_hide_action_popup()
+	awaiting = "status"
+	_fill_status_window(actor)
+	status_center.visible = true
+	_refresh_battle_buttons()
+
+
+func _fill_status_window(actor: Dictionary) -> void:
+	var cid := str(actor.get("cid", actor.get("id", "")))
+	if cid == "" or not roster.has(cid):
+		return
+	rest_stats_cid = cid
+	var data: Dictionary = roster[cid]
+	status_name_label.text = "%s  Lv %d  %s" % [actor["name"], int(actor.get("level", 1)), _occupation_label(actor)]
+	var shown_hp := 0 if bool(actor.get("retreated", false)) else int(actor.get("hp", 0))
+	var values: Array = [
+		"%d/%d" % [shown_hp, int(actor.get("max_hp", 1))],
+		str(int(actor.get("str", 0))),
+		str(int(actor.get("tal", 0))),
+		str(int(actor.get("agi", 0))),
+		str(int(actor.get("int", 0))),
+		str(int(actor.get("def", 0))),
+		str(int(actor.get("wil", 0))),
+		str(int(actor.get("ins", 0))),
+	]
+	for i in STAT_ABBR.size():
+		var cell: Label = status_stat_labels[i]
+		if i == 0:
+			cell.text = "HP  %5s" % values[i]
+		else:
+			cell.text = "%s  %2s" % [STAT_ABBR[i], values[i]]
+	var weapon_id := str(actor.get("weapon", data.get("weapon", "")))
+	if weapon_id != "" and Catalog.weapons.has(weapon_id):
+		status_weapon_btn.text = str(Catalog.weapons[weapon_id]["name"])
+	else:
+		status_weapon_btn.text = "none"
+	var gear: Array = actor.get("gear", data.get("gear", ["", "", ""]))
+	for i in 3:
+		var piece_id := str(gear[i]) if i < gear.size() else ""
+		var row: Button = status_gear_rows[i]
+		if piece_id != "" and Catalog.armor.has(piece_id):
+			row.text = str(Catalog.armor[piece_id]["name"])
+		else:
+			row.text = "none"
+	var attack_label := Combat.attack_stat_label(actor)
+	status_combat_label.text = "%s %d    Hit %d%%    Crit %d%%    Avoid %d" % [
+		attack_label, Combat.raw_attack(actor), Combat.own_hit_rate(actor), Combat.crit_chance(actor), Combat.avoid_rate(actor)
+	]
+	_hide_item_prompt()
+	_fill_status_skills(data)
+	status_exp_bar.value = mini(100, int(actor.get("exp", data.get("exp", 0))))
+
+
+func _fill_status_skills(data: Dictionary) -> void:
+	if status_skill_row == null:
+		return
+	_clear_container(status_skill_row)
+	var skills: Array = Catalog.character_skills(data)
+	if skills.is_empty():
+		var none := Label.new()
+		none.text = "None"
+		none.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		status_skill_row.add_child(none)
+		return
+	for skill in skills:
+		status_skill_row.add_child(_skill_info_button(skill))
+
+
+func _hide_status_window() -> void:
+	_hide_item_prompt()
+	if status_center:
+		status_center.visible = false
+	if awaiting == "status":
+		awaiting = ""
+
+
+func _close_status_window() -> void:
+	_hide_status_window()
+	if mode == "battle" and selected_id != "":
+		_show_action_window()
+	else:
+		_refresh_battle_buttons()
 
 
 func _popup_covers_unit(popup: Rect2, unit: Dictionary, origin: Vector2, tile: float) -> bool:
@@ -6998,18 +7244,22 @@ func _fill_skill_panel(data: Dictionary) -> void:
 		rest_skill_row.add_child(none)
 		return
 	for skill in skills:
-		var button := Button.new()
-		button.text = str(skill["name"])
-		button.custom_minimum_size = Vector2(150, 30)
-		button.add_theme_font_size_override("font_size", 16)
-		button.mouse_filter = Control.MOUSE_FILTER_STOP
-		button.add_theme_color_override("font_color", Color(1.0, 0.9, 0.42))
-		button.add_theme_color_override("font_hover_color", Color(1, 0.95, 0.7))
-		button.add_theme_stylebox_override("normal", _frame_style(Color(0.16, 0.18, 0.24), Color(0.78, 0.8, 0.86)))
-		button.add_theme_stylebox_override("hover", _frame_style(Color(0.22, 0.22, 0.14), Color(1.0, 0.9, 0.35)))
-		button.mouse_entered.connect(_show_skill_prompt.bind(skill))
-		button.mouse_exited.connect(_hide_item_prompt)
-		rest_skill_row.add_child(button)
+		rest_skill_row.add_child(_skill_info_button(skill))
+
+
+func _skill_info_button(skill: Dictionary) -> Button:
+	var button := Button.new()
+	button.text = str(skill["name"])
+	button.custom_minimum_size = Vector2(150, 30)
+	button.add_theme_font_size_override("font_size", 16)
+	button.mouse_filter = Control.MOUSE_FILTER_STOP
+	button.add_theme_color_override("font_color", Color(1.0, 0.9, 0.42))
+	button.add_theme_color_override("font_hover_color", Color(1, 0.95, 0.7))
+	button.add_theme_stylebox_override("normal", _frame_style(Color(0.16, 0.18, 0.24), Color(0.78, 0.8, 0.86)))
+	button.add_theme_stylebox_override("hover", _frame_style(Color(0.22, 0.22, 0.14), Color(1.0, 0.9, 0.35)))
+	button.mouse_entered.connect(_show_skill_prompt.bind(skill))
+	button.mouse_exited.connect(_hide_item_prompt)
+	return button
 
 
 func _show_skill_prompt(skill: Dictionary) -> void:
