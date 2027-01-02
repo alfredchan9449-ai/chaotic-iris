@@ -8,13 +8,16 @@ extends Node
 ## A sorcerer normal attack still uses INT and WIL, then divides the result by 2, and is physical damage.
 ## Gear STR/INT/DEF/WIL already sit on the unit after Catalog applies pieces.
 ##
+## Avoid = max(0, round(AGI * 1.2) + INS + avoid bonuses).
+## Raw hit = max(0, weapon hit + round(TAL * 1.2) + INS + hit bonuses).
+## Raw hit is not capped at 100. Final hit subtracts the defender's avoid.
+##
 ## UNSET and stubbed so the demo can be played:
-## - Hit chance combination of weapon hit, TAL, AGI, INS, and avoid
 ## - Crit chance combination and crit multiplier
 ## - Follow-up chance when it is not guaranteed
 ## - Follow-up damage percent inside the locked 20-40 band
 ## - Facing
-## Hit, crit, and follow-up chance remain stubs. The battle log shows the combat values only.
+## Crit and follow-up chance remain stubs. The battle log shows the combat values only.
 
 
 func manhattan(a: Vector2i, b: Vector2i) -> int:
@@ -69,8 +72,10 @@ func stat_of(unit: Dictionary, key: String) -> int:
 
 
 func raw_hit_rate(attacker: Dictionary, weapon_hit: int) -> int:
-	# Weapon hit + TAL + locked hit bonuses. Not capped at 100, so avoid can still pull it down.
-	return maxi(0, weapon_hit + stat_of(attacker, "tal") + Catalog.hit_bonus(attacker))
+	# Weapon hit + TAL * 1.2 + INS + locked hit bonuses. Not capped at 100, so avoid can still pull it down.
+	var tal_part := int(round(float(stat_of(attacker, "tal")) * 1.2))
+	var ins_part := stat_of(attacker, "ins")
+	return maxi(0, weapon_hit + tal_part + ins_part + Catalog.hit_bonus(attacker))
 
 
 func hit_chance(attacker: Dictionary, defender: Dictionary, weapon_hit: int) -> int:
@@ -84,7 +89,7 @@ func hit_chance(attacker: Dictionary, defender: Dictionary, weapon_hit: int) -> 
 
 
 func crit_chance(attacker: Dictionary, spell: Dictionary = {}) -> int:
-	# Crit uses INS. Hit and avoid do not. INS contributes at factor 0.8.
+	# Crit uses INS at factor 0.8. Hit and avoid add INS at factor 1.
 	var ins_part := int(round(float(attacker["ins"]) * INS_FACTOR))
 	var chance := ins_part + Catalog.crit_bonus(attacker)
 	if str(attacker.get("promoted", "")) == "spellbow":
@@ -318,7 +323,10 @@ func own_hit_rate(unit: Dictionary, spell: Dictionary = {}) -> int:
 
 
 func avoid_rate(unit: Dictionary) -> int:
-	return maxi(0, stat_of(unit, "agi") + Catalog.avoid_bonus(unit) + int(berserk_bonus(unit).get("avoid", 0)))
+	# AGI * 1.2 + INS + avoid bonuses. Avoid cannot go below 0.
+	var agi_part := int(round(float(stat_of(unit, "agi")) * 1.2))
+	var ins_part := stat_of(unit, "ins")
+	return maxi(0, agi_part + ins_part + Catalog.avoid_bonus(unit) + int(berserk_bonus(unit).get("avoid", 0)))
 
 
 func calculated_attack(attacker: Dictionary, defender: Dictionary, opts: Dictionary = {}) -> int:

@@ -46,9 +46,11 @@ Chapters 1 through 6 use the locked maps, start slots, enemy tables, spawn turns
 
 Attack uses the locked formula: physical is STR + weapon + gear + Essence bonus + other bonuses − enemy DEF − enemy damage-received reduction. Magical uses INT instead of STR and WIL instead of DEF. Gear STR, INT, DEF, and WIL already sit on the unit after pieces are applied.
 
+Avoid is round(AGI × 1.2) + INS, plus existing avoid bonuses, and cannot go below 0. Raw hit is weapon hit + round(TAL × 1.2) + INS, plus existing hit bonuses. A raw hit above 100 stays that number. Avoid is subtracted afterward.
+
 The notes do not lock every combat formula. This demo uses temporary stubs so the fights can be played. The attack windows show Hit or a fading Dodged and the HP bars:
 
-- Hit chance, crit chance, and crit multiplier
+- Crit chance and crit multiplier
 - Follow-up chance when Karl’s AGI rule does not apply
 - How a level-up spends the locked growth rates. The demo rolls each stat against that character's growth rate and shows each +1 on the right of that stat.
 - Enemy movement, facing, and enemy AI for regular enemies. Chapter 1, 5, and 6 bosses do not move. Chapter 2, 3, and 4 bosses move like other units. Archer enemies prioritise range 2.

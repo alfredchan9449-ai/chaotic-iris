@@ -642,7 +642,7 @@ func _apply_enemy_balance(unit: Dictionary, chapter: int, spec: Dictionary) -> v
 	if str(unit.get("class", "")) == "sorcerer" and not bool(spec.get("boss", false)):
 		var int_cut := 1 if level <= 3 else 2
 		unit["int"] = maxi(floor_stat, int(unit["int"]) - int_cut)
-	# Chapter 1 boss avoid is AGI plus vest. Drop AGI by 1 so avoid falls from 5 to 4.
+	# Chapter 1 boss AGI is dropped by 1 so that boss stays a little easier to hit.
 	if chapter == 1 and bool(spec.get("boss", false)):
 		unit["agi"] = maxi(floor_stat, int(unit["agi"]) - 1)
 
