@@ -152,7 +152,7 @@ Just as they were about to hand it over, a girl rushed in and tried to stop them
 
 Vladimir smirked: "its too late, Yaleo." He cast a blinding spell, grabbed the Iris, and vanished.
 
-Yaleo angrily accused the group: "what hvae you done. Do you know what he wants to do with the iris?" """,
+Yaleo angrily accused the group: "what have you done. Do you know what he wants to do with the iris?" """,
 	"ending": "After chapter 6 the group obtained the Chaotic Iris. Vladimir took it and vanished. Yaleo asked what they had done. This is the end of episode 1.",
 }
 
@@ -4471,6 +4471,7 @@ func _apply_flat_damage(target: Dictionary, amount: int) -> int:
 	if int(target.get("shield", 0)) > 0:
 		var absorbed := mini(int(target["shield"]), dmg)
 		target["shield"] = int(target["shield"]) - absorbed
+		_sync_enchantment_shield(target)
 		dmg -= absorbed
 	target["hp"] = int(target["hp"]) - dmg
 	if int(target["hp"]) <= 0:
@@ -4854,14 +4855,29 @@ func _apply_enchantment(actor: Dictionary, target: Dictionary) -> void:
 	var amount := int(round(float(actor.get("int", 0)) * 0.2))
 	if amount <= 0:
 		return
-	var before := int(target.get("shield", 0))
-	target["shield"] = maxi(before, amount)
-	if before <= 0 or int(target.get("shield_turns", 0)) > 0 or before < amount:
-		target["shield_turns"] = maxi(int(target.get("shield_turns", 0)), 1)
-	target["shield_caster"] = str(actor.get("cid", actor.get("id", "")))
+	_clear_enchantment_shield(target)
+	target["enchantment_shield"] = amount
+	target["enchantment_turns"] = 1
+	target["shield"] = int(target.get("shield", 0)) + amount
+	if str(target.get("shield_caster", "")) == "":
+		target["shield_caster"] = str(actor.get("cid", actor.get("id", "")))
 	_play_sfx(str(SFX["shield"]))
 	_log("%s Enchantment shields %s for %d." % [actor["name"], target["name"], amount])
 	board.queue_redraw()
+
+
+func _clear_enchantment_shield(unit: Dictionary) -> void:
+	var extra := int(unit.get("enchantment_shield", 0))
+	if extra > 0:
+		unit["shield"] = maxi(0, int(unit.get("shield", 0)) - extra)
+	unit["enchantment_shield"] = 0
+	unit["enchantment_turns"] = 0
+
+
+func _sync_enchantment_shield(unit: Dictionary) -> void:
+	unit["enchantment_shield"] = mini(int(unit.get("enchantment_shield", 0)), int(unit.get("shield", 0)))
+	if int(unit.get("enchantment_shield", 0)) <= 0:
+		unit["enchantment_turns"] = 0
 
 
 func _has_speedcast(actor: Dictionary) -> bool:
@@ -8585,6 +8601,12 @@ func _tick_class_turn_start(unit: Dictionary) -> void:
 		unit["shield_turns"] = int(unit["shield_turns"]) - 1
 		if int(unit["shield_turns"]) <= 0:
 			unit["shield"] = 0
+			unit["enchantment_shield"] = 0
+			unit["enchantment_turns"] = 0
+	if int(unit.get("enchantment_turns", 0)) > 0:
+		unit["enchantment_turns"] = int(unit["enchantment_turns"]) - 1
+		if int(unit["enchantment_turns"]) <= 0:
+			_clear_enchantment_shield(unit)
 	if int(unit.get("equestrian_cd", 0)) > 0:
 		unit["equestrian_cd"] = int(unit["equestrian_cd"]) - 1
 	var regen := 0
