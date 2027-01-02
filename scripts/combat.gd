@@ -50,12 +50,27 @@ func berserk_bonus(unit: Dictionary) -> Dictionary:
 
 
 func stat_of(unit: Dictionary, key: String) -> int:
-	return int(unit.get(key, 0)) + int(berserk_bonus(unit).get(key, 0))
+	var value := int(unit.get(key, 0)) + int(berserk_bonus(unit).get(key, 0))
+	if key == "str":
+		value += int(unit.get("str_temp", 0))
+		value += int(unit.get("violence_str", 0))
+	if key == "tal" and bool(unit.get("dangerous_game", false)):
+		value = int(round(float(value) * 1.5))
+	if key == "def":
+		value += int(unit.get("def_temp", 0))
+		if bool(unit.get("dangerous_game", false)):
+			value = int(round(float(value) * 0.8))
+	if key == "wil":
+		value += int(unit.get("wil_temp", 0))
+		value += int(unit.get("spellflux_wil", 0)) if int(unit.get("spellflux_store_turns", 0)) > 0 else 0
+		if bool(unit.get("dangerous_game", false)):
+			value = int(round(float(value) * 0.8))
+	return value
 
 
 func raw_hit_rate(attacker: Dictionary, weapon_hit: int) -> int:
 	# Weapon hit + TAL + locked hit bonuses. Not capped at 100, so avoid can still pull it down.
-	return maxi(0, weapon_hit + int(attacker["tal"]) + Catalog.hit_bonus(attacker))
+	return maxi(0, weapon_hit + stat_of(attacker, "tal") + Catalog.hit_bonus(attacker))
 
 
 func hit_chance(attacker: Dictionary, defender: Dictionary, weapon_hit: int) -> int:
@@ -73,9 +88,11 @@ func crit_chance(attacker: Dictionary, spell: Dictionary = {}) -> int:
 	var ins_part := int(round(float(attacker["ins"]) * INS_FACTOR))
 	var chance := ins_part + Catalog.crit_bonus(attacker)
 	if str(attacker.get("promoted", "")) == "spellbow":
-		chance += (int(attacker["int"]) + int(attacker["tal"])) * 2
+		chance += (int(attacker["int"]) + stat_of(attacker, "tal")) * 2
 	if not spell.is_empty():
 		chance += int(spell.get("crit_bonus", 0))
+	if bool(attacker.get("bloodtide_ready", false)) or (not spell.is_empty() and bool(spell.get("bloodtide", false))):
+		chance += 5 * int(attacker.get("chapter_kills", 0))
 	return clampi(chance, 0, 100)
 
 
@@ -85,6 +102,8 @@ func is_sorcerer_normal_attack(attacker: Dictionary, spell: Dictionary = {}) -> 
 
 func uses_magic_stats(attacker: Dictionary, spell: Dictionary = {}) -> bool:
 	if not spell.is_empty() and bool(spell.get("pure_magic", false)):
+		return true
+	if not spell.is_empty() and bool(spell.get("traction", false)):
 		return true
 	if not spell.is_empty():
 		return spell.get("kind", "") == "magic"
@@ -170,11 +189,29 @@ func other_attack_bonus(attacker: Dictionary, defender: Dictionary, opts: Dictio
 			bonus += 1
 	if attacker["name"] == "Norton" and not spell.is_empty() and spell.get("school", "") == "Fire":
 		bonus += 1
-	if attacker.get("promoted", "") == "sentinel" and Catalog.weapon_of(attacker)["kind"] == "mace":
-		bonus += 2
 	if attacker.get("promoted", "") == "purifier" or attacker.get("type", "") == "purifier":
+		if Catalog.weapon_of(attacker)["kind"] == "mace":
+			bonus += 2
+	if attacker.get("promoted", "") == "sentinel":
 		if uses_magic_stats(attacker, spell):
 			bonus += 1
+	if bool(opts.get("piercing", false)):
+		bonus += 2
+		if str(defender.get("class", "")) == "tank":
+			bonus += 2
+	if bool(opts.get("body_crusher", false)) or (not spell.is_empty() and bool(spell.get("body_crusher", false))):
+		var crusher := 1
+		var gap := stat_of(attacker, "str") - stat_of(defender, "str")
+		if gap >= 3:
+			crusher += int(gap / 3)
+		bonus += mini(4, crusher)
+	if bool(opts.get("team_leader", false)) or (not spell.is_empty() and bool(spell.get("team_leader", false))):
+		if bool(defender.get("attacked_last_turn", false)):
+			bonus += 2
+	if bool(attacker.get("battle_charge", false)) and not retaliate:
+		bonus += 1
+	if int(attacker.get("spellflux_bonus", 0)) > 0:
+		bonus += int(attacker.get("spellflux_bonus", 0))
 	if attacker.get("promoted", "") == "knight" and int(opts.get("adjacent_allies", 0)) > 0:
 		bonus += 2
 	if attacker.get("promoted", "") == "hussar" and not retaliate:
@@ -197,6 +234,8 @@ func other_attack_bonus(attacker: Dictionary, defender: Dictionary, opts: Dictio
 func damage_received_reduction(defender: Dictionary, opts: Dictionary = {}) -> int:
 	var reduction := Catalog.damage_reduction(defender)
 	if defender.get("guard_next", false):
+		reduction += 2
+	if defender.get("restore_guard", false):
 		reduction += 2
 	if defender.get("defending", false):
 		reduction += 1
@@ -254,11 +293,14 @@ func raw_attack(unit: Dictionary, spell: Dictionary = {}) -> int:
 	if str(unit.get("promoted", "")) == "warden":
 		attack += int(unit.get("warden_energy", 0))
 	var weapon: Dictionary = Catalog.weapon_of(unit)
-	if unit.get("promoted", "") == "sentinel" and weapon["kind"] == "mace":
-		attack += 2
 	if unit.get("promoted", "") == "purifier" or unit.get("type", "") == "purifier":
+		if weapon["kind"] == "mace":
+			attack += 2
+	if unit.get("promoted", "") == "sentinel":
 		if magic:
 			attack += 1
+	if int(unit.get("spellflux_bonus", 0)) > 0:
+		attack += int(unit.get("spellflux_bonus", 0))
 	if unit.get("promoted", "") == "hussar":
 		attack += 1
 	if str(unit.get("promoted", "")) == "longbowman":
@@ -346,6 +388,8 @@ func follow_up_possible(attacker: Dictionary, defender: Dictionary, opts: Dictio
 	if not spell.is_empty() and bool(spell.get("follow_up", false)):
 		return true
 	if not spell.is_empty() and bool(spell.get("guaranteed_follow", false)):
+		return true
+	if bool(opts.get("avenge", false)) or (not spell.is_empty() and bool(spell.get("avenge", false))):
 		return true
 	if opts.get("retaliate", false):
 		return weapon.get("follow_on_retaliate", false)
@@ -542,6 +586,13 @@ func _resolve_one_shot(attacker: Dictionary, defender: Dictionary, opts: Diction
 		opts["berserk_drain"] = true
 	var roll := randi() % 100
 	var shown_hit := int(preview_data["hit"])
+	var avenge_ready: bool = bool(opts.get("avenge", false)) or (not spell.is_empty() and bool(spell.get("avenge", false)))
+	if avenge_ready and str(defender.get("id", "")) == str(attacker.get("last_hit_by_last_turn", attacker.get("last_hit_by", ""))):
+		shown_hit = 100
+		preview_data["hit"] = 100
+		preview_data["follow_up"] = true
+	elif avenge_ready:
+		avenge_ready = false
 	var connected := shown_hit >= 100 or roll < shown_hit
 	var fading: bool = weapon.get("fading_echo", false) and spell.is_empty()
 	var dark_glance: bool = (not spell.is_empty() and spell.get("school", "") == "Dark" and not connected)
@@ -559,6 +610,14 @@ func _resolve_one_shot(attacker: Dictionary, defender: Dictionary, opts: Diction
 		return result
 	result["hit"] = connected or fading or dark_glance
 	var dmg := int(preview_data["damage"])
+	if not retaliate and str(attacker.get("class_passive", "")) == "piercing":
+		var pierce_chance := stat_of(attacker, "tal") + stat_of(attacker, "str")
+		if (randi() % 100) < pierce_chance:
+			var pierce := 2
+			if str(defender.get("class", "")) == "tank":
+				pierce += 2
+			dmg += pierce
+			result["piercing"] = pierce
 	if fading and not connected:
 		dmg = int(round(float(dmg) * float(preview_data["hit"]) / 100.0))
 	if dark_glance:
@@ -588,6 +647,36 @@ func _resolve_one_shot(attacker: Dictionary, defender: Dictionary, opts: Diction
 		result["shield_caster"] = str(defender.get("shield_caster", ""))
 	if defender.get("guard_next", false):
 		defender["guard_next"] = false
+	if defender.get("restore_guard", false):
+		defender["restore_guard"] = false
+	if retaliate and not uses_magic_stats(attacker, spell) and str(defender.get("promoted", "")) == "swordsman":
+		var block_chance := int(round(float(stat_of(defender, "tal")) * 1.2))
+		if (randi() % 100) < block_chance:
+			dmg = 0
+			result["blocked"] = true
+	if int(opts.get("range", 0)) > 1 and str(defender.get("promoted", "")) == "axeman" and dmg > 0:
+		var deflect_chance := int(round(float(stat_of(defender, "tal")) * 1.5))
+		if (randi() % 100) < deflect_chance:
+			var returned := int(round(float(dmg) * 0.5))
+			dmg -= returned
+			attacker["hp"] = int(attacker["hp"]) - returned
+			result["deflected"] = returned
+			if int(attacker["hp"]) <= 0:
+				attacker["hp"] = 0
+				attacker["alive"] = false
+				if str(attacker.get("side", "")) == "player":
+					attacker["retreated"] = true
+	if int(defender.get("mystic_shield_hits", 0)) > 0 and dmg > 0:
+		var mystic_back := int(round(float(dmg) * 0.4))
+		dmg -= mystic_back
+		defender["mystic_shield_hits"] = int(defender["mystic_shield_hits"]) - 1
+		attacker["hp"] = int(attacker["hp"]) - mystic_back
+		result["deflected"] = int(result.get("deflected", 0)) + mystic_back
+		if int(attacker["hp"]) <= 0:
+			attacker["hp"] = 0
+			attacker["alive"] = false
+			if str(attacker.get("side", "")) == "player":
+				attacker["retreated"] = true
 	result["damage"] = dmg
 	result["nullified"] = dmg <= 0
 	var shelter := _shelter_guardian(defender, dmg, opts)
@@ -612,6 +701,13 @@ func _resolve_one_shot(attacker: Dictionary, defender: Dictionary, opts: Diction
 	defender["hp"] = int(defender["hp"]) - dmg
 	if str(defender.get("promoted", "")) == "warden" and is_magic_attack(attacker, spell) and dmg > 0:
 		defender["warden_energy"] = int(defender.get("warden_energy", 0)) + int(round(float(dmg) * 0.2))
+	if int(defender.get("spellflux_store_turns", 0)) > 0 and is_magic_attack(attacker, spell) and dmg > 0:
+		defender["spellflux_wil"] = int(defender.get("spellflux_wil", 0)) + 1
+	if dmg > 0:
+		defender["last_hit_by"] = str(attacker.get("id", ""))
+		attacker["attacked_this_turn"] = true
+		if int(defender.get("energy_turns", 0)) > 0:
+			defender["energy_regen"] = int(defender.get("energy_regen", 2)) + 1
 	if attacker["class"] == "magic_tank" and weapon["kind"] == "mace":
 		var drain := int(round(dmg * mace_drain_ratio(attacker)))
 		attacker["hp"] = mini(int(attacker["max_hp"]), int(attacker["hp"]) + drain)
@@ -620,8 +716,11 @@ func _resolve_one_shot(attacker: Dictionary, defender: Dictionary, opts: Diction
 		attacker["guard_next"] = true
 	if weapon.get("bleed", false) or (attacker["name"] == "Norton" and not spell.is_empty() and spell.get("school", "") == "Fire"):
 		defender["bleed"] = _debuff_turns(defender, 2)
-	if attacker.get("promoted", "") == "sentinel" and weapon["kind"] == "mace" and result["hit"]:
+	if (attacker.get("promoted", "") == "purifier" or attacker.get("type", "") == "purifier") and weapon["kind"] == "mace" and result["hit"]:
 		_apply_stat_drop(defender, 2, _debuff_turns(defender, 2))
+	if (bool(opts.get("slash", false)) or bool(attacker.get("slash_ready", false)) or (not spell.is_empty() and bool(spell.get("slash", false)))) and result["hit"]:
+		defender["bleed"] = _debuff_turns(defender, 2)
+		attacker["slash_ready"] = false
 	if not spell.is_empty() and spell.get("drain", false):
 		attacker["hp"] = mini(int(attacker["max_hp"]), int(attacker["hp"]) + dmg)
 	if not spell.is_empty() and float(spell.get("root_tal", 0.0)) > 0.0 and result["hit"]:
@@ -636,6 +735,22 @@ func _resolve_one_shot(attacker: Dictionary, defender: Dictionary, opts: Diction
 			defender["move_down_turns"] = int(spell["move_down_turns"])
 	if str(attacker.get("promoted", "")) == "warden" and int(attacker.get("warden_energy", 0)) > 0:
 		attacker["warden_energy"] = 0
+	if str(attacker.get("promoted", "")) == "hussar" and int(attacker.get("equestrian_charges", 0)) > 0 and int(attacker.get("equestrian_cd", 0)) <= 0 and dmg > 0 and not retaliate:
+		var bonus_dmg := int(round(float(dmg) * 0.5))
+		defender["hp"] = int(defender["hp"]) - bonus_dmg
+		result["damage"] = int(result["damage"]) + bonus_dmg
+		var restore := int(round(float(bonus_dmg) * 0.8))
+		attacker["hp"] = mini(int(attacker["max_hp"]), int(attacker["hp"]) + restore)
+		result["healed"] = int(result.get("healed", 0)) + restore
+		attacker["equestrian_charges"] = int(attacker["equestrian_charges"]) - 1
+		attacker["equestrian_cd"] = 2
+		result["equestrian"] = bonus_dmg
+	var knows_bloodtide: bool = str(attacker.get("class_active", "")) == "bloodtide" or "bloodtide" in attacker.get("known_spells", [])
+	if knows_bloodtide and bool(result.get("crit", false)):
+		var tide := int(round(float(attacker.get("max_hp", 1)) * 0.15))
+		attacker["hp"] = mini(int(attacker["max_hp"]), int(attacker["hp"]) + tide)
+		result["healed"] = int(result.get("healed", 0)) + tide
+	attacker["bloodtide_ready"] = false
 	if bool(opts.get("berserk_drain", false)) and dmg > 0:
 		var restore := int(round(float(dmg) * 0.8))
 		attacker["hp"] = mini(int(attacker["max_hp"]), int(attacker["hp"]) + restore)
@@ -650,6 +765,7 @@ func _resolve_one_shot(attacker: Dictionary, defender: Dictionary, opts: Diction
 		var guaranteed: bool = attacker["name"] == "Karl" and int(attacker["agi"]) > int(defender["agi"])
 		guaranteed = guaranteed or weapon.get("always_follow", false) or attacker.get("double_follow", false)
 		guaranteed = guaranteed or bool(spell.get("guaranteed_follow", false))
+		guaranteed = guaranteed or avenge_ready
 		if retaliate:
 			guaranteed = weapon.get("follow_on_retaliate", false)
 		var follow_chance := 30
@@ -665,6 +781,8 @@ func _resolve_one_shot(attacker: Dictionary, defender: Dictionary, opts: Diction
 		defender["hp"] = 0
 		defender["alive"] = false
 		result["killed"] = true
+		if str(defender.get("side", "")) == "enemy":
+			attacker["chapter_kills"] = int(attacker.get("chapter_kills", 0)) + 1
 		if str(defender.get("side", "")) == "player":
 			defender["retreated"] = true
 			result["retreated"] = true
@@ -674,6 +792,10 @@ func _resolve_one_shot(attacker: Dictionary, defender: Dictionary, opts: Diction
 		bits = "nullified"
 	elif result["crit"]:
 		bits = "Crit. Damage %d" % result["damage"]
+	if result.get("blocked", false):
+		bits = "Perfect timing"
+	if int(result.get("deflected", 0)) > 0:
+		bits += "\nDeflected %d" % int(result.get("deflected", 0))
 	if result["follow_up"]:
 		bits += "\nFollow-up %d" % result["follow_damage"]
 	if fading and not connected:
@@ -702,7 +824,7 @@ func _resolve_one_shot(attacker: Dictionary, defender: Dictionary, opts: Diction
 
 
 func _debuff_turns(unit: Dictionary, turns: int) -> int:
-	if str(unit.get("promoted", "")) == "purifier" or str(unit.get("type", "")) == "purifier":
+	if str(unit.get("promoted", "")) == "sentinel":
 		return maxi(1, turns - 1)
 	return turns
 
@@ -889,6 +1011,20 @@ func apply_stat_boost(unit: Dictionary, key: String) -> void:
 		unit["hp"] = int(unit["hp"]) + 1
 	else:
 		unit[key] = int(unit[key]) + 1
+
+
+func stored_values(unit: Dictionary) -> Array:
+	var rows: Array = []
+	if str(unit.get("promoted", "")) == "warden":
+		rows.append({"id": "warden_energy", "name": "Energy", "value": int(unit.get("warden_energy", 0))})
+	if str(unit.get("class_active", "")) == "spellflux" or "spellflux" in unit.get("known_spells", []):
+		var flux := int(unit.get("spellflux_wil", 0))
+		if int(unit.get("spellflux_bonus", 0)) > 0:
+			flux = int(unit.get("spellflux_bonus", 0))
+		rows.append({"id": "spellflux", "name": "Spellflux", "value": flux})
+	if str(unit.get("promoted", "")) == "hussar":
+		rows.append({"id": "equestrian", "name": "Equestrian mastery", "value": int(unit.get("equestrian_charges", 0))})
+	return rows
 
 
 func level_up(unit: Dictionary) -> Array:
