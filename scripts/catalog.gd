@@ -1776,46 +1776,71 @@ func promotion_weapon_text(route: Dictionary) -> String:
 	return "Current class weapon"
 
 
-func promotion_passive_text(route_id: String) -> String:
+func promotion_passive_hover_lines(route_id: String) -> PackedStringArray:
+	var lines: PackedStringArray = []
+	if route_id == "lancer":
+		lines.append("Choose one")
+		lines.append("1. Piercing")
+		lines.append("When actively attacking, has a (TAL+STR)% chance of dealing +2 damage, and extra +2 against tanks.")
+		lines.append("2. Heavy armory")
+		lines.append("Can equip heavy armor gear. When equipping at least 2 pieces of heavy armor gear, gains +1 STR and +1 damage reduction.")
+		return lines
+	lines.append("New class passive:")
 	match route_id:
 		"swordsman":
-			return "Perfect timing. During combat, a (TAL*1.2)% chance of blocking physical retaliate damage."
+			lines.append("Perfect timing")
+			lines.append("During combat, a (TAL*1.2)% chance of blocking physical retaliate damage.")
 		"axeman":
-			return "Pit fighting. When receiving ranged damage, a (TAL*1.5)% chance of deflecting 50% of the damage received."
-		"lancer":
-			return "Piercing or Heavy armory. Piercing: active attack (TAL+STR)% chance of +2 damage, extra +2 against tanks. Heavy armory: can equip heavy armor; 2 pieces give +1 STR and +1 damage reduction."
-		"spell_caster_water", "spell_caster_fire", "spell_caster_wind", "spell_caster_earth":
-			return "Wisdom. INT +1, and extra +1 for each promotion."
-		"priest":
-			return "Wisdom. Light school support and damage."
-		"conjurer":
-			return "Wisdom. Dark school damage and drain."
+			lines.append("Pit fighting")
+			lines.append("When receiving ranged damage, has a (TAL*1.5)% chance of deflecting 50% of the damage received. Deflect means the axeman receives only part of the damage and returns the other part.")
+		"spell_caster_water", "spell_caster_fire", "spell_caster_wind", "spell_caster_earth", "priest", "conjurer":
+			lines.append("Wisdom")
+			lines.append("INT +1. Extra +1 for each promotion.")
 		"longbowman":
-			return "Patience. No follow-up. The shot gains bonus damage equal to 50% TAL."
+			lines.append("Patience")
+			lines.append("No follow-up. The shot gains bonus damage equal to 50% TAL.")
 		"crossbowman":
-			return "Multishot. Two shots at 70% damage. Each shot has a (TAL times 2)% follow-up chance."
+			lines.append("Multishot")
+			lines.append("Two shots at 70% damage. Each shot has a (TAL times 2)% follow-up chance.")
 		"spellbow":
-			return "Magic Shot. 30% physical and 70% magic. Magic crit bonus ((INT + TAL) times 2). Crit deals 1.3 times damage."
+			lines.append("Magic Shot")
+			lines.append("30% of the shot is physical and 70% is magic. DEF reduces only the physical 30%. WIL reduces only the magic 70%. The magic part gains ((INT + TAL) times 2) bonus crit chance. A crit deals 1.3 times damage.")
 		"guardian":
-			return "Shelter. +1 DEF. Once per map, take damage that would kill an adjacent ally."
+			lines.append("Shelter")
+			lines.append("+1 DEF. Once per map, can take damage that would kill an adjacent ally.")
 		"warden":
-			return "Strong-willed. +1 WIL. Stores 20% of magic damage received as energy for the next attack."
+			lines.append("Strong-willed")
+			lines.append("+1 WIL. Stores 20% of magic damage received as energy, and spends it as bonus magic damage on the next attack.")
 		"juggernaut":
-			return "Berserk. Bonuses change with current HP."
+			lines.append("Berserk")
+			lines.append("At 100% HP, STR +2. From 70% to 99%, STR +1 and AGI +1. From 50% to 69%, AGI +1 and avoid +5. From 30% to 49%, DEF +2 and WIL +2. Below 30%, the next attack restores 80% of that damage as HP.")
 		"sentinel":
-			return "Cleanse. Magic damage +1. Debuffs received last 1 less turn."
+			lines.append("Cleanse")
+			lines.append("Magic damage +1. Debuffs received last 1 less turn.")
 		"purifier":
-			return "Soul crushing. Mace hit +2, and the enemy has STR -2 and WIL -2 for 2 turns."
+			lines.append("Soul crushing")
+			lines.append("Mace hit deals +2 damage. Enemy STR -2 and WIL -2 for 2 turns.")
 		"juggler":
-			return "Throw. Daggers can be thrown. Range 2 deals +2 damage. Follow-up damage 30% to 50%."
+			lines.append("Throw")
+			lines.append("Daggers can be thrown. Range 1 is melee. Range 2 is a throw and deals +2 damage. Follow-up damage 30% to 50%.")
 		"assassin":
-			return "Cutthroat. Crit +5. Damage +2 from behind. Follow-up damage 40% to 60%."
+			lines.append("Cutthroat")
+			lines.append("Crit +5. Damage +2 from behind. Follow-up damage 40% to 60%.")
 		"knight":
-			return "Protect and fight. Damage dealt +2 if an ally is adjacent. Damage received -2 if at least 2 enemies are adjacent."
+			lines.append("Protect and fight")
+			lines.append("Damage dealt +2 if an ally is adjacent. Damage received -2 if at least 2 enemies are adjacent.")
 		"hussar":
-			return "Hit and run. Active attack damage +1. After an active attack, can move at most 2 hexes. Equestrian mastery stores a charge every 10 hexes moved."
+			lines.append("Hit and run")
+			lines.append("Active attack damage +1. After an active attack, can move at most 2 hexes.")
+			lines.append("Equestrian mastery")
+			lines.append("CD 2. CD counts after the charge is consumed. For every 10 hexes moved, a charge is stored. The next attack consumes the charge, dealing 50% bonus damage and restore 80% of this bonus damage as HP.")
 		_:
-			return "Class passive follows the new class."
+			lines.append("Class passive follows the new class.")
+	return lines
+
+
+func promotion_passive_text(route_id: String) -> String:
+	return "\n".join(promotion_passive_hover_lines(route_id))
 
 
 func promotion_display_name(promoted: String) -> String:

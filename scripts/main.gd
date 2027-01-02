@@ -8122,7 +8122,8 @@ func _show_promotion_hover(route: Dictionary) -> void:
 	_clear_prompt_box()
 	rest_item_prompt_box.add_child(_name_line(str(route.get("name", ""))))
 	rest_item_prompt_box.add_child(_prompt_line("Weapon type: %s" % Catalog.promotion_weapon_text(route), true))
-	rest_item_prompt_box.add_child(_prompt_line("New class passive: %s" % Catalog.promotion_passive_text(str(route.get("id", ""))), true))
+	for line in Catalog.promotion_passive_hover_lines(str(route.get("id", ""))):
+		rest_item_prompt_box.add_child(_prompt_line(str(line), true))
 	rest_item_prompt.visible = true
 
 
