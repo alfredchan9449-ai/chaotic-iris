@@ -650,9 +650,6 @@ func _resolve_one_shot(attacker: Dictionary, defender: Dictionary, opts: Diction
 	if int(defender.get("shield", 0)) > 0:
 		var absorbed := mini(int(defender["shield"]), dmg)
 		defender["shield"] = int(defender["shield"]) - absorbed
-		defender["enchantment_shield"] = mini(int(defender.get("enchantment_shield", 0)), int(defender["shield"]))
-		if int(defender.get("enchantment_shield", 0)) <= 0:
-			defender["enchantment_turns"] = 0
 		dmg -= absorbed
 		result["shield_absorbed"] = absorbed
 		result["shield_caster"] = str(defender.get("shield_caster", ""))
