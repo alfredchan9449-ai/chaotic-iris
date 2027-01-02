@@ -421,8 +421,10 @@ var consume_awaiting := false
 var restart_confirm: PanelContainer
 var fight_snapshot: Dictionary = {}
 var map_right_pad: Control
+var objective_label: Label
 const MAP_INFO_GAP := 12.0
 const MAP_INFO_WIDTH := 362.0
+const OBJECTIVE_BAND := 36.0
 var hover_prompt_owner: Control
 const SAVE_PATH := "user://chaotic_iris_save.json"
 const SAVE_SLOT_COUNT := 3
@@ -858,6 +860,14 @@ func _build_ui() -> void:
 	map_right_pad.custom_minimum_size = Vector2(372, 0)
 	map_right_pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	board_row.add_child(map_right_pad)
+	objective_label = Label.new()
+	objective_label.visible = false
+	objective_label.set_anchors_preset(PRESET_TOP_LEFT)
+	objective_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	objective_label.add_theme_font_size_override("font_size", 18)
+	_apply_ui_font(objective_label, UI_FONT_SEMIBOLD)
+	objective_label.z_index = 8
+	add_child(objective_label)
 	side_box = VBoxContainer.new()
 	side_box.visible = false
 	side_box.set_anchors_preset(PRESET_TOP_LEFT)
@@ -1751,6 +1761,7 @@ func _show_title() -> void:
 	body_label.text = ""
 	log_label.text = ""
 	hover_label.text = ""
+	_hide_objective_label()
 	_hide_hover_exp()
 	_hide_turn_banner()
 	_hide_join_banner()
@@ -2033,6 +2044,7 @@ func _show_story(key: String, next: Callable) -> void:
 	_hide_reward_panel()
 	board.visible = false
 	side_box.visible = false
+	_hide_objective_label()
 	ui_root.visible = false
 	title_label.text = ""
 	body_label.text = ""
@@ -2332,6 +2344,7 @@ func _begin_chapter() -> void:
 	_fit_board()
 	call_deferred("_fit_board")
 	_refresh_option_menu()
+	_refresh_objective_label()
 	_save_game()
 
 
@@ -2722,6 +2735,7 @@ func _setup_battle() -> void:
 		board.opened_tiles = battle.get("opened", []).duplicate()
 		board.cracks = _crack_positions()
 	_refresh_option_menu()
+	_refresh_objective_label()
 	_save_game()
 
 
@@ -3131,8 +3145,10 @@ func _fit_board() -> void:
 	if board_center.size.y >= 32.0 and board_center.size.y <= area.y:
 		area.y = board_center.size.y
 	board.fit_to_area(area)
+	_place_objective_label()
 	_place_side_box()
 	call_deferred("_place_side_box")
+	call_deferred("_place_objective_label")
 
 
 func _notification(what: int) -> void:
@@ -3165,6 +3181,8 @@ func _place_side_box() -> void:
 	var view := get_viewport_rect().size
 	var width := MAP_INFO_WIDTH
 	var top := 42.0
+	if mode in ["deploy", "battle"] and _chapter_objective_text() != "":
+		top = 42.0 + OBJECTIVE_BAND
 	if option_panel != null and option_panel.visible and mode in ["deploy", "battle"]:
 		top = option_panel.offset_bottom + 8.0
 	var left := view.x - width - 10.0
@@ -3412,6 +3430,8 @@ func _open_action_popup(actor: Dictionary, anchor: Dictionary = {}) -> void:
 	_popup_btn("Use skill", _begin_skill_menu)
 	_popup_btn("Use item", _begin_item_menu)
 	_popup_btn("Defend", _defend_unit)
+	if _can_escape(actor):
+		_popup_btn("Escape", _escape_chapter)
 	if not move_undo.is_empty():
 		_popup_btn("Cancel movement", _cancel_movement)
 	action_popup.visible = true
@@ -5415,8 +5435,91 @@ func _check_end() -> void:
 	if _players_alive() == 0:
 		_lose_fight()
 		return
-	if _enemies_alive() == 0 and not _pending_left():
+	if _chapter_is_won():
 		_win_fight()
+
+
+func _chapter_objective_text() -> String:
+	return str(deploy_map.get("objective", ""))
+
+
+func _chapter_finish() -> String:
+	return str(deploy_map.get("finish", "kill_all"))
+
+
+func _chapter_is_won() -> bool:
+	match _chapter_finish():
+		"escape":
+			return false
+		"kill_boss":
+			return _boss_is_dead()
+		_:
+			return _enemies_alive() == 0 and not _pending_left()
+
+
+func _boss_is_dead() -> bool:
+	for spec in battle.get("pending", []):
+		if spec.get("boss", false):
+			return false
+	var saw_boss := false
+	for unit in battle.get("units", []):
+		if unit.get("side", "") == "enemy" and unit.get("boss", false):
+			saw_boss = true
+			if unit.get("alive", true):
+				return false
+	return saw_boss
+
+
+func _can_escape(actor: Dictionary) -> bool:
+	if _chapter_finish() != "escape" or actor.is_empty():
+		return false
+	if str(actor.get("cid", "")) != "resa":
+		return false
+	var tile := Maps.tile_name(actor["pos"], int(deploy_map.get("height", 0)))
+	return tile == str(deploy_map.get("escape", ""))
+
+
+func _escape_chapter() -> void:
+	var actor := _unit_by_id(selected_id)
+	if not _can_escape(actor):
+		return
+	_hide_action_popup()
+	_win_fight()
+
+
+func _refresh_objective_label() -> void:
+	_place_objective_label()
+
+
+func _hide_objective_label() -> void:
+	if objective_label:
+		objective_label.visible = false
+
+
+func _place_objective_label() -> void:
+	if objective_label == null:
+		return
+	var text := _chapter_objective_text()
+	var showing: bool = mode in ["deploy", "battle"] and text != "" and board != null and board.visible
+	objective_label.visible = showing
+	if not showing:
+		return
+	objective_label.text = "Objective: %s" % text
+	var view := get_viewport_rect().size
+	var width := MAP_INFO_WIDTH
+	var left := view.x - width - 10.0
+	if board != null and board.visible and not deploy_map.is_empty():
+		var map_right := _map_visual_right()
+		if map_right > 8.0:
+			left = map_right + MAP_INFO_GAP
+	var on_screen := view.x - width - 8.0
+	if left > on_screen:
+		left = maxf(8.0, on_screen)
+	objective_label.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	objective_label.offset_left = left
+	objective_label.offset_top = 42.0
+	objective_label.offset_right = left + width
+	objective_label.offset_bottom = 42.0 + OBJECTIVE_BAND - 4.0
 
 
 func _headless() -> bool:
@@ -5440,6 +5543,7 @@ func _show_fight_exp() -> void:
 	mode = "exp"
 	board.visible = false
 	side_box.visible = false
+	_hide_objective_label()
 	_hide_hover_exp()
 	_hide_level_up()
 	exp_box.visible = true
@@ -5865,6 +5969,7 @@ func _show_rewards() -> void:
 	mode = "reward"
 	board.visible = false
 	side_box.visible = false
+	_hide_objective_label()
 	_hide_retreat_banner()
 	_hide_hover_exp()
 	exp_box.visible = false
@@ -6089,6 +6194,7 @@ func _open_rest() -> void:
 	_hide_retreat_banner()
 	_hide_turn_banner()
 	mode = "rest"
+	_hide_objective_label()
 	_play_rest_music()
 	_show_play_ui()
 	_ensure_joins()
@@ -9019,6 +9125,7 @@ func _lose_fight() -> void:
 	mode = "lose"
 	board.visible = false
 	side_box.visible = false
+	_hide_objective_label()
 	_hide_hover_exp()
 	title_label.text = "The party fell"
 	body_label.text = "Defeat rules are unset. This demo ends the fight if no player units remain. Start a new game to try again."
@@ -9539,13 +9646,14 @@ func _refresh_option_menu() -> void:
 	option_panel.offset_right = -14
 	if show and mode in ["deploy", "battle"]:
 		# Right side, under the title and clear of the map. The unit card starts below this panel.
-		option_panel.offset_top = 42
-		option_panel.offset_bottom = 300 if tall else 200
+		option_panel.offset_top = 42.0 + (OBJECTIVE_BAND if _chapter_objective_text() != "" else 0.0)
+		option_panel.offset_bottom = option_panel.offset_top + (258.0 if tall else 158.0)
 		call_deferred("_fit_battle_option_panel")
 	else:
 		option_panel.offset_top = 118
 		option_panel.offset_bottom = 500 if tall else 300
 	if mode in ["deploy", "battle"]:
+		_place_objective_label()
 		_place_side_box()
 
 
@@ -9554,6 +9662,7 @@ func _fit_battle_option_panel() -> void:
 		return
 	var height := option_panel.get_combined_minimum_size().y
 	option_panel.offset_bottom = option_panel.offset_top + maxf(height, 120.0)
+	_place_objective_label()
 	_place_side_box()
 
 

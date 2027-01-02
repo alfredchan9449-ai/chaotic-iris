@@ -103,6 +103,10 @@ func _draw() -> void:
 				var pulse := 0.45 + 0.35 * (0.5 + 0.5 * sin(shine_t * 4.0))
 				draw_rect(rect, Color(1.0, 0.92, 0.35, pulse))
 				draw_rect(rect, Color(1.0, 0.98, 0.7, 0.95), false, 2.0)
+			if tile_id != "" and tile_id == str(map_data.get("escape", "")):
+				var escape_pulse := 0.4 + 0.4 * (0.5 + 0.5 * sin(shine_t * 5.2))
+				draw_rect(rect, Color(0.28, 0.82, 1.0, escape_pulse))
+				draw_rect(rect, Color(0.78, 0.96, 1.0, 0.95), false, 2.0)
 			if Vector2i(x, y) in cracks:
 				draw_rect(rect, Color(0.42, 0.32, 0.22, 0.72))
 				draw_rect(rect, Color(0.78, 0.62, 0.38, 0.95), false, 2.0)
