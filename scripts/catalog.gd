@@ -177,7 +177,7 @@ func character_template(id: String) -> Dictionary:
 		},
 		"feil": {
 			"id": "feil", "name": "Feil", "class": "archer", "level": 1,
-			"stats": [12, 7, 8, 5, 3, 3, 2, 3],
+			"stats": [12, 6, 8, 5, 3, 3, 2, 3],
 			"growth": [80, 65, 85, 60, 65, 45, 20, 40],
 			"move": 4, "weapon": "squire_bow", "gear": ["squire_vest", "", ""],
 			"known_spells": ["aimed_shot"], "school": "",
