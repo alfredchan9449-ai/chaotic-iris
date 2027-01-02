@@ -88,6 +88,8 @@ func _ch1() -> Dictionary:
 			{"code": "C", "tile": "K10", "type": "sword_boss", "level": 1, "spawn": 1, "boss": true, "name": "Sword boss"},
 		],
 		"treasures": [],
+		"objective": "Kill all enemies",
+		"finish": "kill_all",
 		"note": "Chapter 1 enemy levels are not listed on the locked board. Level 1 is a stub so EXP penalties have a number.",
 	}
 
@@ -99,7 +101,7 @@ func _ch2() -> Dictionary:
 		"width": 11,
 		"height": 11,
 		"grid": _grid([
-			"**......G**",
+			"........G**",
 			"*.F.T..H..*",
 			"**..#.#..**",
 			"*...#.#...*",
@@ -128,6 +130,9 @@ func _ch2() -> Dictionary:
 		"treasures": [
 			{"tile": "E10", "kind": "T", "id": "elixir_of_power", "name": "Elixir of Power"},
 		],
+		"escape": "A11",
+		"objective": "Resa escapes",
+		"finish": "escape",
 	}
 
 
@@ -166,6 +171,8 @@ func _ch3() -> Dictionary:
 		],
 		"join": {"name": "Taplen", "tile": "D6", "spawn": 3},
 		"treasures": [],
+		"objective": "Kill all enemies",
+		"finish": "kill_all",
 	}
 
 
@@ -208,6 +215,8 @@ func _ch4() -> Dictionary:
 			{"code": "I", "tile": "N12", "type": "lance", "level": 3, "spawn": 3, "boss": false, "name": "Lance fighter"},
 		],
 		"treasures": [],
+		"objective": "Kill the enemy boss",
+		"finish": "kill_boss",
 		"note": "Turn-3 melee levels were not named. Level 3 is the recorded draft match to the starting enemies.",
 	}
 
@@ -255,6 +264,8 @@ func _ch5() -> Dictionary:
 		],
 		"treasures": [],
 		"side_objective_turns": 5,
+		"objective": "Kill the enemy boss",
+		"finish": "kill_boss",
 	}
 
 
@@ -318,5 +329,7 @@ func _ch6() -> Dictionary:
 			{"tile": "E7", "kind": "V", "id": "potion_chest", "name": "Potion chest"},
 			{"tile": "O2", "kind": "J", "id": "chaotic_iris", "name": "Chaotic Iris"},
 		],
+		"objective": "Kill the enemy boss",
+		"finish": "kill_boss",
 		"note": "Unspecified starting types use the confirmed draft mix. Spawn melee type is randomized among sword, axe, and lance.",
 	}
