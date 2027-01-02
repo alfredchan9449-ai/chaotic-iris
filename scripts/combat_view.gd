@@ -12,6 +12,10 @@ const FONT_SEMIBOLD := "res://fonts/Cinzel-SemiBold.ttf"
 const FRAME_SIZE := Vector2(300, 430)
 const REST_GAP := 200.0
 const IMPACT_GAP := 16.0
+const ALLY_BG := Color(0.16, 0.28, 0.46)
+const ALLY_BORDER := Color(0.45, 0.72, 1.0)
+const ENEMY_BG := Color(0.38, 0.16, 0.16)
+const ENEMY_BORDER := Color(0.95, 0.42, 0.36)
 
 var phase := "idle"
 var skip_anim := false
@@ -52,6 +56,7 @@ var enemy_unit_id := ""
 var player_max_hp := 1
 var enemy_max_hp := 1
 var dodge_tween: Tween
+var solo_window := false
 
 
 func _ready() -> void:
@@ -77,8 +82,8 @@ func _build() -> void:
 	row.custom_minimum_size = Vector2(FRAME_SIZE.x * 2.0 + REST_GAP, FRAME_SIZE.y)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	center.add_child(row)
-	player_frame = _make_frame(Color(0.16, 0.28, 0.46), Color(0.45, 0.72, 1.0))
-	enemy_frame = _make_frame(Color(0.38, 0.16, 0.16), Color(0.95, 0.42, 0.36))
+	player_frame = _make_frame(ALLY_BG, ALLY_BORDER)
+	enemy_frame = _make_frame(ENEMY_BG, ENEMY_BORDER)
 	row.add_child(player_frame)
 	row.add_child(enemy_frame)
 	_reset_frames()
@@ -285,6 +290,7 @@ func hide_view() -> void:
 	awaiting_continue = false
 	set_blocking(true)
 	_clear_outcomes()
+	_set_pair_layout(false, false)
 	_reset_frames()
 	if player_exp_bar:
 		player_exp_bar.visible = false
@@ -304,6 +310,7 @@ func _on_dim_gui_input(event: InputEvent) -> void:
 
 
 func show_fighters(player: Dictionary, enemy: Dictionary, player_side: Dictionary, enemy_side: Dictionary, player_hp: int, enemy_hp: int) -> void:
+	_set_pair_layout(false, false)
 	player_unit_id = str(player.get("id", ""))
 	enemy_unit_id = str(enemy.get("id", ""))
 	player_name.text = str(player.get("name", ""))
@@ -513,6 +520,7 @@ func show_heal(healer: Dictionary, target: Dictionary, healer_hp: int, target_hp
 		"hit": 0,
 		"crit": 0,
 	}
+	var self_heal := str(healer.get("id", "")) != "" and str(healer.get("id", "")) == str(target.get("id", ""))
 	show_fighters(healer, target, healer_side, target_side, healer_hp, target_hp)
 	player_weapon_label.text = "Heal"
 	enemy_weapon_label.text = str(target.get("name", ""))
@@ -522,10 +530,19 @@ func show_heal(healer: Dictionary, target: Dictionary, healer_hp: int, target_hp
 	enemy_hit_label.text = ""
 	player_crit_label.text = ""
 	enemy_crit_label.text = ""
+	if self_heal:
+		_set_pair_layout(true, true)
+		enemy_unit_id = ""
+	else:
+		_set_pair_layout(false, true)
+	_reset_frames()
 	_set_phase("heal")
 
 
 func play_heal_hp(healer_hp: int, target_hp: int) -> void:
+	if solo_window:
+		await set_hp_values(target_hp, target_hp, true)
+		return
 	await set_hp_values(healer_hp, target_hp, true)
 
 
@@ -600,6 +617,9 @@ func _place_shield_mark(is_player: bool) -> void:
 
 
 func _home_of(is_player: bool) -> Vector2:
+	if solo_window and is_player:
+		var row_w := FRAME_SIZE.x * 2.0 + REST_GAP
+		return Vector2((row_w - FRAME_SIZE.x) * 0.5, 0)
 	return Vector2.ZERO if is_player else Vector2(FRAME_SIZE.x + REST_GAP, 0)
 
 
@@ -608,3 +628,24 @@ func _reset_frames() -> void:
 		player_frame.position = _home_of(true)
 	if enemy_frame:
 		enemy_frame.position = _home_of(false)
+
+
+func _set_pair_layout(solo: bool, right_is_ally: bool) -> void:
+	solo_window = solo
+	if enemy_frame:
+		enemy_frame.visible = not solo
+	_paint_frame(player_frame, ALLY_BG, ALLY_BORDER)
+	if right_is_ally:
+		_paint_frame(enemy_frame, ALLY_BG, ALLY_BORDER)
+	else:
+		_paint_frame(enemy_frame, ENEMY_BG, ENEMY_BORDER)
+
+
+func _paint_frame(frame: PanelContainer, bg: Color, border: Color) -> void:
+	if frame == null:
+		return
+	var style := frame.get_theme_stylebox("panel")
+	if style is StyleBoxFlat:
+		style.bg_color = bg
+		style.border_color = border
+		frame.add_theme_stylebox_override("panel", style)
